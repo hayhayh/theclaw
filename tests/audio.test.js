@@ -291,6 +291,7 @@ describe('audio engine', () => {
     engine.setMuted(false);
     assert.equal(engine.isMuted(), false);
     assert.ok(masterGain.gain.value > 0);
+    engine.dispose(); // unmuting brought the loops back
   });
 
   it('preserves mute state across unlock() and handles AudioContext errors safely', () => {
@@ -672,5 +673,275 @@ describe('audio engine', () => {
       engine.setMuted(true);
       engine.dispose();
     });
+  });
+});
+
+// --- Lifecycle: the ways a phone browser stops audio ---
+
+const tick = () => new Promise((resolve) => setImmediate(resolve));
+
+function createEventTarget() {
+  const handlers = new Map();
+  return {
+    addEventListener(type, fn) { handlers.set(type, [...(handlers.get(type) ?? []), fn]); },
+    removeEventListener(type, fn) { handlers.set(type, (handlers.get(type) ?? []).filter((f) => f !== fn)); },
+    emit(type) { for (const fn of handlers.get(type) ?? []) fn(); },
+    count: () => [...handlers.values()].reduce((n, list) => n + list.length, 0)
+  };
+}
+
+// allow: whether resume() is permitted right now, as it is only inside an activation on iOS
+function rig({ initialState = 'suspended', navigator = {}, element = null } = {}) {
+  const { MockAudioContext, instances } = createMockAudioContextClass({ initialState });
+  const env = { allow: true, time: 0 };
+  MockAudioContext.prototype.resume = function resume() {
+    this.resumeCalls += 1;
+    if (!env.allow) return Promise.reject(new Error('NotAllowedError'));
+    if (this.state !== 'closed') this.state = 'running';
+    return Promise.resolve();
+  };
+  const document = Object.assign(createEventTarget(), {
+    visibilityState: 'visible',
+    createElement: () => element
+  });
+  const window = createEventTarget();
+  const engine = createAudioEngine({
+    AudioContextClass: MockAudioContext, document, window, navigator, now: () => env.time
+  });
+  const setState = (ctx, state) => { ctx.state = state; ctx.onstatechange?.(); };
+  const show = (state) => { document.visibilityState = state; document.emit('visibilitychange'); };
+  return { engine, instances, env, document, window, setState, show };
+}
+
+const sawtooths = (ctx) => ctx.oscillators.filter((o) => o.type === 'sawtooth');
+const playing = (osc) => osc.stoppedAt === null;
+
+describe('audio engine lifecycle', () => {
+  it("resumes from Safari's 'interrupted' state, not only 'suspended'", async () => {
+    const { engine, instances, env, setState } = rig();
+    engine.unlock();
+    const [ctx] = instances;
+    env.allow = false;
+    setState(ctx, 'interrupted');
+    await tick();
+    env.allow = true;
+    engine.unlock();
+    assert.equal(ctx.state, 'running');
+    assert.equal(instances.length, 1);
+    engine.dispose();
+  });
+
+  it('drops one-shots that could only play late, and keeps fresh ones', async () => {
+    const { engine, instances, env } = rig();
+    env.allow = false;
+    engine.unlock();
+    const [ctx] = instances;
+    engine.playButtonClick();
+    assert.equal(ctx.oscillators.length, 0, 'nothing is scheduled on a stopped clock');
+    env.time = 2000; // a long press
+    env.allow = true;
+    engine.unlock();
+    await tick();
+    assert.equal(ctx.oscillators.length, 0, 'the stale click does not burst out');
+
+    env.allow = false;
+    ctx.state = 'suspended';
+    engine.playAxisLock('X');
+    env.time += 100;
+    env.allow = true;
+    engine.unlock();
+    await tick();
+    assert.equal(ctx.oscillators.length, 2, 'the fresh lock chime plays once');
+    engine.dispose();
+  });
+
+  it('starts loops and music once running, if still wanted', async () => {
+    const { engine, instances, env } = rig();
+    env.allow = false;
+    engine.unlock();
+    engine.startBgm();
+    engine.startMotor('Z');
+    const [ctx] = instances;
+    assert.equal(ctx.oscillators.length, 0);
+    assert.equal(engine.isBgmPlaying(), false);
+    await tick();
+    env.allow = true;
+    engine.unlock();
+    await tick();
+    assert.equal(sawtooths(ctx).filter(playing).length, 1);
+    assert.equal(engine.isBgmPlaying(), true);
+    engine.dispose();
+
+    const second = rig();
+    second.env.allow = false;
+    second.engine.unlock();
+    second.engine.startMotor('X');
+    second.engine.stopMotor(); // released before the browser allowed any sound
+    second.env.allow = true;
+    second.engine.unlock();
+    await tick();
+    assert.equal(second.instances[0].oscillators.length, 0);
+    second.engine.dispose();
+  });
+
+  it('never creates a context or plays before a gesture', () => {
+    const { engine, instances, show, window } = rig();
+    engine.startBgm();
+    engine.startMotor('X');
+    engine.playWinJingle();
+    show('hidden');
+    show('visible');
+    window.emit('pageshow');
+    engine.setMuted(false);
+    assert.equal(instances.length, 0);
+    engine.dispose();
+  });
+
+  it('replaces a context whose clock has frozen, loops included', () => {
+    const { engine, instances, env } = rig({ initialState: 'running' });
+    engine.unlock();
+    engine.startBgm();
+    engine.startMotor('X');
+    const [first] = instances;
+    env.time = 100;
+    engine.unlock();
+    assert.equal(instances.length, 1, 'a short gap is not a freeze');
+    env.time = 700;
+    engine.unlock();
+    assert.equal(instances.length, 2);
+    assert.equal(first.closeCalls, 1);
+    assert.equal(sawtooths(instances[1]).filter(playing).length, 1, 'motor rebuilt');
+    assert.equal(engine.isBgmPlaying(), true);
+
+    instances[1].currentTime += 1;
+    env.time = 2000;
+    engine.unlock();
+    assert.equal(instances.length, 2, 'a moving clock is left alone');
+    engine.dispose();
+  });
+
+  it('replaces a context that ignores resume(), and one that was closed', async () => {
+    const { engine, instances, env, setState } = rig();
+    engine.unlock();
+    await tick();
+    const [first] = instances;
+    first.resume = () => Promise.reject(new Error('stuck'));
+    setState(first, 'interrupted');
+    engine.unlock();
+    assert.equal(instances.length, 1);
+    env.time = 1200;
+    engine.unlock();
+    assert.equal(instances.length, 2);
+    assert.equal(instances[1].state, 'running');
+
+    engine.startMotor('X');
+    setState(instances[1], 'closed');
+    engine.unlock();
+    assert.equal(instances.length, 3);
+    await tick();
+    assert.equal(sawtooths(instances[2]).filter(playing).length, 1);
+    engine.dispose();
+  });
+
+  it('goes quiet when hidden and restores loops and music on return, respecting mute', async () => {
+    const { engine, instances, env, show } = rig();
+    engine.unlock();
+    engine.startBgm();
+    engine.startMotor('X');
+    await tick();
+    const [ctx] = instances;
+    show('hidden');
+    assert.equal(engine.isBgmPlaying(), false);
+    assert.equal(sawtooths(ctx).filter(playing).length, 0);
+    engine.playButtonClick();
+    ctx.state = 'interrupted';
+    env.allow = true;
+    show('visible');
+    await tick();
+    assert.equal(ctx.state, 'running');
+    assert.equal(engine.isBgmPlaying(), true);
+    assert.equal(sawtooths(ctx).filter(playing).length, 1);
+
+    engine.setMuted(true);
+    const before = ctx.oscillators.length;
+    show('hidden');
+    show('visible');
+    await tick();
+    assert.equal(engine.isBgmPlaying(), false);
+    assert.equal(ctx.oscillators.length, before);
+    engine.dispose();
+  });
+
+  it('asks for the playback audio session, and hands it back when muted', () => {
+    const navigator = { audioSession: { type: 'auto' }, userAgent: 'iPhone' };
+    const { engine } = rig({ navigator });
+    engine.unlock();
+    assert.equal(navigator.audioSession.type, 'playback');
+    engine.setMuted(true);
+    assert.equal(navigator.audioSession.type, 'auto');
+    engine.unlock();
+    assert.equal(navigator.audioSession.type, 'auto');
+    engine.setMuted(false);
+    assert.equal(navigator.audioSession.type, 'playback');
+    engine.dispose();
+  });
+
+  it('older iOS: retries the silent element until play() succeeds, and only there', async () => {
+    let attempts = 0;
+    let refuse = true;
+    const element = {
+      paused: true,
+      setAttribute() {},
+      play() {
+        attempts += 1;
+        if (refuse) return Promise.reject(new Error('NotAllowedError'));
+        this.paused = false;
+        return Promise.resolve();
+      },
+      pause() { this.paused = true; }
+    };
+    const { engine, show } = rig({ navigator: { userAgent: 'iPhone OS 15' }, element });
+    engine.unlock(); // pointerdown: refused
+    await tick();
+    refuse = false;
+    engine.unlock(); // touchend
+    assert.equal(attempts, 2);
+    engine.unlock();
+    assert.equal(attempts, 2, 'left alone once playing');
+    assert.equal(element.loop, true);
+    const wav = Buffer.from(element.src.split(',')[1], 'base64');
+    assert.equal(wav.toString('ascii', 0, 4), 'RIFF');
+    assert.equal(wav.readUInt32LE(4), wav.length - 8);
+    assert.equal(wav.readUInt32LE(40), wav.length - 44);
+    assert.equal((wav.length - 44) / wav.readUInt32LE(28), 0.5);
+    show('hidden');
+    assert.equal(element.paused, true);
+    engine.setMuted(true);
+    show('visible');
+    assert.equal(element.paused, true);
+    engine.dispose();
+
+    attempts = 0;
+    const android = rig({ navigator: { userAgent: 'Android' }, element });
+    android.engine.unlock();
+    assert.equal(attempts, 0);
+    android.engine.dispose();
+  });
+
+  it('ducks the music on the audio clock, so muting mid-fanfare cannot leave it quiet', () => {
+    const { engine, instances } = rig({ initialState: 'running' });
+    engine.unlock();
+    engine.startBgm();
+    engine.playWinJingle();
+    const bgm = instances[0].gains[1].gain;
+    assert.equal(bgm.events.at(-1).value, 1.0, 'the recovery ramp is already scheduled');
+    engine.dispose();
+  });
+
+  it('dispose() removes its page listeners', () => {
+    const { engine, document, window } = rig();
+    assert.ok(document.count() + window.count() > 0);
+    engine.dispose();
+    assert.equal(document.count() + window.count(), 0);
   });
 });

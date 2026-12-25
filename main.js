@@ -3,7 +3,7 @@ import { MACHINES, getMachine } from './src/machines.js';
 import { createPayout } from './src/payout.js';
 import { createStateMachine } from './src/stateMachine.js';
 import { createEconomy } from './src/economy.js';
-import { createPhysicsWorld } from './src/physics.js';
+import { createPhysicsWorld, COLLISION_GROUPS } from './src/physics.js';
 import { createArcadeScene } from './src/scene.js';
 import { createAudioEngine } from './src/audio.js';
 import { createUI } from './src/ui.js';
@@ -66,6 +66,31 @@ let sm = null;
 let lastContactSoundAt = 0;
 let lastBounceSoundAt = 0;
 
+function playContactSound() {
+  const now = performance.now();
+  if (now - lastContactSoundAt > 150) {
+    lastContactSoundAt = now;
+    audio.playClawContact?.();
+  }
+}
+
+// The fingers meeting a prize, once per play. The head, which physics reports, often never touches.
+let prongTouched = false;
+const listenedProngs = new WeakSet();
+function listenForProngContact() {
+  prongTouched = false;
+  for (const prong of physics.getClawBodies().prongs) {
+    if (listenedProngs.has(prong)) continue;
+    listenedProngs.add(prong);
+    prong.addEventListener('collide', (ev) => {
+      if (prongTouched || ev.body?.collisionFilterGroup !== COLLISION_GROUPS.PRIZE) return;
+      if (sm.getState() !== STATES.DROPPING && sm.getState() !== STATES.GRABBING) return;
+      prongTouched = true;
+      playContactSound();
+    });
+  }
+}
+
 // Track physical hold state for 3D arcade button caps on cabinet deck
 const heldButtons = { btn1: false, btn2: false };
 
@@ -105,13 +130,7 @@ for (const evt of ['pointerdown', 'pointerup', 'mousedown', 'touchstart', 'touch
 const physics = createPhysicsWorld({
   machine,
   catalog: PRIZE_CATALOG,
-  onClawContact: () => {
-    const now = performance.now();
-    if (now - lastContactSoundAt > 150) {
-      lastContactSoundAt = now;
-      audio.playClawContact?.();
-    }
-  },
+  onClawContact: playContactSound,
   onPrizeBounce: (impact) => {
     const now = performance.now();
     if (now - lastBounceSoundAt > 200) {
@@ -121,10 +140,6 @@ const physics = createPhysicsWorld({
   },
   onGripLoosen: () => {
     audio.playGripLoosen?.();
-  },
-  onChuteThud: (impact) => {
-    const intensity = Math.min(1.5, Math.max(0.35, impact / 3.5));
-    audio.playChuteThud(intensity);
   },
   onPrizeWon: (prize) => {
     const secondThisTurn = turnWonPrize && sm.getState() !== STATES.IDLE;
@@ -147,6 +162,8 @@ const physics = createPhysicsWorld({
     const eco = economy.getState();
     const shelf = economy.getTrophyShelf();
     const collectedCount = shelf.filter((item) => item.won || item.count > 0).length;
+    // The sensor takes the prize before it reaches the pit floor, so the landing is timed from here
+    audio.playChuteThud(1, 0.25);
     audio.playWinJingle();
     scene.triggerWinCelebration(5.2);
     lastWinMeta = {
@@ -349,6 +366,7 @@ sm = createStateMachine({
     const { boosted } = payout.beginPlay(machine.id);
     physics.setPayoutBoost(boosted || forcedBoost);
     forcedBoost = false;
+    listenForProngContact();
     updatePayoutStatus();
     turnWonPrize = false;
     turnReplayFrozen = false;
