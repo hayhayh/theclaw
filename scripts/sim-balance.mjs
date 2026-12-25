@@ -8,6 +8,7 @@
 //                                [--sweep [--grid]] first-play win rate over aim offsets, looking for a one-shot spot
 //                                [--player expert] picks its aim by trial in a copy of the machine
 //                                [--sigma 0.08] aim error per axis in metres   [--prongs 2] classic claw
+//                                [--offset 0.05,-0.05] the player aims this far (x,z) from the centre of mass
 //                                [--max 60]    give up after this many plays
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
@@ -42,7 +43,7 @@ function pickAim(body) {
   const { x, y, z } = body.position;
   const leaning = x < chute.maxX + 0.1 && z > chute.minZ - 0.1 && y > 0.1;
   if (!leaning) return { x, z };
-  return { x: Math.min(x, chute.maxX) - 0.08, z: Math.max(z, chute.minZ) + 0.08 };
+  return { x: Math.min(x, chute.maxX) - 0.08, z: Math.max(z, chute.minZ) + 0.08, leaning: true };
 }
 
 // Among several prizes (the mix) a player goes for the one that is nearest the chute and within reach
@@ -124,7 +125,7 @@ export function createSession(machine, presetKey, rng = Math.random) {
   return { physics, sm, settle };
 }
 
-function runCell({ machineId, preset, mode, seeds, trace, maxPlays, player, override, sigma }) {
+function runCell({ machineId, preset, mode, seeds, trace, maxPlays, player, override, sigma, offset }) {
   const base = getMachine(machineId);
   const { spec, ...rest } = override;
   const machine = { ...base, ...rest, catalog: base.catalog.map((p) => ({ ...p, ...spec })) };
@@ -166,6 +167,10 @@ function runCell({ machineId, preset, mode, seeds, trace, maxPlays, player, over
       const p = body.position;
       if (p.x > g.maxX + 0.3 || p.x < g.homeX - 0.3 || p.z < g.minZ - 0.3 || p.z > g.homeZ + 0.3) unreachable++;
       const aim = scratch ? expertAim(scratch, body) : pickAim(body);
+      if (!aim.leaning) {
+        aim.x += offset[0];
+        aim.z += offset[1];
+      }
       const r = playTurn(physics, sm, { x: aim.x + rng.gauss() * sigma, z: aim.z + rng.gauss() * sigma }, target);
       won = r.won;
       if (!won && !target.won) {
@@ -343,7 +348,7 @@ async function main() {
   for (const cell of cells) {
     for (let s = 0; s < wins; s += chunk) {
       const seeds = Array.from({ length: Math.min(chunk, wins - s) }, (_, i) => seed0 + s + i);
-      queue.push({ cell, job: { machineId: cell.machineId, preset: cell.preset, mode, seeds, trace: Boolean(args.trace), override: readOverride(args), sigma: Number(args.sigma ?? AIM_SIGMA), player: args.player ?? 'com', maxPlays: Number(args.max ?? MAX_PLAYS) } });
+      queue.push({ cell, job: { machineId: cell.machineId, preset: cell.preset, mode, seeds, trace: Boolean(args.trace), override: readOverride(args), sigma: Number(args.sigma ?? AIM_SIGMA), offset: String(args.offset ?? '0,0').split(',').map(Number), player: args.player ?? 'com', maxPlays: Number(args.max ?? MAX_PLAYS) } });
     }
   }
   await runQueue(queue, jobs, (cell, rows) => cell.rows.push(...rows));

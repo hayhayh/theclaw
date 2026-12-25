@@ -376,8 +376,10 @@ test('prize positions persist between turns until resetPrizes (Staff Reset) is c
 });
 
 test('every preset grabs and lifts with the same strong power, then holding power drops at the top (Generous > Standard > Brutal)', () => {
+  // Fixed hold values, so that tuning a machine does not change this test. The real ones are checked for order below.
+  const machine = { ...getMachine('kuma'), holdScale: 0.85, gripResponse: 0.5 };
   const run = (preset) => {
-    const sim = createPhysicsWorld({ machine: getMachine('kuma'), rng: steadyPower });
+    const sim = createPhysicsWorld({ machine, rng: steadyPower });
     sim.setTuning(TUNING_PRESETS[preset]);
     stepMany(sim, 180);
     const torque = { GRAB: [], LIFT: [], TOP: [], TRANSIT: [] };
@@ -400,7 +402,7 @@ test('every preset grabs and lifts with the same strong power, then holding powe
     assert.ok(x.torque.LIFT.every((t, i, a) => t >= GRIP.carryTorque && (i === 0 || t <= a[i - 1])), `${name} must lift at carrying power or more`);
     assert.equal(x.torque.LIFT.at(-1), GRIP.carryTorque);
     assert.equal(x.torque.TOP[0], GRIP.carryTorque, `${name} keeps its carrying power on arrival at the top`);
-    const { holdScale, gripResponse } = getMachine('kuma');
+    const { holdScale, gripResponse } = machine;
     const hold = machineHoldTorque(TUNING_PRESETS[name].gripStrength, holdScale, gripResponse);
     assert.ok(Math.abs(x.torque.TOP.at(-1) - Math.min(hold, GRIP.carryTorque)) < 0.05, `${name} must be at holding power when leaving the top`);
     // Medium / weak flutter around the holding power, never back to full

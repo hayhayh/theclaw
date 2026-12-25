@@ -39,10 +39,11 @@ export function holdTorqueFor(gripStrength) {
 export const REFERENCE_GRIP = 0.23;
 
 // Per machine: holdScale sets the power at the reference grip, gripResponse how strongly other grip settings
-// move away from it (1 = the plain curve, below 1 = less difference between the presets).
+// reduce it (1 = the plain curve, below 1 = less difference between the presets). Stronger ones follow the plain curve.
 export function machineHoldTorque(gripStrength, holdScale = 1, gripResponse = 1) {
   const reference = holdTorqueFor(REFERENCE_GRIP);
-  return holdScale * reference * (holdTorqueFor(gripStrength) / reference) ** gripResponse;
+  const ratio = holdTorqueFor(gripStrength) / reference;
+  return holdScale * reference * (ratio > 1 ? ratio : ratio ** gripResponse);
 }
 
 const LIMB = Object.freeze({
@@ -1032,6 +1033,8 @@ export function createPhysicsWorld(options = {}) {
     for (let i = prizes.length - 1; i >= 0; i--) {
       const p = prizes[i];
       const { x, y, z } = p.body.position;
+      const waiting = clawState === STATES.LIFTING && failedDrops.get(p);
+      if (waiting && y - waiting.spot.y > 0.12) waiting.drops = 0; // the claw does get hold of it
       if (p.won) {
         // Already counted: it keeps falling and goes once it is out of sight below the bed
         p.wonAge += dt;
@@ -1123,7 +1126,8 @@ export function createPhysicsWorld(options = {}) {
     return { x, z, outZ, out: Math.hypot(p.x - x, outZ) };
   }
 
-  // Drops a prize has sat through without being moved away, at the chute or at the edge of the claw's reach
+  // Drops a prize has sat through without being moved away, at the chute or at the edge of the claw's reach.
+  // A drop that lifts the prize does not count, even if it falls back to the same place
   const failedDrops = new Map(); // prize -> { drops, spot }
   function countFailedDrops() {
     const { chute } = CABINET;
