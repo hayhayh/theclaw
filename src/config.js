@@ -24,18 +24,9 @@ export const CABINET = {
     sensorY: -0.22,       // prize center Y below this inside chute X/Z triggers WIN
   },
 
-  // Namco Clena style gently sloped raised plushie mound / display stage on back-right
-  // Elevates the stacked BIG plushie pyramid and rewards nudges/flips toward the front-left chute!
-  mound: {
-    centerX: 0.34,
-    centerY: 0.03,
-    centerZ: -0.22,
-    width: 1.56,
-    depth: 1.24,
-    height: 0.14,
-    tiltX: 0.055,   // gentle slope downward toward +Z (front)
-    tiltZ: 0.045,   // gentle slope downward toward -X (left / chute)
-  },
+  // Flat playfield bed covered in translucent pearl cushion balls around the front-left drop chute
+  // (authentic Tokyo UFO Catcher Triple / Namco plushie cushion-ball setup!)
+  mound: null,
 
   // Overhead gantry rails & claw travel bounds
   gantry: {
@@ -79,8 +70,8 @@ export const ECONOMY_DEFAULTS = {
 
 // Operator tuning defaults — calibrated to authentic Japanese Namco Clena voltage-drop grip!
 export const TUNING_DEFAULTS = {
-  gripStrength: 0.38,   // 0.02 (brutal weak) -> 1.0 (generous strong)
-  clawFriction: 0.62,   // 0.15 (slippery) -> 1.5 (high grip rubber)
+  gripStrength: 0.31,   // 0.02 (brutal weak) -> 1.0 (generous strong)
+  clawFriction: 0.52,   // 0.15 (slippery) -> 1.5 (high grip rubber)
   dropDepth: 0.84,      // 0.0 (shallow) -> 1.0 (full floor sweep)
 };
 
@@ -93,8 +84,8 @@ export const TUNING_PRESETS = {
   },
   standard: {
     label: 'Standard Arcade',
-    gripStrength: 0.38,
-    clawFriction: 0.62,
+    gripStrength: 0.31,
+    clawFriction: 0.52,
     dropDepth: 0.84,
   },
   brutal: {
@@ -105,9 +96,9 @@ export const TUNING_PRESETS = {
   },
 };
 
-// 10 Namco-style stacked BIG plushies (Yamagata pyramid) + collector boxes + gacha capsules + Golden peak prize
+// 10 Tokyo Arcade prizes lounging naturally on the pearl-ball cushion bed (authentic ref.jpg setup!)
 export const PRIZE_CATALOG = [
-  // --- Front-Left Tempting "Target" Plushies (near the acrylic chute lip!) ---
+  // --- Front-Center & Chute-Side BIG Lounging Plushies (lying casually on the pearl-ball bed!) ---
   {
     id: 'plush-shiba',
     name: 'BIG Mochi Shiba',
@@ -115,14 +106,15 @@ export const PRIZE_CATALOG = [
     type: 'plushie',
     species: 'shiba',
     rarity: 'Common',
-    color: '#f59e0b',
-    accent: '#fef3c7',
+    color: '#c68b59',
+    accent: '#f5e6cc',
     mass: 0.56,
-    friction: 0.90,
-    restitution: 0.32,
+    friction: 0.88,
+    restitution: 0.28,
     radius: 0.185,
-    spawn: [-0.18, 0.24, 0.34],
-    spawnYaw: 0.32,
+    // Sitting enticingly right beside the acrylic chute lip!
+    spawn: [-0.14, 0.22, 0.38],
+    spawnYaw: 0.28,
   },
   {
     id: 'plush-frog',
@@ -131,17 +123,16 @@ export const PRIZE_CATALOG = [
     type: 'plushie',
     species: 'frog',
     rarity: 'Common',
-    color: '#22c55e',
-    accent: '#dcfce7',
+    color: '#4ead6b',
+    accent: '#e2f5e6',
     mass: 0.54,
-    friction: 0.92,
-    restitution: 0.34,
+    friction: 0.90,
+    restitution: 0.30,
     radius: 0.18,
-    spawn: [-0.72, 0.24, -0.18],
-    spawnYaw: -0.22,
+    spawn: [-0.72, 0.22, -0.18],
+    spawnYaw: -0.28,
+    spawnTiltZ: -0.25,
   },
-
-  // --- Center-Back Tight Base Cushion Tier (supports the upper stacked plushie mountain!) ---
   {
     id: 'plush-bunny',
     name: 'BIG Berry Usagi',
@@ -149,33 +140,33 @@ export const PRIZE_CATALOG = [
     type: 'plushie',
     species: 'bunny',
     rarity: 'Rare',
-    color: '#fb7185',
-    accent: '#fff1f2',
+    color: '#e88da3',
+    accent: '#fff1f4',
     mass: 0.58,
-    friction: 0.90,
-    restitution: 0.30,
+    friction: 0.88,
+    restitution: 0.28,
     radius: 0.185,
-    spawn: [0.06, 0.32, -0.02],
-    spawnYaw: 0.38,
+    spawn: [0.06, 0.24, -0.10],
+    spawnYaw: 0.32,
+    spawnTiltZ: 0.35,
   },
   {
     id: 'plush-penguin',
-    name: 'BIG Mint Penguin',
-    jpName: 'ミントペンギン BIG',
+    name: 'BIG Sky Dragon',
+    jpName: 'スカイドリーム BIG',
     type: 'plushie',
     species: 'penguin',
     rarity: 'Common',
-    color: '#38bdf8',
-    accent: '#f0f9ff',
+    color: '#5b9bd5',
+    accent: '#eef4fa',
     mass: 0.56,
-    friction: 0.90,
-    restitution: 0.30,
+    friction: 0.88,
+    restitution: 0.28,
     radius: 0.185,
-    spawn: [0.42, 0.34, 0.14],
-    spawnYaw: -0.35,
+    spawn: [0.46, 0.24, 0.26],
+    spawnYaw: -0.55,
+    spawnTiltZ: -0.85, // lounging on the pearl balls like the Lugia plush in ref.jpg!
   },
-
-  // --- Upper Stacked Yamagata Pyramid Tier (genuinely perched HIGH ON TOP of the base plushies!) ---
   {
     id: 'plush-bear',
     name: 'BIG Caramel Kuma',
@@ -183,18 +174,19 @@ export const PRIZE_CATALOG = [
     type: 'plushie',
     species: 'bear',
     rarity: 'Rare',
-    color: '#d97706',
-    accent: '#fef3c7',
-    mass: 0.48,
-    friction: 0.94,
-    restitution: 0.26,
+    color: '#b87a4b',
+    accent: '#f5e4c8',
+    mass: 0.50,
+    friction: 0.92,
+    restitution: 0.24,
     radius: 0.175,
-    // Nestled right in the tight 3-plushie cradle (Shiba + Bunny + Penguin) on top of the mound!
-    spawn: [0.12, 0.62, 0.16],
-    spawnYaw: 0.12,
+    // Leaning propped over the center plushies!
+    spawn: [0.24, 0.52, 0.08],
+    spawnYaw: 0.18,
+    spawnTiltZ: 0.22,
   },
 
-  // --- 2 Collector Anime Figure Boxes (off-center CoM propped along the right flank of the stack) ---
+  // --- 2 Collector Anime Figure Boxes (off-center CoM propped on the right side) ---
   {
     id: 'box-mecha',
     name: 'Mecha Robo Vol.1',
@@ -204,12 +196,12 @@ export const PRIZE_CATALOG = [
     color: '#2563eb',
     accent: '#38bdf8',
     mass: 0.62,
-    friction: 0.52,
+    friction: 0.50,
     restitution: 0.12,
-    dims: [0.35, 0.25, 0.23],
+    dims: [0.34, 0.24, 0.22],
     comOffset: [0.065, -0.02, 0.02],
-    spawn: [0.58, 0.26, 0.58],
-    spawnYaw: -0.22,
+    spawn: [0.76, 0.20, 0.56],
+    spawnYaw: -0.24,
   },
   {
     id: 'box-sakura',
@@ -220,15 +212,15 @@ export const PRIZE_CATALOG = [
     color: '#ec4899',
     accent: '#fbcfe8',
     mass: 0.60,
-    friction: 0.52,
+    friction: 0.50,
     restitution: 0.12,
-    dims: [0.34, 0.25, 0.22],
+    dims: [0.33, 0.24, 0.21],
     comOffset: [-0.06, -0.02, -0.02],
-    spawn: [0.80, 0.36, -0.04],
-    spawnYaw: -0.42,
+    spawn: [0.84, 0.22, -0.06],
+    spawnYaw: -0.40,
   },
 
-  // --- 2 Low-Friction Gachapon Capsule Spheres tucked into the stack crevices ---
+  // --- 2 Low-Friction Gachapon Capsule Spheres nestled in the pearl ball bed ---
   {
     id: 'capsule-cyan',
     name: 'Neon Gacha Cyan',
@@ -240,8 +232,8 @@ export const PRIZE_CATALOG = [
     mass: 0.38,
     friction: 0.16,
     restitution: 0.42,
-    radius: 0.15,
-    spawn: [0.20, 0.22, 0.56],
+    radius: 0.145,
+    spawn: [0.22, 0.18, 0.58],
     spawnYaw: 0,
   },
   {
@@ -255,12 +247,12 @@ export const PRIZE_CATALOG = [
     mass: 0.38,
     friction: 0.16,
     restitution: 0.42,
-    radius: 0.15,
-    spawn: [-0.42, 0.26, -0.56],
+    radius: 0.145,
+    spawn: [-0.42, 0.18, -0.54],
     spawnYaw: 0.6,
   },
 
-  // --- 1 Ultra Rare BIG Golden Prize perched high on the back-right peak of the Namco mound! ---
+  // --- 1 Ultra Rare BIG Golden Prize tucked near the back-right corner ---
   {
     id: 'golden-neko',
     name: 'Golden Maneki-Neko',
@@ -270,10 +262,10 @@ export const PRIZE_CATALOG = [
     color: '#fbbf24',
     accent: '#fffbeb',
     mass: 0.80,
-    friction: 0.56,
+    friction: 0.54,
     restitution: 0.18,
     radius: 0.185,
-    spawn: [0.64, 0.46, -0.48],
-    spawnYaw: -0.55,
+    spawn: [0.68, 0.26, -0.52],
+    spawnYaw: -0.52,
   },
 ];

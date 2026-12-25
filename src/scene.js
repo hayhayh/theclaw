@@ -3,61 +3,262 @@ import { CABINET, CAMERA_VIEWS } from './config.js';
 import { CLAW_GEOM } from './physics.js';
 
 // Procedural high-DPI canvas texture helpers
+
+// Soft fuzzy plush fleece bump + subtle mottled color grain (makes plushies look fuzzy & tactile, NOT smooth plastic!)
+let cachedFleeceBump = null;
+function getFleeceBumpTexture() {
+  if (cachedFleeceBump) return cachedFleeceBump;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, 256, 256);
+  // Deterministic soft fleece fiber mottling
+  let seed = 1337;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < 6500; i++) {
+    const x = rand() * 256;
+    const y = rand() * 256;
+    const v = Math.floor(96 + rand() * 88);
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.fillRect(x, y, 2.2, 2.2);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  cachedFleeceBump = tex;
+  return tex;
+}
+
+function makeFleeceColorTexture(baseHex) {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, 128, 128);
+  let seed = baseHex.split('').reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7);
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < 2400; i++) {
+    const x = rand() * 128;
+    const y = rand() * 128;
+    const light = rand() > 0.5;
+    ctx.fillStyle = light ? 'rgba(255,255,255,0.065)' : 'rgba(20,12,8,0.065)';
+    ctx.fillRect(x, y, 2, 2);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeClawFaceplateTexture() {
+  // Authentic SEGA UFO Catcher front smoked-window nameplate on the chunky white claw head
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 160;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 160);
+  g.addColorStop(0, '#334155');
+  g.addColorStop(0.5, '#1e293b');
+  g.addColorStop(1, '#0f172a');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 160);
+
+  // Subtle metallic bevel
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(6, 6, 244, 148);
+
+  // Crisp Japanese arcade UFO CATCHER head logo
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = 'bold 20px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('UFO CATCHER', 128, 54);
+  ctx.fillStyle = '#38bdf8';
+  ctx.font = '900 34px system-ui, sans-serif';
+  ctx.fillText('TRIPLE DX', 128, 102);
+  ctx.fillStyle = '#f472b6';
+  ctx.fillRect(46, 118, 164, 6);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeFrontGlassStickersTexture() {
+  // Authentic Tokyo arcade stickers along the bottom edge of the front glass (like ref.jpg!)
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 1024, 256);
+
+  // Left-center blue/white arcade info card ("1 PLAY ¥100 / UFO CATCHER")
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  ctx.fillRect(280, 142, 180, 88);
+  ctx.fillStyle = '#0284c7';
+  ctx.fillRect(280, 142, 180, 28);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 17px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('¥100 / 1 PLAY', 370, 162);
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 16px system-ui, sans-serif';
+  ctx.fillText('UFO CATCHER', 370, 194);
+  ctx.fillStyle = '#64748b';
+  ctx.font = 'bold 13px system-ui, sans-serif';
+  ctx.fillText('景品獲得ゲーム', 370, 218);
+
+  // Authentic pink-red Japanese limit tag ("おひとり様 1個まで" like in ref.jpg!)
+  ctx.save();
+  ctx.translate(540, 180);
+  ctx.rotate(-0.07);
+  ctx.fillStyle = '#fff1f2';
+  ctx.fillRect(-46, -54, 92, 108);
+  ctx.strokeStyle = '#e11d48';
+  ctx.lineWidth = 5;
+  ctx.strokeRect(-46, -54, 92, 108);
+  ctx.fillStyle = '#e11d48';
+  ctx.fillRect(-46, -54, 92, 26);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 13px system-ui, sans-serif';
+  ctx.fillText('おひとり様', 0, -37);
+  ctx.fillStyle = '#be123c';
+  ctx.font = '900 26px system-ui, sans-serif';
+  ctx.fillText('1個まで', 0, 8);
+  ctx.fillStyle = '#475569';
+  ctx.font = 'bold 11px system-ui, sans-serif';
+  ctx.fillText('THANK YOU!', 0, 36);
+  ctx.restore();
+
+  // Right-side arcade promo badge
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  ctx.fillRect(670, 146, 170, 82);
+  ctx.fillStyle = '#ec4899';
+  ctx.fillRect(670, 146, 170, 26);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 15px system-ui, sans-serif';
+  ctx.fillText('★ BIG PLUSH ★', 755, 165);
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 15px system-ui, sans-serif';
+  ctx.fillText('ボタン①②で操作', 755, 196);
+  ctx.fillStyle = '#64748b';
+  ctx.font = 'bold 12px system-ui, sans-serif';
+  ctx.fillText('TOKYO ARCADE', 755, 217);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeArcadeBackdropTexture() {
+  // Warm Tokyo Game Center blurred neon bokeh background (replaces flat dark CGI void!)
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 512);
+  g.addColorStop(0, '#1e1b4b');
+  g.addColorStop(0.45, '#17153b');
+  g.addColorStop(1, '#0b0e1c');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Soft warm Tokyo arcade bokeh lights
+  const bokehs = [
+    [60, 110, 55, 'rgba(244, 114, 182, 0.25)'],
+    [180, 80, 70, 'rgba(56, 189, 248, 0.20)'],
+    [340, 120, 62, 'rgba(250, 204, 21, 0.18)'],
+    [450, 95, 58, 'rgba(236, 72, 153, 0.24)'],
+    [95, 260, 48, 'rgba(251, 146, 60, 0.16)'],
+    [410, 250, 52, 'rgba(34, 211, 238, 0.18)'],
+    [250, 200, 90, 'rgba(168, 85, 247, 0.14)'],
+  ];
+  for (const [x, y, r, col] of bokehs) {
+    const rg = ctx.createRadialGradient(x, y, 2, x, y, r);
+    rg.addColorStop(0, col);
+    rg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = rg;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function makeMarqueeTexture() {
   const c = document.createElement('canvas');
   c.width = 1024;
   c.height = 256;
   const ctx = c.getContext('2d');
 
-  // Glossy neon arcade gradient backdrop
-  const bg = ctx.createLinearGradient(0, 0, 1024, 256);
-  bg.addColorStop(0, '#ff1e8e');
-  bg.addColorStop(0.5, '#7c3aed');
-  bg.addColorStop(1, '#06b6d4');
+  // Authentic Tokyo UFO Catcher Triple Twin style crisp transparent/bright backlit header!
+  const bg = ctx.createLinearGradient(0, 0, 1024, 0);
+  bg.addColorStop(0, '#ec4899');
+  bg.addColorStop(0.5, '#f43f5e');
+  bg.addColorStop(1, '#0ea5e9');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, 1024, 256);
 
-  // Subtle diagonal arcade stripes
-  ctx.save();
-  ctx.globalAlpha = 0.14;
-  ctx.fillStyle = '#ffffff';
-  for (let x = -256; x < 1280; x += 64) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x + 28, 0);
-    ctx.lineTo(x - 100, 256);
-    ctx.lineTo(x - 128, 256);
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.restore();
+  // Bright backlit white gloss panel center
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  ctx.fillRect(28, 22, 968, 212);
 
-  // Inner neon border
-  ctx.strokeStyle = '#fef08a';
-  ctx.lineWidth = 10;
-  ctx.strokeRect(18, 18, 988, 220);
+  // Diagonal vibrant yellow/cyan Sega-style color slash on right
+  ctx.fillStyle = '#06b6d4';
+  ctx.beginPath();
+  ctx.moveTo(680, 22);
+  ctx.lineTo(996, 22);
+  ctx.lineTo(996, 234);
+  ctx.lineTo(630, 234);
+  ctx.closePath();
+  ctx.fill();
 
-  // Star accents
-  ctx.fillStyle = '#fef08a';
-  ctx.font = 'bold 58px sans-serif';
+  ctx.fillStyle = '#facc15';
+  ctx.beginPath();
+  ctx.moveTo(810, 22);
+  ctx.lineTo(996, 22);
+  ctx.lineTo(996, 234);
+  ctx.lineTo(770, 234);
+  ctx.closePath();
+  ctx.fill();
+
+  // Crisp red-pink "UFO CATCHER" top label (exact ref.jpg typography vibe!)
+  ctx.fillStyle = '#e11d48';
+  ctx.font = '900 40px system-ui, -apple-system, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('★', 95, 118);
-  ctx.fillText('★', 929, 118);
+  ctx.fillText('UFO CATCHER', 475, 68);
 
-  // Main English title
-  ctx.shadowColor = '#00e5ff';
-  ctx.shadowBlur = 24;
+  // Big outlined "TRIPLE DX" / "TOKYO PLUSH" display lettering
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = '#db2777';
+  ctx.font = '900 92px system-ui, -apple-system, sans-serif';
+  ctx.strokeText('TRIPLE', 395, 152);
   ctx.fillStyle = '#ffffff';
-  ctx.font = '900 84px system-ui, -apple-system, sans-serif';
-  ctx.fillText('UFO CATCHER DX', 512, 108);
+  ctx.fillText('TRIPLE', 395, 152);
 
-  // Katakana subtitle
-  ctx.shadowColor = '#ff3b9a';
-  ctx.shadowBlur = 14;
-  ctx.fillStyle = '#fef08a';
-  ctx.font = 'bold 34px system-ui, sans-serif';
-  ctx.fillText('ユーフォーキャッチャー  •  ¥100 / 1 PLAY', 512, 188);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 88px system-ui, -apple-system, sans-serif';
+  ctx.fillText('DX', 775, 148);
+
+  // Subtle Japanese katakana subtitle
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 26px system-ui, sans-serif';
+  ctx.fillText('ユーフォーキャッチャー  •  ¥100 / 1 PLAY', 420, 212);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -411,132 +612,174 @@ export function buildPrizeMesh(spec) {
     boxMesh.receiveShadow = true;
     root.add(boxMesh);
   } else if (spec.type === 'plushie') {
-    // Authentic BIG Japanese Namco Arcade Plushie (plump velvet fabric, stubby arms/feet, sparkle eyes, paper prize tag!)
+    // Authentic Tokyo Arcade Fuzzy Fleece BIG Plushie (textured fleece bumpMap, fluffy neck ruff, stitched paws, paper tag!)
     const r = spec.radius || 0.18;
+    const fleeceBump = getFleeceBumpTexture();
     const bodyMat = new THREE.MeshStandardMaterial({
-      color: spec.color,
-      roughness: 0.92,
+      map: makeFleeceColorTexture(spec.color),
+      bumpMap: fleeceBump,
+      bumpScale: 0.018,
+      roughness: 0.96,
       metalness: 0.0,
     });
     const accentMat = new THREE.MeshStandardMaterial({
-      color: spec.accent,
-      roughness: 0.94,
+      map: makeFleeceColorTexture(spec.accent),
+      bumpMap: fleeceBump,
+      bumpScale: 0.016,
+      roughness: 0.96,
       metalness: 0.0,
     });
-    const eyeMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.12, metalness: 0.1 });
+    const innerEarMat = new THREE.MeshStandardMaterial({
+      color: '#4a2e20',
+      roughness: 0.92,
+    });
+    const eyeMat = new THREE.MeshStandardMaterial({ color: '#140c08', roughness: 0.25, metalness: 0.05 });
     const glintMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-    const blushMat = new THREE.MeshStandardMaterial({ color: '#fb7185', roughness: 0.85 });
-    const beakMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.55 });
-    const bowtieMat = new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.6 });
+    const blushMat = new THREE.MeshStandardMaterial({ color: '#f472b6', roughness: 0.92 });
+    const pawPadMat = new THREE.MeshStandardMaterial({ color: '#d6a27a', roughness: 0.94 });
+    const beakMat = new THREE.MeshStandardMaterial({ color: '#f59e0b', roughness: 0.72 });
+    const bowtieMat = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.75 });
 
-    // Plump huggable plush belly body
+    // Soft plump pear-shaped plush body
     const body = new THREE.Mesh(new THREE.SphereGeometry(r, 22, 18), bodyMat);
-    body.scale.set(1.04, 0.98, 1.02);
+    body.scale.set(1.03, 0.96, 1.05);
     body.position.set(0, -0.02, 0);
     body.castShadow = true;
     body.receiveShadow = true;
     root.add(body);
 
-    // Soft pastel belly patch
+    // Cream tummy patch
     const belly = new THREE.Mesh(new THREE.SphereGeometry(r * 0.68, 16, 12), accentMat);
     belly.scale.set(0.95, 0.95, 0.68);
     belly.position.set(0, -0.02, r * 0.52);
     root.add(belly);
 
-    // Little stubby plush arms & sitting feet (gives unmistakable BIG arcade plush silhouette!)
+    // Fluffy cream neck ruff / plush collar (like the Eevee plushies in ref.jpg!)
+    if (spec.species === 'shiba' || spec.species === 'bear') {
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(r * 0.26, 10, 8), accentMat);
+        puff.position.set(Math.cos(a) * r * 0.56, r * 0.48, Math.sin(a) * r * 0.52);
+        puff.scale.set(1.15, 0.85, 1.05);
+        puff.castShadow = true;
+        root.add(puff);
+      }
+    }
+
+    // Plump stubby plush arms & big sitting feet with stitched paw pads
     for (const s of [-1, 1]) {
-      const arm = new THREE.Mesh(new THREE.SphereGeometry(r * 0.28, 12, 10), bodyMat);
-      arm.scale.set(spec.species === 'penguin' ? 0.55 : 0.9, 1.15, 0.85);
-      arm.position.set(s * r * 0.88, 0.06, r * 0.22);
-      arm.rotation.z = s * 0.55;
+      const arm = new THREE.Mesh(new THREE.SphereGeometry(r * 0.30, 12, 10), bodyMat);
+      arm.scale.set(spec.species === 'penguin' ? 0.58 : 0.92, 1.22, 0.88);
+      arm.position.set(s * r * 0.88, 0.06, r * 0.26);
+      arm.rotation.z = s * 0.52;
       arm.castShadow = true;
       root.add(arm);
 
       const foot = new THREE.Mesh(
-        new THREE.SphereGeometry(r * 0.30, 12, 10),
-        spec.species === 'penguin' ? beakMat : accentMat
+        new THREE.SphereGeometry(r * 0.32, 12, 10),
+        spec.species === 'penguin' ? accentMat : bodyMat
       );
-      foot.scale.set(0.95, 0.65, 1.25);
-      foot.position.set(s * r * 0.46, -r * 0.72, r * 0.46);
+      foot.scale.set(0.95, 0.72, 1.25);
+      foot.position.set(s * r * 0.48, -r * 0.70, r * 0.50);
       foot.castShadow = true;
       root.add(foot);
+
+      // Cute lighter stitched paw pad on bottom of each sitting foot
+      const pad = new THREE.Mesh(new THREE.SphereGeometry(r * 0.16, 8, 6), pawPadMat);
+      pad.scale.set(1.0, 0.9, 0.4);
+      pad.position.set(s * r * 0.48, -r * 0.70, r * 0.84);
+      root.add(pad);
     }
 
-    // Fluffy tail on back
-    const tail = new THREE.Mesh(new THREE.SphereGeometry(r * 0.26, 10, 8), accentMat);
-    tail.position.set(0, -r * 0.35, -r * 0.88);
+    // Fluffy plush tail
+    const tail = new THREE.Mesh(new THREE.SphereGeometry(r * 0.32, 12, 10), accentMat);
+    tail.scale.set(0.9, 1.15, 1.3);
+    tail.position.set(0, -r * 0.25, -r * 0.92);
     root.add(tail);
 
-    // Oversized kawaii plush head
+    // Oversized kawaii embroidered head
     const headR = r * 0.78;
     const head = new THREE.Mesh(new THREE.SphereGeometry(headR, 22, 18), bodyMat);
-    head.scale.set(1.06, 0.96, 1.0);
+    head.scale.set(1.08, 0.95, 1.0);
     head.position.set(0, r * 1.12, 0.02);
     head.castShadow = true;
     head.receiveShadow = true;
     root.add(head);
 
-    // Species-specific cute face details
+    // Species face details
     if (spec.species === 'penguin') {
       const beak = new THREE.Mesh(new THREE.ConeGeometry(headR * 0.22, headR * 0.34, 12), beakMat);
       beak.rotation.x = Math.PI / 2;
       beak.position.set(0, r * 1.04, 0.02 + headR * 0.96);
       root.add(beak);
     } else {
-      const muzzle = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.44, 14, 10), accentMat);
-      muzzle.scale.set(1.1, 0.85, 0.75);
-      muzzle.position.set(0, r * 1.03, 0.02 + headR * 0.78);
+      const muzzle = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.42, 14, 10), accentMat);
+      muzzle.scale.set(1.12, 0.82, 0.72);
+      muzzle.position.set(0, r * 1.02, 0.02 + headR * 0.78);
       root.add(muzzle);
 
-      const nose = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.11, 10, 8), eyeMat);
-      nose.scale.set(1.2, 0.8, 0.8);
-      nose.position.set(0, r * 1.09, 0.02 + headR * 1.06);
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.10, 10, 8), eyeMat);
+      nose.scale.set(1.25, 0.78, 0.75);
+      nose.position.set(0, r * 1.08, 0.02 + headR * 1.05);
       root.add(nose);
+
+      // Cute open smiling pink mouth embroidery (like the cheerful plushies in ref.jpg!)
+      const mouth = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.12, 10, 8), blushMat);
+      mouth.scale.set(1.1, 0.9, 0.45);
+      mouth.position.set(0, r * 0.94, 0.02 + headR * 0.96);
+      root.add(mouth);
     }
 
     if (spec.species === 'bear') {
-      // Cute red arcade plush bowtie on Caramel Kuma!
       for (const s of [-1, 1]) {
-        const bow = new THREE.Mesh(new THREE.ConeGeometry(r * 0.16, r * 0.26, 8), bowtieMat);
+        const bow = new THREE.Mesh(new THREE.ConeGeometry(r * 0.15, r * 0.24, 8), bowtieMat);
         bow.rotation.z = s * Math.PI / 2;
-        bow.position.set(s * r * 0.14, r * 0.42, r * 0.68);
+        bow.position.set(s * r * 0.13, r * 0.44, r * 0.72);
         root.add(bow);
       }
     }
 
-    // Glossy button eyes with cute white anime sparkle glints & rosy cheeks
+    // Large expressive embroidered oval eyes with crisp white anime catchlights
     for (const s of [-1, 1]) {
       const eyeY = spec.species === 'frog' ? r * 1.54 : r * 1.20;
-      const eyeZ = spec.species === 'frog' ? 0.02 + headR * 0.62 : 0.02 + headR * 0.88;
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.14, 12, 10), eyeMat);
-      eye.position.set(s * headR * 0.40, eyeY, eyeZ);
+      const eyeZ = spec.species === 'frog' ? 0.02 + headR * 0.62 : 0.02 + headR * 0.89;
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.155, 12, 10), eyeMat);
+      eye.scale.set(0.82, 1.22, 0.65);
+      eye.position.set(s * headR * 0.42, eyeY, eyeZ);
       root.add(eye);
 
-      const glint = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.048, 8, 6), glintMat);
-      glint.position.set(s * headR * 0.40 + 0.008, eyeY + 0.01, eyeZ + headR * 0.11);
+      const glint = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.055, 8, 6), glintMat);
+      glint.position.set(s * headR * 0.42 + 0.006, eyeY + 0.014, eyeZ + headR * 0.09);
       root.add(glint);
 
       const blush = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.14, 10, 8), blushMat);
-      blush.scale.set(1.3, 0.65, 0.45);
-      blush.position.set(s * headR * 0.58, r * 1.06, 0.02 + headR * 0.78);
+      blush.scale.set(1.3, 0.6, 0.4);
+      blush.position.set(s * headR * 0.60, r * 1.05, 0.02 + headR * 0.78);
       root.add(blush);
     }
 
-    // Species-styled ears
-    const earY = spec.species === 'bunny' ? r * 1.92 : r * 1.72;
-    const earR = spec.species === 'bunny' ? r * 0.30 : r * 0.28;
+    // Large expressive plush ears (long Eevee/Shiba ears with dark inner ear patch!)
+    const earY = spec.species === 'bunny' || spec.species === 'shiba' ? r * 1.92 : r * 1.72;
+    const earR = spec.species === 'bunny' || spec.species === 'shiba' ? r * 0.30 : r * 0.28;
     for (const s of [-1, 1]) {
       if (spec.species === 'shiba') {
-        const ear = new THREE.Mesh(new THREE.ConeGeometry(earR * 0.85, earR * 1.8, 12), bodyMat);
-        ear.position.set(s * r * 0.52, earY, 0.01);
-        ear.rotation.z = -s * 0.24;
+        const ear = new THREE.Mesh(new THREE.ConeGeometry(earR * 0.92, earR * 2.35, 12), bodyMat);
+        ear.position.set(s * r * 0.56, earY, 0.01);
+        ear.rotation.z = -s * 0.34;
+        ear.scale.set(1.0, 1.0, 0.55);
         ear.castShadow = true;
         root.add(ear);
+
+        const inner = new THREE.Mesh(new THREE.ConeGeometry(earR * 0.52, earR * 1.65, 10), innerEarMat);
+        inner.position.set(s * r * 0.56, earY - 0.01, 0.045);
+        inner.rotation.z = -s * 0.34;
+        inner.scale.set(1.0, 1.0, 0.4);
+        root.add(inner);
       } else if (spec.species !== 'penguin') {
         const ear = new THREE.Mesh(new THREE.SphereGeometry(earR, 14, 12), bodyMat);
         if (spec.species === 'bunny') {
-          ear.scale.set(0.68, 1.85, 0.58);
-          ear.rotation.z = -s * 0.18;
+          ear.scale.set(0.68, 1.9, 0.55);
+          ear.rotation.z = -s * 0.22;
         }
         ear.position.set(s * r * 0.52, earY, 0.01);
         ear.castShadow = true;
@@ -544,20 +787,20 @@ export function buildPrizeMesh(spec) {
       }
     }
 
-    // Iconic Japanese Namco / Banpresto dangling white paper arcade prize tag!
+    // Iconic Japanese Banpresto / SEGA dangling white paper arcade prize tag!
     const tagMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.065, 0.088, 0.008),
-      new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.4 })
+      new THREE.BoxGeometry(0.068, 0.092, 0.008),
+      new THREE.MeshStandardMaterial({ color: '#fffdf7', roughness: 0.45 })
     );
     tagMesh.position.set(r * 0.74, r * 1.48, 0.05);
     tagMesh.rotation.z = -0.32;
     tagMesh.rotation.y = 0.25;
     root.add(tagMesh);
     const tagStripe = new THREE.Mesh(
-      new THREE.BoxGeometry(0.055, 0.018, 0.01),
-      new THREE.MeshBasicMaterial({ color: '#ff2e93' })
+      new THREE.BoxGeometry(0.058, 0.020, 0.01),
+      new THREE.MeshBasicMaterial({ color: '#e11d48' })
     );
-    tagStripe.position.set(r * 0.74, r * 1.505, 0.05);
+    tagStripe.position.set(r * 0.74, r * 1.508, 0.05);
     tagStripe.rotation.z = -0.32;
     tagStripe.rotation.y = 0.25;
     root.add(tagStripe);
@@ -707,8 +950,8 @@ export function createArcadeScene(canvas) {
   renderer.toneMappingExposure = 1.12;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#0c1224');
-  scene.fog = new THREE.Fog('#0c1224', 10.5, 24);
+  scene.background = makeArcadeBackdropTexture();
+  scene.fog = new THREE.Fog('#12152d', 11.5, 26);
   scene.environment = makeStudioEnvTexture(renderer);
 
   const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 45);
@@ -1142,6 +1385,115 @@ export function createArcadeScene(canvas) {
     cabinetGroup.add(moundGroup);
   }
 
+  // --- Authentic Tokyo UFO Catcher Pearl-White Plastic Cushion Ball Bed (like ref.jpg!) ---
+  // ~240 glossy frosted translucent pearl-white balls blanketing the L-shaped playfield around the drop chute!
+  {
+    const ballR = 0.052;
+    const ballGeo = new THREE.SphereGeometry(ballR, 10, 8);
+    const ballMat = new THREE.MeshStandardMaterial({
+      color: '#f8fafc',
+      roughness: 0.22,
+      metalness: 0.06,
+      transparent: true,
+      opacity: 0.88,
+    });
+    const ballPositions = [];
+    let bSeed = 4242;
+    const bRand = () => {
+      bSeed = (bSeed * 16807) % 2147483647;
+      return (bSeed - 1) / 2147483646;
+    };
+    for (let x = -halfW + 0.09; x <= halfW - 0.09; x += 0.118) {
+      for (let z = -halfD + 0.12; z <= halfD - 0.09; z += 0.118) {
+        // Leave front-left drop chute pit completely open!
+        if (x < chute.maxX + 0.06 && z > chute.minZ - 0.06) continue;
+        const jx = (bRand() - 0.5) * 0.036;
+        const jz = (bRand() - 0.5) * 0.036;
+        const yBase = ballR * 0.62 + bRand() * 0.018;
+        ballPositions.push([x + jx, yBase, z + jz]);
+        // Second cushion layer along edges & front glass so it looks deep and lush like ref.jpg!
+        if (z > 0.42 || x > 0.72 || z < -0.52) {
+          if (bRand() > 0.35) {
+            ballPositions.push([x + jx * 0.6, yBase + ballR * 1.15, z + jz * 0.6]);
+          }
+        }
+      }
+    }
+    const ballInst = new THREE.InstancedMesh(ballGeo, ballMat, ballPositions.length);
+    ballInst.receiveShadow = true;
+    const dummy = new THREE.Object3D();
+    const tint = new THREE.Color();
+    ballPositions.forEach(([bx, by, bz], idx) => {
+      dummy.position.set(bx, by, bz);
+      const sc = 0.92 + ((idx * 17) % 10) * 0.018;
+      dummy.scale.setScalar(sc);
+      dummy.updateMatrix();
+      ballInst.setMatrixAt(idx, dummy.matrix);
+      // Subtle pearl-white / warm-white / ice-pink variation like real plastic pit balls
+      const palette = ['#ffffff', '#f1f5f9', '#fef2f2', '#f0f9ff'];
+      tint.set(palette[idx % palette.length]);
+      ballInst.setColorAt(idx, tint);
+    });
+    ballInst.instanceMatrix.needsUpdate = true;
+    if (ballInst.instanceColor) ballInst.instanceColor.needsUpdate = true;
+    cabinetGroup.add(ballInst);
+  }
+
+  // --- Wall-to-Wall Tiered Back Display Shelves Packed with Showcase Plushies (Exact ref.jpg Tokyo Vibe!!) ---
+  {
+    const shelfGroup = new THREE.Group();
+    const shelfAcrylicMat = new THREE.MeshStandardMaterial({
+      color: '#e2e8f0',
+      roughness: 0.15,
+      metalness: 0.1,
+      transparent: true,
+      opacity: 0.45,
+    });
+    const shelfRailMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.25, metalness: 0.8 });
+
+    // 3 stacked showcase tiers against the back wall (z = -0.82, safely behind the playable area!)
+    const shelfHeights = [0.22, 0.78, 1.34];
+    const leftShowcaseSpec = {
+      type: 'plushie',
+      species: 'shiba',
+      color: '#c68b59',
+      accent: '#f5e6cc',
+      radius: 0.155,
+    };
+    const rightShowcaseSpec = {
+      type: 'plushie',
+      species: 'penguin',
+      color: '#5b9bd5',
+      accent: '#f0f6fc',
+      radius: 0.155,
+    };
+
+    for (const sy of shelfHeights) {
+      // Clear acrylic shelf plank + front chrome guard bar
+      const plank = new THREE.Mesh(new THREE.BoxGeometry(width - 0.08, 0.022, 0.30), shelfAcrylicMat);
+      plank.position.set(0, sy, -halfD + 0.15);
+      shelfGroup.add(plank);
+
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, width - 0.08, 8), shelfRailMat);
+      bar.rotation.z = Math.PI / 2;
+      bar.position.set(0, sy + 0.12, -halfD + 0.29);
+      shelfGroup.add(bar);
+
+      // 6 showcase plushies lined shoulder-to-shoulder across each shelf (warm caramel left, cool sky-blue right!)
+      for (let i = 0; i < 6; i++) {
+        const px = -0.92 + i * 0.368;
+        const spec = i < 3 ? leftShowcaseSpec : rightShowcaseSpec;
+        const decoPlush = buildPrizeMesh(spec);
+        // Slightly dimmer decorative showcase depth so active playable prizes in front pop cleanly!
+        decoPlush.scale.setScalar(0.92);
+        decoPlush.position.set(px, sy + 0.16, -halfD + 0.14);
+        decoPlush.rotation.y = (i < 3 ? 0.12 : -0.12) + ((i % 2) - 0.5) * 0.08;
+        shelfGroup.add(decoPlush);
+      }
+    }
+    cabinetGroup.add(shelfGroup);
+  }
+
   // Interior brushed-aluminum bottom depth guide rails with Z-distance ticks along left & right walls
   // (gives unmistakable real-world cabinet Z-depth perspective!)
   const depthRailMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.35, metalness: 0.75 });
@@ -1179,33 +1531,39 @@ export function createArcadeScene(canvas) {
     cabinetGroup.add(pillar);
   }
 
-  // Interior vertical LED light bars along the front-left & front-right inner corners
+  // Interior vertical LED diode strips lining the left, right & top cabinet frames (just like ref.jpg!)
   const ledBarMat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
     emissive: '#ffffff',
-    emissiveIntensity: 1.5,
+    emissiveIntensity: 1.7,
   });
   const ledStripMeshes = [];
+  const diodeGeo = new THREE.SphereGeometry(0.015, 6, 6);
   for (const sx of [-1, 1]) {
-    // Overhead ceiling LED bar
     const topBar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.03, depth - 0.18), ledBarMat);
     topBar.position.set(sx * (halfW - 0.12), height - 0.02, 0);
     cabinetGroup.add(topBar);
     ledStripMeshes.push(topBar);
 
-    // Corner vertical LED accent bar
-    const vertBar = new THREE.Mesh(new THREE.BoxGeometry(0.028, height - 0.16, 0.028), ledBarMat);
+    const vertBar = new THREE.Mesh(new THREE.BoxGeometry(0.024, height - 0.10, 0.024), ledBarMat);
     vertBar.position.set(sx * (halfW - 0.02), height / 2, halfD - 0.02);
     cabinetGroup.add(vertBar);
     ledStripMeshes.push(vertBar);
+
+    // Individual bright white/pink LED diode dots climbing the left & right front vertical frames!
+    for (let y = 0.08; y < height; y += 0.115) {
+      const diode = new THREE.Mesh(diodeGeo, ledBarMat);
+      diode.position.set(sx * (halfW + 0.015), y, halfD + 0.055);
+      cabinetGroup.add(diode);
+    }
   }
 
-  // Clear Glass Front & Side Panels with subtle diagonal arcade glass reflection streaks for real 3D glass depth!
+  // Clear Glass Front & Side Panels with subtle diagonal arcade glass reflection streaks + Tokyo arcade bottom stickers!
   const glassTex = makeGlassReflectionTexture();
   const glassMat = new THREE.MeshBasicMaterial({
     map: glassTex,
     transparent: true,
-    opacity: 0.55,
+    opacity: 0.45,
     depthWrite: false,
   });
 
@@ -1213,6 +1571,17 @@ export function createArcadeScene(canvas) {
   frontGlass.position.set(0, height / 2, halfD + 0.02);
   frontGlass.renderOrder = 4;
   cabinetGroup.add(frontGlass);
+
+  // Authentic Japanese arcade decals ("おひとり様 1個まで", "¥100 / 1 PLAY") on bottom edge of front glass!
+  const stickerMat = new THREE.MeshBasicMaterial({
+    map: makeFrontGlassStickersTexture(),
+    transparent: true,
+    depthWrite: false,
+  });
+  const frontStickers = new THREE.Mesh(new THREE.PlaneGeometry(width, 0.62), stickerMat);
+  frontStickers.position.set(0, 0.30, halfD + 0.028);
+  frontStickers.renderOrder = 5;
+  cabinetGroup.add(frontStickers);
 
   const rightGlass = new THREE.Mesh(new THREE.PlaneGeometry(depth, height), glassMat);
   rightGlass.rotation.y = Math.PI / 2;
@@ -1316,40 +1685,70 @@ export function createArcadeScene(canvas) {
   carriageSpool.position.set(0, -0.06, 0);
   carriageGroup.add(carriageSpool);
 
-  // Retractable Cable / Telescoping Rod connecting carriage to claw head
+  // Retractable Thick Chrome Telescoping Shaft connecting carriage to UFO head (like ref.jpg!)
   const cableMesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.013, 0.013, 1.0, 10),
+    new THREE.CylinderGeometry(0.026, 0.026, 1.0, 14),
     chromeMat
   );
   scene.add(cableMesh);
 
-  // --- 3D Claw Assembly (1:1 synced with cannon-es clawHead & prongs!) ---
+  // --- Authentic Tokyo SEGA UFO Catcher Claw Assembly (1:1 synced with cannon-es clawHead & prongs!) ---
   const clawHeadGroup = new THREE.Group();
   scene.add(clawHeadGroup);
 
-  // Glossy UFO Dome Head
-  const ufoDome = new THREE.Mesh(
-    new THREE.CylinderGeometry(CLAW_GEOM.headRadius * 0.85, CLAW_GEOM.headRadius, CLAW_GEOM.headHeight, 24),
+  // Iconic chunky glossy-white rounded-square UFO Catcher housing (like ref.jpg!)
+  const ufoHousing = new THREE.Mesh(
+    new THREE.BoxGeometry(0.28, 0.19, 0.21),
     whiteGlossMat
   );
-  ufoDome.castShadow = true;
-  clawHeadGroup.add(ufoDome);
+  ufoHousing.position.y = 0.02;
+  ufoHousing.castShadow = true;
+  clawHeadGroup.add(ufoHousing);
 
-  // Glowing neon collar ring on UFO head
+  // Rounded glossy side caps on the UFO head
+  for (const s of [-1, 1]) {
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.205, 16), whiteGlossMat);
+    cap.rotation.x = Math.PI / 2;
+    cap.position.set(s * 0.11, 0.02, 0);
+    clawHeadGroup.add(cap);
+  }
+
+  // Front smoked-glass nameplate window ("UFO CATCHER TRIPLE DX")
+  const faceplateMat = new THREE.MeshStandardMaterial({
+    map: makeClawFaceplateTexture(),
+    roughness: 0.18,
+    metalness: 0.25,
+  });
+  const frontFaceplate = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.14), faceplateMat);
+  frontFaceplate.position.set(0, 0.02, 0.107);
+  clawHeadGroup.add(frontFaceplate);
+
+  // Coiled white spiral power cord hugging the right side of the UFO head (iconic detail from ref.jpg!)
+  for (let i = 0; i < 6; i++) {
+    const coil = new THREE.Mesh(
+      new THREE.TorusGeometry(0.022, 0.007, 8, 14),
+      whiteGlossMat
+    );
+    coil.position.set(0.185, 0.08 - i * 0.028, 0);
+    coil.rotation.y = Math.PI / 4;
+    clawHeadGroup.add(coil);
+  }
+
+  // Subtle glowing accent ring around the lower hinge collar
   const ufoRingMat = new THREE.MeshStandardMaterial({
     color: '#00e5ff',
     emissive: '#00e5ff',
-    emissiveIntensity: 1.1,
+    emissiveIntensity: 0.9,
     roughness: 0.2,
   });
-  const ufoRing = new THREE.Mesh(new THREE.TorusGeometry(CLAW_GEOM.headRadius * 0.96, 0.015, 10, 24), ufoRingMat);
+  const ufoRing = new THREE.Mesh(new THREE.TorusGeometry(0.10, 0.010, 8, 20), ufoRingMat);
   ufoRing.rotation.x = Math.PI / 2;
-  ufoRing.position.y = 0.01;
+  ufoRing.position.y = -0.065;
   clawHeadGroup.add(ufoRing);
 
-  // Shoulder hinge pins
+  // Shoulder chrome hinge pins
   for (const s of [-1, 1]) {
-    const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.11, 12), chromeMat);
+    const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.10, 12), chromeMat);
     pin.rotation.x = Math.PI / 2;
     pin.position.set(s * CLAW_GEOM.pivotOffsetX, CLAW_GEOM.pivotOffsetY, 0);
     clawHeadGroup.add(pin);
@@ -1416,49 +1815,55 @@ export function createArcadeScene(canvas) {
   }
 
   function buildProngVisual(side) {
-    // Sleek realistic Japanese Namco Clena / SEGA curved stainless-steel C-blade arms + silicone grip tip sleeves!
+    // Authentic Tokyo UFO Catcher polished stainless-steel TUBULAR curved pipe arms (TubeGeometry!)
+    // matching ref.jpg's gleaming silver tubular crane prongs + frosted clear/pink silicone tip sleeves!
     const group = new THREE.Group();
-    const steelBladeMat = new THREE.MeshStandardMaterial({
-      color: '#f1f5f9',
-      roughness: 0.14,
-      metalness: 0.92,
+    const steelPipeMat = new THREE.MeshStandardMaterial({
+      color: '#f8fafc',
+      roughness: 0.12,
+      metalness: 0.94,
     });
-    const rubberTipMat = new THREE.MeshStandardMaterial({
-      color: '#ff2e93',
-      roughness: 0.62,
-      metalness: 0.04,
+    const tipSleeveMat = new THREE.MeshStandardMaterial({
+      color: '#e2e8f0',
+      roughness: 0.45,
+      metalness: 0.08,
+      transparent: true,
+      opacity: 0.88,
     });
-
-    CLAW_GEOM.segments.forEach((seg, idx) => {
-      const isTip = idx === CLAW_GEOM.segments.length - 1;
-      if (isTip) {
-        // Rounded translucent-style silicone rubber grip sleeve on the curved steel tip
-        const tipMesh = new THREE.Mesh(
-          new THREE.BoxGeometry(seg.hx * 2, seg.hy * 1.9, seg.hz * 1.95),
-          rubberTipMat
-        );
-        tipMesh.position.set(side * seg.cx, seg.cy, 0);
-        tipMesh.rotation.z = side * seg.rotZ;
-        tipMesh.castShadow = true;
-        group.add(tipMesh);
-      } else {
-        // Slender gleaming stainless-steel flat curved crane arm blade
-        const blade = new THREE.Mesh(
-          new THREE.BoxGeometry(seg.hx * 1.85, seg.hy * 2.04, seg.hz * 1.8),
-          steelBladeMat
-        );
-        blade.position.set(side * seg.cx, seg.cy, 0);
-        blade.rotation.z = side * seg.rotZ;
-        blade.castShadow = true;
-        group.add(blade);
-      }
+    const tipCapMat = new THREE.MeshStandardMaterial({
+      color: '#ff3b9a',
+      roughness: 0.55,
+      metalness: 0.05,
     });
 
-    // Sleek curved chrome knuckle pin at arm bend
-    const elbow = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.068, 12), chromeMat);
-    elbow.rotation.x = Math.PI / 2;
-    elbow.position.set(side * 0.21, 0.01, 0);
-    group.add(elbow);
+    // Smooth curved stainless-steel tube following CLAW_GEOM physics segments 1:1!
+    const armCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, CLAW_GEOM.prongPivotLocalY, 0),
+      new THREE.Vector3(side * 0.125, 0.115, 0),
+      new THREE.Vector3(side * 0.215, 0.005, 0),
+      new THREE.Vector3(side * 0.185, -0.135, 0),
+      new THREE.Vector3(side * 0.132, -0.222, 0),
+      new THREE.Vector3(side * 0.082, -0.244, 0),
+    ]);
+    const tubeGeo = new THREE.TubeGeometry(armCurve, 22, 0.014, 10, false);
+    const tubeMesh = new THREE.Mesh(tubeGeo, steelPipeMat);
+    tubeMesh.castShadow = true;
+    group.add(tubeMesh);
+
+    // Clear frosted silicone grip tubing sleeve on the curved tip
+    const tipCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.145, -0.206, 0),
+      new THREE.Vector3(side * 0.110, -0.236, 0),
+      new THREE.Vector3(side * 0.072, -0.247, 0),
+    ]);
+    const tipTube = new THREE.Mesh(new THREE.TubeGeometry(tipCurve, 10, 0.020, 10, false), tipSleeveMat);
+    tipTube.castShadow = true;
+    group.add(tipTube);
+
+    // Small rounded pink silicone end bumper tip
+    const tipEnd = new THREE.Mesh(new THREE.SphereGeometry(0.021, 10, 8), tipCapMat);
+    tipEnd.position.set(side * 0.072, -0.247, 0);
+    group.add(tipEnd);
 
     scene.add(group);
     return group;

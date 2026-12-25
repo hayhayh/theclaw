@@ -370,7 +370,7 @@ export function createPhysicsWorld(options = {}) {
   applyFrictionTuning();
 
   function getMinDropHeadY() {
-    // Longer ~0.50m Namco C-blade arms: dropDepth = 1.0 -> 0.54 (closed tips skim cleanly ~3cm above floor)
+    // Longer ~0.50m curved steel tubular arms: dropDepth = 1.0 -> 0.54 (tips skim cleanly above floor without jamming)
     // dropDepth = 0.0 -> 0.84 (shallow brutal drop)
     return 0.84 - tuning.dropDepth * 0.30;
   }
@@ -431,8 +431,10 @@ export function createPhysicsWorld(options = {}) {
     }
 
     body.position.set(spec.spawn[0], spec.spawn[1], spec.spawn[2]);
-    if (spec.spawnYaw) {
-      body.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), spec.spawnYaw);
+    if (spec.spawnYaw || spec.spawnTiltZ) {
+      const qy = new CANNON.Quaternion().setFromAxisAngle(new CANNON.Vec3(0, 1, 0), spec.spawnYaw || 0);
+      const qz = new CANNON.Quaternion().setFromAxisAngle(new CANNON.Vec3(0, 0, 1), spec.spawnTiltZ || 0);
+      body.quaternion = qy.mult(qz);
     }
 
     // Track chute floor thud
