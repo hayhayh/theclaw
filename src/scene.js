@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CABINET, CAMERA_VIEWS, CLAW_GEOM, STATES } from './config.js';
 import { getMachine, DEFAULT_MACHINE_ID, MACHINES } from './machines.js';
 import { getPlushShape } from './plushShapes.js';
-import { canvasTexture, createBatch } from './scene/util.js';
+import { canvasTexture, createBatch, merge, xform } from './scene/util.js';
 import { buildPlush, displayPlush, isPlush, prebuildSteps, releaseGpu } from './scene/plush.js';
 import { clawTips } from './scene/plushMaterial.js';
 import { createCabinet, createMaterials, WARM_WHITE } from './scene/cabinet.js';
@@ -27,42 +27,70 @@ function makeFigureBoxTexture(spec) {
   ctx.fillStyle = 'rgba(255,255,255,0.94)';
   ctx.fillRect(16, 16, 224, 154);
 
-  // one emblem per box
+  // holographic sheen and confetti behind the figure
+  const holo = ctx.createLinearGradient(16, 16, 240, 170);
+  ['#ffd6e8', '#fff6c9', '#d6fff1', '#dbe6ff', '#f4dbff'].forEach((col, i) => holo.addColorStop(i / 4, col));
+  ctx.fillStyle = holo;
+  ctx.fillRect(22, 22, 212, 142);
+  const dot = (x, y, rx, ry, color) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  const sparkle = (x, y, k, color) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x, y - k);
+    [[k, 0], [0, k], [-k, 0], [0, -k]].forEach(([dx, dy]) => ctx.quadraticCurveTo(x, y, x + dx, y + dy));
+    ctx.fill();
+  };
+  [[42, 44, 11], [210, 60, 8], [50, 132, 7], [204, 140, 12], [176, 34, 5]].forEach(([x, y, k]) => sparkle(x, y, k, '#ffffff'));
+  const eye = (x, y, color) => {
+    dot(x, y, 7, 9, color);
+    dot(x + 2.5, y - 3.5, 3, 3, '#ffffff');
+    dot(x - 2.5, y + 4, 1.5, 1.5, '#ffffff');
+  };
+
+  // a little chibi figure in the window
   ctx.save();
-  ctx.translate(128, 92);
+  ctx.translate(128, 84);
   if (spec.id === 'box-mecha') {
-    // Mecha Robo head with V-fin antenna & glowing cyan visor
-    ctx.fillStyle = '#1e3a8a';
-    ctx.fillRect(-38, -32, 76, 62);
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(-28, -10, 56, 18);
-    ctx.fillStyle = '#facc15';
+    dot(0, 62, 34, 22, '#2b4fb4');
+    dot(0, 58, 11, 9, '#ffd34f');
+    ctx.fillStyle = '#ffd34f';
     ctx.beginPath();
-    ctx.moveTo(0, -30);
-    ctx.lineTo(-42, -52);
-    ctx.lineTo(-30, -34);
-    ctx.lineTo(0, -18);
-    ctx.lineTo(30, -34);
-    ctx.lineTo(42, -52);
-    ctx.closePath();
+    [[0, -34], [-46, -58], [-22, -30], [22, -30], [46, -58]].forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](x, y));
     ctx.fill();
+    for (const s of [-1, 1]) dot(s * 52, 6, 11, 17, '#3b6fe0');
+    dot(0, 4, 52, 43, '#3b6fe0');
+    dot(0, -26, 18, 8, '#7fa8ff');
+    dot(0, 12, 40, 27, '#15244f');
+    for (const s of [-1, 1]) {
+      eye(s * 17, 10, '#38d9ff');
+      dot(s * 29, 23, 7, 4, '#ff86ad');
+    }
   } else if (spec.id === 'box-sakura') {
-    // Sakura Idol ribbon & starlight blossom
-    ctx.fillStyle = '#fbcfe8';
+    dot(0, 62, 30, 24, '#ff7fb6');
+    dot(0, 52, 16, 9, '#ffffff');
+    for (const s of [-1, 1]) dot(s * 48, -8, 19, 25, '#c2559a');
+    dot(0, 2, 50, 46, '#d9639f');
+    dot(0, 14, 39, 31, '#ffe3d3');
+    dot(0, -18, 37, 14, '#d9639f');
+    for (const s of [-1, 1]) {
+      eye(s * 16, 14, '#6b2150');
+      dot(s * 28, 27, 8, 5, '#ff9db0');
+    }
+    ctx.strokeStyle = '#8c2f55';
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(0, 0, 48, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ec4899';
+    ctx.arc(0, 26, 6, 0.2, Math.PI - 0.2);
+    ctx.stroke();
     for (let i = 0; i < 5; i++) {
       const a = (i * Math.PI * 2) / 5 - Math.PI / 2;
-      ctx.beginPath();
-      ctx.ellipse(Math.cos(a) * 22, Math.sin(a) * 22, 16, 10, a, 0, Math.PI * 2);
-      ctx.fill();
+      dot(30 + Math.cos(a) * 11, -30 + Math.sin(a) * 11, 9, 9, '#ffc4dc');
     }
-    ctx.fillStyle = '#fef08a';
-    ctx.beginPath();
-    ctx.arc(0, 0, 12, 0, Math.PI * 2);
-    ctx.fill();
+    dot(30, -30, 6, 6, '#ffd34f');
   } else {
     // Cyber Kitsune fox mask with neon pink markings
     ctx.fillStyle = '#312e81';
@@ -139,6 +167,28 @@ function makeStudioEnvTexture(renderer) {
   return rt;
 }
 
+// A tiny mascot inside each capsule, coloured per vertex so it costs one draw call.
+function makeCapsuleToy(r, color) {
+  const geos = [], colors = [];
+  const ball = (x, y, z, sx, sy, sz, tint, seg = 8) => {
+    const geo = new THREE.SphereGeometry(1, seg, Math.ceil(seg * 0.7));
+    geos.push(xform(geo, [x * r, y * r + r * 0.16, z * r], [0, 0, 0], [sx * r, sy * r, sz * r]));
+    colors.push(tint);
+  };
+  const body = color === '#06b6d4' ? '#ffe27a' : '#ffffff';
+  ball(0, 0.02, 0, 0.5, 0.44, 0.44, body, 14);
+  ball(0, -0.42, 0, 0.3, 0.24, 0.28, body, 10);
+  for (const s of [-1, 1]) {
+    ball(s * 0.29, 0.42, 0, 0.15, 0.2, 0.11, body);
+    ball(s * 0.29, 0.43, 0.08, 0.08, 0.11, 0.05, '#ff9db5');
+    ball(s * 0.19, 0.03, 0.41, 0.065, 0.085, 0.045, '#2a1a22');
+    ball(s * 0.17, 0.06, 0.453, 0.025, 0.025, 0.012, '#ffffff', 6);
+    ball(s * 0.32, -0.11, 0.35, 0.09, 0.055, 0.04, '#ff8fab');
+  }
+  ball(0, -0.09, 0.44, 0.075, 0.045, 0.045, '#ff9a3d');
+  return merge(geos, colors);
+}
+
 // Boxes and capsules keep one set of geometry and materials per prize id.
 const otherPrizes = new Map();
 
@@ -157,14 +207,14 @@ function otherPrize(spec) {
     const batch = createBatch();
     const top = new THREE.MeshStandardMaterial({ color: spec.accent, roughness: 0.08, transparent: true, opacity: 0.62 });
     const base = new THREE.MeshStandardMaterial({ color: spec.color, roughness: 0.14 });
-    const toy = new THREE.MeshStandardMaterial({ color: '#f2c14e', roughness: 0.4 });
+    const toy = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 });
     const band = new THREE.MeshStandardMaterial({ color: '#f5f1e9', roughness: 0.3 });
-    batch.add(toy, new THREE.OctahedronGeometry(r * 0.45, 0));
     batch.add(base, new THREE.SphereGeometry(r, 24, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2));
     batch.add(band, new THREE.TorusGeometry(r * 0.99, 0.011, 8, 28), [0, 0, 0], [Math.PI / 2, 0, 0]);
     batch.add(top, new THREE.SphereGeometry(r, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2));
     const holder = new THREE.Group();
     for (const [mat, m] of batch.build(holder)) parts.push({ geo: m.geometry, mat });
+    parts.unshift({ geo: makeCapsuleToy(r, spec.color), mat: toy });
   }
   asset = { parts };
   otherPrizes.set(spec.id, asset);
@@ -1027,6 +1077,8 @@ export function createArcadeScene(canvas) {
       const innerPivot = new THREE.Group();
       innerPivot.add(mesh);
       innerPivot.scale.setScalar(scale);
+      // the long bolster's face is at one end: turn it to the player
+      if (prizeSpec.shapeVariant === 'pillow') innerPivot.rotation.y = -0.87;
       // sit a little high: the banner text overlaps the bottom edge of the canvas
       innerPivot.position.y = 0.075;
       prizeGroup.add(innerPivot);

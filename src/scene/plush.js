@@ -4,13 +4,13 @@ import { getPlushShape } from '../plushShapes.js';
 import { createField, polygonise } from './sdf.js';
 import { designPlush } from './species.js';
 import { createPlushMaterial } from './plushMaterial.js';
-import { merge, xform } from './util.js';
+import { merge, trimKit, xform } from './util.js';
 
 export const isPlush = (spec) => spec?.type === 'plushie' || spec?.type === 'golden';
 
 const NO_SHAPE = { com: [0, 0, 0], core: [], parts: [] };
 const SHELL_CELL = 0.115;
-const DISPLAY_CELL = 0.21;
+const DISPLAY_CELL = 0.23;
 const designs = new Map();
 const geometries = new Map();
 const materials = new Map();
@@ -32,23 +32,60 @@ function designFor(spec) {
   return d;
 }
 
-// Geometry in group-local space; `mpos` keeps model space for the fabric shader.
-function mesh(prims, grooves, origin, cell) {
-  const geo = polygonise(createField(prims, grooves), prims, cell);
+// Geometry in group-local space; `mpos` keeps model space for the fabric shader and
+// `trim` (rgb, kind) marks the vertices of sewn-on accessories.
+function mesh(prims, grooves, origin, cell, lump, trims = []) {
+  const skin = polygonise(createField(prims, grooves, lump), prims, cell);
+  const geo = withTrim(skin, trims);
   geo.setAttribute('mpos', geo.attributes.position.clone());
   geo.translate(-origin[0], -origin[1], -origin[2]);
   geo.computeBoundingSphere();
   return geo;
 }
 
-function piecesFor(d, cell) {
-  const key = `${d.key}|${cell}`;
+function withTrim(skin, trims) {
+  const pos = [...skin.attributes.position.array];
+  const nor = [...skin.attributes.normal.array];
+  const trim = new Array((pos.length / 3) * 4).fill(0);
+  const index = [...skin.index.array];
+  const color = new THREE.Color();
+  for (const t of trims) {
+    const base = pos.length / 3;
+    const count = t.geo.attributes.position.count;
+    color.set(t.color);
+    for (const v of t.geo.attributes.position.array) pos.push(v);
+    for (const v of t.geo.attributes.normal.array) nor.push(v);
+    for (let i = 0; i < count; i++) trim.push(color.r, color.g, color.b, t.kind);
+    for (const i of t.geo.index.array) index.push(i + base);
+    t.geo.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  out.setAttribute('trim', new THREE.Float32BufferAttribute(trim, 4));
+  out.setIndex(index);
+  skin.dispose();
+  return out;
+}
+
+// accessories are built again for each level of detail
+function trimsFor(d, lo) {
+  if (!d.dress) return [];
+  const kit = trimKit(lo);
+  d.dress(kit);
+  return kit.list;
+}
+
+// `dressed` is false for the fur shell meshes, which must not grow over the hardware
+function piecesFor(d, cell, dressed = true) {
+  const key = `${d.key}|${cell}|${dressed ? 1 : 0}`;
   let g = geometries.get(key);
   if (!g) {
-    g = [{ key: null, origin: d.com, geo: mesh(d.prims, d.grooves, d.com, cell) }];
+    const trims = dressed ? trimsFor(d, cell > d.r * 0.15) : [];
+    g = [{ key: null, origin: d.com, geo: mesh(d.prims, d.grooves, d.com, cell, d.lump, trims) }];
     for (const part of d.parts) {
       const src = d.shape.parts.find((p) => p.key === part.key);
-      g.push({ key: part.key, origin: src.pivot, geo: mesh(part.prims, [], src.pivot, cell) });
+      g.push({ key: part.key, origin: src.pivot, geo: mesh(part.prims, [], src.pivot, cell, d.lump) });
     }
     geometries.set(key, g);
   }
@@ -85,17 +122,21 @@ function paperTag(d) {
   return tag;
 }
 
+// smooth velvet needs fewer triangles than fur, which leaves room for its hardware
+const cellFor = (d, factor) => d.r * factor * (d.cellScale ?? 1);
+
 /**
  * Plush as separate groups: `root` (torso, origin = centre of mass) and one group per floppy
  * part (origin = pivot). rest[i] is each part's pivot relative to the torso origin.
  */
 export function buildPlush(spec, { fur = 0, squash = false, dim = 1, coarse = false, cell = 0.072 } = {}) {
   const d = designFor(spec);
-  const pieces = piecesFor(d, d.r * (coarse ? 0.15 : cell));
+  const pieces = piecesFor(d, coarse ? d.r * 0.15 : cellFor(d, cell));
+  const shellCount = Math.min(fur, d.maxFur ?? fur);
   // the fur shells blur any faceting, so they can use a much coarser mesh
-  const under = fur && !d.metalness ? piecesFor(d, d.r * SHELL_CELL) : null;
+  const under = shellCount ? piecesFor(d, d.r * SHELL_CELL, false) : null;
   const mat = materialFor(d, { squash, dim });
-  const furMat = fur && !d.metalness ? materialFor(d, { fur, squash }) : null;
+  const furMat = shellCount ? materialFor(d, { fur: shellCount, squash }) : null;
   const make = (piece, i) => {
     const group = new THREE.Group();
     const skin = new THREE.Mesh(piece.geo, mat);
@@ -103,7 +144,7 @@ export function buildPlush(spec, { fur = 0, squash = false, dim = 1, coarse = fa
     skin.receiveShadow = true;
     group.add(skin);
     if (furMat) {
-      const shells = new THREE.InstancedMesh(under[i].geo, furMat, fur);
+      const shells = new THREE.InstancedMesh(under[i].geo, furMat, shellCount);
       shells.receiveShadow = true;
       shells.raycast = () => {};
       shells.renderOrder = 1;
@@ -124,7 +165,7 @@ export function buildPlush(spec, { fur = 0, squash = false, dim = 1, coarse = fa
 /** One geometry with the limbs at rest plus its material, for cheap instanced display copies. */
 export function displayPlush(spec, dim = 0.93) {
   const d = designFor(spec);
-  const cell = d.r * DISPLAY_CELL;
+  const cell = cellFor(d, DISPLAY_CELL);
   const key = `${d.key}|display`;
   let geo = geometries.get(key)?.[0]?.geo;
   if (!geo) {
@@ -136,8 +177,8 @@ export function displayPlush(spec, dim = 0.93) {
     geo = joinIndexed(list);
     geometries.set(key, [{ geo }]);
     // the coarse per-piece meshes are only an intermediate step
-    geometries.get(`${d.key}|${cell}`)?.forEach((p) => p.geo.dispose());
-    geometries.delete(`${d.key}|${cell}`);
+    geometries.get(`${d.key}|${cell}|1`)?.forEach((p) => p.geo.dispose());
+    geometries.delete(`${d.key}|${cell}|1`);
   }
   return { geometry: geo, material: materialFor(d, { dim }) };
 }
@@ -145,18 +186,18 @@ export function displayPlush(spec, dim = 0.93) {
 /** Meshing is the slow part, so it can be done ahead of time, one mesh per step. */
 export function prebuildSteps(spec, cell) {
   return [
-    () => piecesFor(designFor(spec), designFor(spec).r * cell),
-    () => piecesFor(designFor(spec), designFor(spec).r * SHELL_CELL),
+    () => piecesFor(designFor(spec), cellFor(designFor(spec), cell)),
+    () => (designFor(spec).maxFur === 0 ? null : piecesFor(designFor(spec), designFor(spec).r * SHELL_CELL, false)),
     () => displayPlush(spec),
   ];
 }
 
 function joinIndexed(list) {
   const out = new THREE.BufferGeometry();
-  for (const name of ['position', 'normal', 'mpos']) {
+  for (const [name, size] of [['position', 3], ['normal', 3], ['mpos', 3], ['trim', 4]]) {
     const data = [];
     for (const g of list) for (const v of g.attributes[name].array) data.push(v);
-    out.setAttribute(name, new THREE.Float32BufferAttribute(data, 3));
+    out.setAttribute(name, new THREE.Float32BufferAttribute(data, size));
   }
   const index = [];
   let base = 0;

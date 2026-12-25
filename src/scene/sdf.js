@@ -59,7 +59,9 @@ export function cone(a, b, ra, rb, k = 0, flat = [1, 1, 1]) {
   };
 }
 
-export function createField(prims, grooves = []) {
+// `lump` = { amp, size } makes the stuffing a little uneven, like a real toy.
+export function createField(prims, grooves = [], lump = null) {
+  const wave = lump ? (Math.PI * 2) / lump.size : 0;
   return (x, y, z) => {
     let d = 1e9;
     for (let i = 0; i < prims.length; i++) {
@@ -74,6 +76,10 @@ export function createField(prims, grooves = []) {
     for (const g of grooves) {
       const t = (x * g.n[0] + y * g.n[1] + z * g.n[2] - g.o) / g.w;
       if (t > -2.5 && t < 2.5) d += g.depth * Math.exp(-t * t);
+    }
+    // only near the skin, the far field is never drawn
+    if (lump && d < lump.size && d > -lump.size) {
+      d += lump.amp * Math.sin(x * wave + 1.3 + Math.sin(y * wave * 0.7)) * Math.sin(y * wave * 0.9 + 4.1) * Math.sin(z * wave * 1.1 + 2.2);
     }
     return d;
   };
