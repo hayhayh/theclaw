@@ -1,7 +1,7 @@
 import * as CANNON from 'cannon-es';
 import { CABINET, CLAW_GEOM, STATES, TUNING_DEFAULTS } from './config.js';
 import { getMachine } from './machines.js';
-import { installCoulombFriction } from './coulombSolver.js';
+import { installCoulombFriction, installSphereBoxContact } from './coulombSolver.js';
 import { getPlushShape } from './plushShapes.js';
 
 export const COLLISION_GROUPS = Object.freeze({
@@ -9,6 +9,7 @@ export const COLLISION_GROUPS = Object.freeze({
   PRIZE: 2,
   CLAW_HEAD: 4,
   CLAW_PRONG: 8,
+  CHUTE_FLOOR: 16, // the hatch at the bottom of the chute: a counted win falls through it
 });
 
 export { CLAW_GEOM };
@@ -17,6 +18,9 @@ export { CLAW_GEOM };
 // Every preset grabs and lifts at full power. After a short hold at the top the power drops, and in
 // transit it flutters between medium and weak like the voltage on a real machine.
 export const GRIP = Object.freeze({
+  carryTorque: 2.0,   // once the prize is off the bed: enough to lift it, loose enough for the heavy end to sag
+  boostTorque: 5.0,   // the same with the payout boost, kept all the way home
+  carryEase: 0.8,     // s, from grabbing to carrying power at the start of the lift
   grabTorque: 10.0,
   topHold: 0.35,     // s at full power once the claw reaches the top
   topFade: 0.15,     // s to fall to the holding power
@@ -150,6 +154,7 @@ export function createPhysicsWorld(options = {}) {
   world.solver.iterations = 24;
   world.solver.tolerance = 0.0005;
   installCoulombFriction(world);
+  installSphereBoxContact(world);
 
   // Materials
   const floorMat = new CANNON.Material('floor');
@@ -175,7 +180,8 @@ export function createPhysicsWorld(options = {}) {
       contactEquationStiffness: opts.stiffness ?? 1e7,
       contactEquationRelaxation: opts.relaxation ?? 3,
       frictionEquationStiffness: 1e7,
-      frictionEquationRelaxation: 30, // high = a sticking contact does not creep
+      // high = a sticking contact does not creep
+      frictionEquationRelaxation: opts.frictionRelaxation ?? 30,
     });
     world.addContactMaterial(cm);
     return cm;
@@ -210,7 +216,7 @@ export function createPhysicsWorld(options = {}) {
   // Claw to prize. Friction is set from the Claw Friction slider in applyFrictionTuning().
   const clawContactMaterials = {
     box: addCM(clawMat, boxMat, 0.65, 0.04),
-    plushie: addCM(clawMat, plushMat, 0.42, 0.01, { stiffness: 3000, relaxation: 4 }),
+    plushie: addCM(clawMat, plushMat, 0.42, 0.01, { stiffness: 20000, relaxation: 3, frictionRelaxation: 0.4 }),
     capsule: addCM(clawMat, capsuleMat, 0.24, 0.08),
     golden: addCM(clawMat, goldenMat, 0.62, 0.04),
   };
@@ -268,7 +274,7 @@ export function createPhysicsWorld(options = {}) {
   // Recessed chute pit floor & interior walls
   const chuteW = chute.maxX - chute.minX;
   const chuteD = chute.maxZ - chute.minZ;
-  const chuteFloorBody = addStaticBox(
+  const chuteFloor = addStaticBox(
     chuteW / 2 + 0.05,
     0.06,
     chuteD / 2 + 0.05,
@@ -277,6 +283,7 @@ export function createPhysicsWorld(options = {}) {
     chute.centerZ,
     floorMat
   );
+  chuteFloor.collisionFilterGroup = COLLISION_GROUPS.CHUTE_FLOOR;
   // Chute inner right wall (below floor)
   addStaticBox(
     0.04,
@@ -298,13 +305,24 @@ export function createPhysicsWorld(options = {}) {
     wallMat
   );
 
-  // Clear acrylic barrier lip around chute opening (above floor)
-  const bH = chute.barrierHeight;
+  // Clear panels around the chute opening. Their height is set per machine (lipHeight).
   const bT = chute.barrierThickness;
-  // Right acrylic barrier along X = chute.maxX
-  addStaticBox(bT / 2, bH / 2, chuteD / 2 + bT / 2, chute.maxX, bH / 2, chute.centerZ, wallMat, 'panel');
-  // Back acrylic barrier along Z = chute.minZ
-  addStaticBox(chuteW / 2 + bT / 2, bH / 2, bT / 2, chute.centerX, bH / 2, chute.minZ, wallMat, 'panel');
+  let panels = [];
+  let lipHeight = null;
+  function buildChutePanels(height) {
+    if (height === lipHeight) return;
+    lipHeight = height;
+    for (const p of panels) {
+      world.removeBody(p);
+      staticBodies.splice(staticBodies.indexOf(p), 1);
+    }
+    panels = [
+      // Right side along X = chute.maxX, back along Z = chute.minZ
+      addStaticBox(bT / 2, height / 2, chuteD / 2 + bT / 2, chute.maxX, height / 2, chute.centerZ, wallMat, 'panel'),
+      addStaticBox(chuteW / 2 + bT / 2, height / 2, bT / 2, chute.centerX, height / 2, chute.minZ, wallMat, 'panel'),
+    ];
+  }
+  buildChutePanels(machine?.lipHeight ?? chute.barrierHeight);
 
   // 4 outer cabinet walls spanning full vertical height (pit bottom to roof)
   const totalWallH = height + chute.depth + 0.3;
@@ -443,7 +461,7 @@ export function createPhysicsWorld(options = {}) {
     return [Math.PI, 0];
   }
 
-  function createRadialProng(yaw, initialOpenAngle) {
+  function createRadialProng(yaw, initialOpenAngle, isPair) {
     const body = new CANNON.Body({
       mass: PRONG_MASS,
       material: clawMat,
@@ -457,8 +475,9 @@ export function createPhysicsWorld(options = {}) {
 
     // Every prong is built identically in its local (+X outward, +Y up, +Z hinge) frame,
     // then mounted radially around the head at azimuth `yaw` around +Y!
+    const width = isPair ? CLAW_GEOM.twoArmWidth : 1;
     for (const seg of CLAW_GEOM.segments) {
-      const box = new CANNON.Box(new CANNON.Vec3(seg.hx, seg.hy, seg.hz));
+      const box = new CANNON.Box(new CANNON.Vec3(seg.hx, seg.hy, seg.hz * width));
       const offset = new CANNON.Vec3(seg.cx, seg.cy, 0);
       const q = new CANNON.Quaternion();
       q.setFromAxisAngle(new CANNON.Vec3(0, 0, 1), seg.rotZ);
@@ -513,7 +532,7 @@ export function createPhysicsWorld(options = {}) {
     const initAngle = desiredOpen ? CLAW_GEOM.openAngle : CLAW_GEOM.closedAngle;
     const yaws = getYawsForProngCount(resolved);
     for (const yaw of yaws) {
-      prongs.push(createRadialProng(yaw, initAngle));
+      prongs.push(createRadialProng(yaw, initAngle, resolved === 2));
     }
     return resolved;
   }
@@ -538,7 +557,7 @@ export function createPhysicsWorld(options = {}) {
   function applyFrictionTuning() {
     const f = clamp(tuning.clawFriction, 0.05, 1.5);
     clawContactMaterials.plushie.friction = f * 0.96;
-    clawContactMaterials.box.friction = f * 0.85;
+    clawContactMaterials.box.friction = f * 2.4;
     clawContactMaterials.golden.friction = f * 0.82;
     clawContactMaterials.capsule.friction = f * 0.55;
   }
@@ -587,6 +606,7 @@ export function createPhysicsWorld(options = {}) {
       angularDamping,
       collisionFilterGroup: COLLISION_GROUPS.PRIZE,
       collisionFilterMask:
+        COLLISION_GROUPS.CHUTE_FLOOR |
         COLLISION_GROUPS.STATIC |
         COLLISION_GROUPS.PRIZE |
         COLLISION_GROUPS.CLAW_HEAD |
@@ -622,6 +642,9 @@ export function createPhysicsWorld(options = {}) {
         { r: r * 0.76, p: [0, r * 1.05, 0] },
         { r: r * 0.26, p: [-r * 0.52, r * 1.65, 0] },
         { r: r * 0.26, p: [r * 0.52, r * 1.65, 0] },
+        { r: r * 0.24, p: [r * 0.55, r * 0.85, r * 0.3] }, // raised paw
+        { r: r * 0.25, p: [-r * 0.5, -r * 0.72, r * 0.65] }, // feet
+        { r: r * 0.25, p: [r * 0.5, -r * 0.72, r * 0.65] },
       ];
       for (const c of spheres) body.addShape(new CANNON.Sphere(c.r), new CANNON.Vec3(...c.p));
       setInertia(body, sphereInertia(spheres, spec.mass));
@@ -642,11 +665,7 @@ export function createPhysicsWorld(options = {}) {
     // Track chute floor thud + soft pearl-ball bed prize landings!
     body.addEventListener('collide', (ev) => {
       const impact = Math.abs(ev.contact.getImpactVelocityAlongNormal());
-      if (ev.body === chuteFloorBody) {
-        if (impact > 0.6) {
-          onChuteThud(impact, spec);
-        }
-      } else if (ev.body && ev.body.collisionFilterGroup === COLLISION_GROUPS.STATIC) {
+      if (ev.body && ev.body.collisionFilterGroup === COLLISION_GROUPS.STATIC) {
         if (impact > 0.95) {
           onPrizeBounce(impact, spec);
         }
@@ -762,6 +781,7 @@ export function createPhysicsWorld(options = {}) {
   function rememberPoses() {
     const saved = new Map();
     for (const p of prizes) {
+      if (p.won) continue;
       const parts = {};
       for (const limb of p.parts) parts[limb.key] = limb.body.quaternion.toArray();
       saved.set(p.spec.id, { p: p.body.position.toArray(), q: p.body.quaternion.toArray(), parts });
@@ -776,6 +796,7 @@ export function createPhysicsWorld(options = {}) {
     catalog = next.catalog;
     holdScale = next.holdScale ?? 1;
     gripResponse = next.gripResponse ?? 1;
+    buildChutePanels(next.lipHeight ?? CABINET.chute.barrierHeight);
     const saved = machineMemory.get(next.id);
     // An empty machine has been restocked by the time the player comes back
     spawnAllPrizes(saved && saved.size > 0 ? saved : null);
@@ -809,17 +830,20 @@ export function createPhysicsWorld(options = {}) {
 
   function getHoldTorqueNm() {
     // holdScale is the staff's own adjustment of each machine to the prize inside it
-    return payoutBoost ? GRIP.grabTorque : Math.min(GRIP.grabTorque, machineHoldTorque(tuning.gripStrength, holdScale, gripResponse) * playPower);
+    return payoutBoost ? GRIP.boostTorque : Math.min(GRIP.grabTorque, machineHoldTorque(tuning.gripStrength, holdScale, gripResponse) * playPower);
   }
 
   function getActiveTorqueAndPhase() {
     if (desiredOpen) return { torqueNm: 0, phase: 'OPEN' };
     const strong = GRIP.grabTorque;
     const hold = getHoldTorqueNm();
+    const carry = payoutBoost ? GRIP.boostTorque : Math.max(GRIP.carryTorque, hold);
     if (clawState === STATES.LIFTING) {
-      if (topElapsed <= 0) return { torqueNm: strong, phase: 'LIFT' };
+      // Clamping at full power all the way up would hold a plush level by its head. At carrying power it can sag.
+      const ease = clamp(liftElapsed / GRIP.carryEase, 0, 1);
+      if (topElapsed <= 0) return { torqueNm: strong + (carry - strong) * ease, phase: 'LIFT' };
       const fade = clamp((topElapsed - GRIP.topHold) / GRIP.topFade, 0, 1);
-      return { torqueNm: strong + (hold - strong) * fade, phase: 'TOP' };
+      return { torqueNm: carry + (hold - carry) * fade, phase: 'TOP' };
     }
     if (clawState === STATES.RETURNING) {
       const swing = Math.sin(2 * Math.PI * GRIP.flutterHz * transitElapsed) >= 0 ? 1 : -1;
@@ -1003,12 +1027,21 @@ export function createPhysicsWorld(options = {}) {
     return { dropComplete, liftComplete };
   }
 
-  function checkChuteSensor() {
+  function checkChuteSensor(dt) {
     const wonThisStep = [];
     for (let i = prizes.length - 1; i >= 0; i--) {
       const p = prizes[i];
-      if (p.won) continue;
       const { x, y, z } = p.body.position;
+      if (p.won) {
+        // Already counted: it keeps falling and goes once it is out of sight below the bed
+        p.wonAge += dt;
+        if (y < -p.body.boundingRadius || p.wonAge > 1.5) {
+          onChuteThud(p.body.velocity.length(), p.spec);
+          removePrizeBodies(p);
+          prizes.splice(i, 1);
+        }
+        continue;
+      }
       const inChuteXZ =
         x >= chute.minX - 0.05 &&
         x <= chute.maxX + 0.02 &&
@@ -1016,9 +1049,9 @@ export function createPhysicsWorld(options = {}) {
         z <= chute.maxZ + 0.05;
       if (inChuteXZ && y < chute.sensorY) {
         p.won = true;
+        p.wonAge = 0;
         wonIdsThisRun.add(p.spec.id);
-        removePrizeBodies(p);
-        prizes.splice(i, 1);
+        for (const b of [p.body, ...p.parts.map((l) => l.body)]) b.collisionFilterMask &= ~COLLISION_GROUPS.CHUTE_FLOOR;
         wonThisStep.push(p.spec);
         onPrizeWon(p.spec);
       }
@@ -1041,7 +1074,7 @@ export function createPhysicsWorld(options = {}) {
       transitElapsed = 0;
       loosenSoundFired = false;
       if (nextState === STATES.DROPPING) {
-        countChuteWaits();
+        countFailedDrops();
         targetHeadY = clawHead.position.y;
         desiredOpen = true;
       } else if (nextState === STATES.GRABBING) {
@@ -1067,7 +1100,7 @@ export function createPhysicsWorld(options = {}) {
   // Staff help for one prize: back to its spawn pose, the others stay as they are. Like resetPrizes it makes a new
   // prize object, in the same place in the list. Returns it, or null if that prize is not in the machine.
   function respawnPrize(id) {
-    const i = prizes.findIndex((p) => p.spec.id === id);
+    const i = prizes.findIndex((p) => p.spec.id === id && !p.won);
     if (i < 0) return null;
     removePrizeBodies(prizes[i]);
     const prize = buildPrizeBody(prizes[i].spec);
@@ -1081,26 +1114,40 @@ export function createPhysicsWorld(options = {}) {
     return prize;
   }
 
-  // Drops a prize has sat through at the chute without going in or being moved away
-  const chuteWaits = new Map(); // prize -> { drops, spot }
-  function countChuteWaits() {
+  // How far a point is outside the gantry's travel, and the spot in it that is closest
+  function beyondReach(p) {
+    const g = CABINET.gantry;
+    const x = clamp(p.x, g.homeX, g.maxX);
+    const z = clamp(p.z, g.minZ, g.homeZ);
+    const outZ = Math.abs(p.z - z);
+    return { x, z, outZ, out: Math.hypot(p.x - x, outZ) };
+  }
+
+  // Drops a prize has sat through without being moved away, at the chute or at the edge of the claw's reach
+  const failedDrops = new Map(); // prize -> { drops, spot }
+  function countFailedDrops() {
     const { chute } = CABINET;
-    for (const p of [...chuteWaits.keys()]) if (!prizes.includes(p)) chuteWaits.delete(p);
+    for (const p of [...failedDrops.keys()]) if (!prizes.includes(p)) failedDrops.delete(p);
     for (const p of prizes) {
       const { position } = p.body;
       const atChute = position.x < chute.maxX + 0.05 && position.z > chute.minZ - 0.05;
-      const last = chuteWaits.get(p);
-      if (!atChute) chuteWaits.delete(p);
+      const { out, x, z } = beyondReach(position);
+      const aimedAt = out > HARD_REACH && Math.hypot(gantryTarget.x - x, gantryTarget.z - z) < 0.15;
+      if (!atChute && !aimedAt && out > HARD_REACH) continue; // a drop elsewhere says nothing
+      const last = failedDrops.get(p);
+      if (!atChute && !aimedAt) failedDrops.delete(p);
       else if (last && last.spot.distanceTo(position) < 0.1) last.drops++;
-      else chuteWaits.set(p, { drops: 1, spot: position.clone() });
+      else failedDrops.set(p, { drops: 1, spot: position.clone() });
     }
   }
 
   // Prizes the claw cannot realistically grab where they rest, judged by position: far outside the gantry's
-  // reach, or standing upright in the front right corner, where the arms only land on top. At the chute a prize
+  // reach, or standing upright in a right-hand corner, where the arms only land on top. At the chute a prize
   // can still be tipped in, so there it counts as jammed only once two drops have not shifted it. Borderline cases are
   // left out. Reads the world without changing it; meant for the idle state.
   const FAR_OUT = 0.36;
+  // Closer in than that, but beyond where the arms close around it: jammed once two drops aimed at it did not shift it
+  const HARD_REACH = 0.12;
   const CORNER = { x: 0.13, z: 0.17, y: 0.55 };
   function getStrandedPrizes() {
     const g = CABINET.gantry;
@@ -1108,14 +1155,13 @@ export function createPhysicsWorld(options = {}) {
     return prizes.filter((prize) => {
       const { body } = prize;
       const { x, y, z } = body.position;
-      if (body.velocity.length() > 0.05) return false;
-      const wait = chuteWaits.get(prize);
+      if (prize.won || body.velocity.length() > 0.05) return false;
+      const wait = failedDrops.get(prize);
       if (wait && wait.drops >= 2 && wait.spot.distanceTo(body.position) < 0.1) return true;
       if (x < chute.maxX && z > chute.minZ) return false;
-      const outX = Math.max(0, x - g.maxX, g.homeX - x);
-      const outZ = Math.max(0, z - g.homeZ, g.minZ - z);
-      const cornered = x - g.maxX > CORNER.x && z - g.homeZ > CORNER.z && y > CORNER.y;
-      return cornered || Math.hypot(outX, outZ) > FAR_OUT;
+      const { outZ, out } = beyondReach(body.position);
+      const cornered = x - g.maxX > CORNER.x && outZ > CORNER.z && y > CORNER.y;
+      return cornered || out > FAR_OUT;
     });
   }
 
@@ -1184,7 +1230,7 @@ export function createPhysicsWorld(options = {}) {
     applyLimbForces();
     world.step(clampedDt);
     applyBedRollingResistance(clampedDt);
-    const wonPrizes = checkChuteSensor();
+    const wonPrizes = checkChuteSensor(clampedDt);
     return { dropComplete, liftComplete, wonPrizes };
   }
 
@@ -1206,6 +1252,7 @@ export function createPhysicsWorld(options = {}) {
     setProngCount,
     getProngCount,
     loadMachine,
+    getLipHeight: () => lipHeight,
     getMachineId: () => currentMachineId,
     setPayoutBoost: (on) => {
       payoutBoost = Boolean(on);

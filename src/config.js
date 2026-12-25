@@ -19,7 +19,7 @@ export const CABINET = {
     centerX: -0.62,
     centerZ: 0.295,
     depth: 0.85,          // pit floor at Y = -0.85
-    barrierHeight: 0.18,  // clear acrylic retaining lip height above floor
+    barrierHeight: 0.18,  // panels around the opening, height above the bed; machine.lipHeight overrides it
     barrierThickness: 0.032,
     sensorY: -0.05,       // prize center Y below this inside chute X/Z triggers WIN
   },
@@ -57,6 +57,7 @@ export const CABINET = {
 const CLAW_SCALE = 1.4;
 const k = (v) => v * CLAW_SCALE;
 export const CLAW_GEOM = {
+  twoArmWidth: 1.7, // the arms of the 2-arm claw are this much wider (hz), or round prizes roll out between them
   headRadius: k(0.14),
   headHeight: k(0.125),
   pivotOffsetX: k(0.092),
@@ -216,7 +217,7 @@ export const PRIZE_CATALOG = [
     friction: 0.92,
     restitution: 0.04,
     radius: 0.325,
-    spawn: [0.62, 0.54, -0.15],
+    spawn: [0.62, 0.38, -0.15],
     spawnYaw: 0.15,
     spawnTiltZ: 0.12,
   },

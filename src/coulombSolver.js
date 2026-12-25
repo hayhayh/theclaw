@@ -208,3 +208,56 @@ export function installCoulombFriction(world) {
   };
   return solver;
 }
+
+const boxInv = new CANNON.Quaternion();
+const local = new CANNON.Vec3();
+const nearest = new CANNON.Vec3();
+const normal = new CANNON.Vec3();
+const AXES = ['x', 'y', 'z'];
+
+/**
+ * Sphere against box by the closest point of the box.
+ * The stock test takes the first box corner it finds inside the sphere before it looks at the edges. For a big
+ * plush sphere on a thin arm blade that is often a corner on the far side: the contact is then too shallow and
+ * points the wrong way, and the blade sinks in.
+ */
+export function installSphereBoxContact(world) {
+  const np = world.narrowphase;
+  np.sphereBox = function sphereBox(si, sj, xi, xj, qi, qj, bi, bj, rsi, rsj, justTest) {
+    const h = sj.halfExtents;
+    const R = si.radius;
+    qj.inverse(boxInv);
+    xi.vsub(xj, local);
+    boxInv.vmult(local, local);
+    let inside = true;
+    for (const k of AXES) {
+      nearest[k] = Math.max(-h[k], Math.min(h[k], local[k]));
+      if (nearest[k] !== local[k]) inside = false;
+    }
+    if (inside) {
+      // The centre is in the box: leave through the closest face
+      let axis = 'x';
+      for (const k of AXES) if (h[k] - Math.abs(local[k]) < h[axis] - Math.abs(local[axis])) axis = k;
+      const side = local[axis] < 0 ? -1 : 1;
+      nearest[axis] = side * h[axis];
+      normal.set(0, 0, 0);
+      normal[axis] = -side;
+    } else {
+      nearest.vsub(local, normal);
+      if (normal.lengthSquared() >= R * R) return false;
+      normal.normalize();
+    }
+    if (justTest) return true;
+    const r = this.createContactEquation(bi, bj, si, sj, rsi, rsj);
+    qj.vmult(normal, r.ni); // from the sphere to the box
+    r.ni.scale(R, r.ri);
+    r.ri.vadd(xi, r.ri);
+    r.ri.vsub(bi.position, r.ri);
+    qj.vmult(nearest, r.rj);
+    r.rj.vadd(xj, r.rj);
+    r.rj.vsub(bj.position, r.rj);
+    this.result.push(r);
+    this.createFrictionEquationsFromContact(r, this.frictionResult);
+    return true;
+  };
+}

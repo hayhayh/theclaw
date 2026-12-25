@@ -156,7 +156,7 @@ const physics = createPhysicsWorld({
     updatePayoutStatus();
     physics.setPayoutBoost(false);
     // A featured machine is empty now; the mixed pile only when nothing is left
-    if (machine.featuredPrizeId || physics.getPrizes().length === 0) restockPending = true;
+    if (machine.featuredPrizeId || prizesInPlay().length === 0) restockPending = true;
 
     const entry = economy.recordWin(prize);
     const eco = economy.getState();
@@ -295,10 +295,15 @@ function chuteDistance(x, z) {
   return Math.hypot(Math.max(minX - x, 0, x - maxX), Math.max(minZ - z, 0, z - maxZ));
 }
 
+// Prizes still in the cabinet: a won one is listed until it has fallen out of sight
+function prizesInPlay() {
+  return physics.getPrizes().filter((p) => !p.won);
+}
+
 // Most plays lift and slip, so only speak up when a prize ended by the lip or clearly gained ground
 function findNearMiss() {
   let result = null;
-  for (const p of physics.getPrizes()) {
+  for (const p of prizesInPlay()) {
     const start = turnStartPoses.get(p.spec.id);
     if (!start) continue;
     const { x, z } = p.body.position;
@@ -362,7 +367,7 @@ sm = createStateMachine({
     exitWinReplay();
     ui?.hideWinBanner();
     economy.spendForPlay();
-    if (restockPending || physics.getPrizes().length === 0) restock();
+    if (restockPending || prizesInPlay().length === 0) restock();
     const { boosted } = payout.beginPlay(machine.id);
     physics.setPayoutBoost(boosted || forcedBoost);
     forcedBoost = false;
@@ -372,7 +377,7 @@ sm = createStateMachine({
     turnReplayFrozen = false;
     settleTime = null;
     turnStartPoses = new Map(
-      physics.getPrizes().map((p) => [p.spec.id, { x: p.body.position.x, z: p.body.position.z }])
+      prizesInPlay().map((p) => [p.spec.id, { x: p.body.position.x, z: p.body.position.z }])
     );
     replayRecorder.startRecording();
     captureReplaySnapshot(1 / 30);
@@ -961,7 +966,7 @@ window.__GAME__ = {
   },
   getProngAngles: () => physics.getProngAngles(),
   getPrizes: () =>
-    physics.getPrizes().map((p) => ({
+    prizesInPlay().map((p) => ({
       id: p.spec.id,
       name: p.spec.name,
       type: p.spec.type,
@@ -972,7 +977,7 @@ window.__GAME__ = {
   isCelebrating: () => scene.isCelebrating(),
   getAudioState: () => ({ muted: audio.isMuted(), bgmPlaying: audio.isBgmPlaying() }),
   dropPrizeIntoChute: (id) => {
-    const p = physics.getPrizes().find((x) => (id ? x.spec.id === id : true));
+    const p = prizesInPlay().find((x) => (id ? x.spec.id === id : true));
     if (p) {
       const dx = -0.825 - p.body.position.x;
       const dy = 0.35 - p.body.position.y;

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as CANNON from 'cannon-es';
 import { CABINET, CLAW_GEOM, PRIZE_CATALOG, STATES, TUNING_DEFAULTS, TUNING_PRESETS } from '../src/config.js';
-import { installCoulombFriction } from '../src/coulombSolver.js';
+import { installCoulombFriction, installSphereBoxContact } from '../src/coulombSolver.js';
 import { MACHINES, getMachine } from '../src/machines.js';
 import { getPlushShape } from '../src/plushShapes.js';
 import { createStateMachine } from '../src/stateMachine.js';
@@ -375,7 +375,7 @@ test('prize positions persist between turns until resetPrizes (Staff Reset) is c
   assert.ok(Math.abs(resetBox.body.position.x - mechaSpec.spawn[0]) < 0.05, 'Staff Reset must restore prize spawn positions');
 });
 
-test('every preset lifts at full power, then holding power drops at the top (Generous > Standard > Brutal)', () => {
+test('every preset grabs and lifts with the same strong power, then holding power drops at the top (Generous > Standard > Brutal)', () => {
   const run = (preset) => {
     const sim = createPhysicsWorld({ machine: getMachine('kuma'), rng: steadyPower });
     sim.setTuning(TUNING_PRESETS[preset]);
@@ -395,15 +395,18 @@ test('every preset lifts at full power, then holding power drops at the top (Gen
   for (const [name, x] of Object.entries(r)) {
     assert.deepEqual(x.order, ['OPEN', 'GRAB', 'LIFT', 'TOP', 'TRANSIT', 'OPEN'], `${name} phase order`);
     assert.ok(x.topLift > MIN_TOP_LIFT, `${name} must lift the prize visibly, got ${x.topLift.toFixed(2)}`);
-    assert.ok([...x.torque.GRAB, ...x.torque.LIFT].every((t) => t === GRIP.grabTorque), `${name} must grab and lift at full power`);
-    assert.equal(x.torque.TOP[0], GRIP.grabTorque, `${name} holds full power on arrival at the top`);
+    assert.ok(x.torque.GRAB.every((t) => t === GRIP.grabTorque), `${name} must grab at full power`);
+    // The lift eases to the carrying power, the same for every preset, so that a heavy end can sag
+    assert.ok(x.torque.LIFT.every((t, i, a) => t >= GRIP.carryTorque && (i === 0 || t <= a[i - 1])), `${name} must lift at carrying power or more`);
+    assert.equal(x.torque.LIFT.at(-1), GRIP.carryTorque);
+    assert.equal(x.torque.TOP[0], GRIP.carryTorque, `${name} keeps its carrying power on arrival at the top`);
     const { holdScale, gripResponse } = getMachine('kuma');
     const hold = machineHoldTorque(TUNING_PRESETS[name].gripStrength, holdScale, gripResponse);
-    assert.ok(Math.abs(x.torque.TOP.at(-1) - Math.min(hold, GRIP.grabTorque)) < 0.05, `${name} must be at holding power when leaving the top`);
+    assert.ok(Math.abs(x.torque.TOP.at(-1) - Math.min(hold, GRIP.carryTorque)) < 0.05, `${name} must be at holding power when leaving the top`);
     // Medium / weak flutter around the holding power, never back to full
     const hi = Math.max(...x.torque.TRANSIT);
     const lo = Math.min(...x.torque.TRANSIT);
-    assert.ok(hi > lo * 1.5 && hi < GRIP.grabTorque && lo < hold && hi > hold, `${name} transit power must flutter: ${lo.toFixed(2)}..${hi.toFixed(2)}`);
+    assert.ok(hi > lo * 1.5 && hi < GRIP.carryTorque && lo < hold && hi > hold, `${name} transit power must flutter: ${lo.toFixed(2)}..${hi.toFixed(2)}`);
   }
   // gripResponse narrows the presets of one machine but never reorders them, and leaves the reference grip alone
   for (const { holdScale, gripResponse } of MACHINES.filter((m) => m.featuredPrizeId)) {
@@ -436,10 +439,117 @@ test('a payout boost carries the prize home on a decent aim, on every featured m
           if (sim.getGripPhase() === 'TRANSIT') phases.push(sim.getActiveTorqueNm());
         },
       });
-      assert.ok(phases.every((t) => t === GRIP.grabTorque), 'Boost must keep full power through transit');
+      assert.ok(phases.every((t) => t === GRIP.boostTorque), 'Boost must keep its power through transit');
       if (res.won) wins++;
     }
     assert.ok(wins >= 4, `${machine.id}: boosted play won only ${wins}/${aims.length}`);
+  }
+});
+
+test('the sphere-box contact is the closest point of the box, also for a big sphere on a thin blade', () => {
+  const world = new CANNON.World();
+  installCoulombFriction(world);
+  installSphereBoxContact(world);
+  const sphere = new CANNON.Body({ mass: 1, shape: new CANNON.Sphere(0.34) });
+  const box = new CANNON.Body({ mass: 1, shape: new CANNON.Box(new CANNON.Vec3(0.022, 0.036, 0.044)) });
+  world.addBody(sphere);
+  world.addBody(box);
+  let seed = 3;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5;
+  for (let n = 0; n < 200; n++) {
+    box.quaternion.set(rand(), rand(), rand(), rand());
+    box.quaternion.normalize();
+    sphere.position.set(rand(), rand(), rand());
+    const { halfExtents: h } = box.shapes[0];
+    const c = box.quaternion.inverse().vmult(sphere.position);
+    const near = new CANNON.Vec3(...['x', 'y', 'z'].map((k) => Math.max(-h[k], Math.min(h[k], c[k]))));
+    const gap = near.distanceTo(c) - 0.34;
+    const result = [];
+    world.narrowphase.getContacts([sphere], [box], world, result, [], [], []);
+    assert.equal(result.length, gap < 0 ? 1 : 0);
+    if (gap >= 0) continue;
+    const q = result[0];
+    assert.ok(box.quaternion.vmult(near).distanceTo(q.bi === box ? q.ri : q.rj) < 1e-9);
+    const depth = q.bi.position.vadd(q.ri).vsub(q.bj.position.vadd(q.rj)).dot(q.ni);
+    assert.ok(Math.abs(depth + gap) < 1e-9, `depth ${depth} instead of ${-gap}`);
+  }
+});
+
+// Deepest any prize sphere (body or limb) reaches into an arm blade
+function armOverlap(sim) {
+  let worst = 0;
+  const { prongs } = sim.getClawBodies();
+  for (const { body, parts } of sim.getPrizes()) {
+    for (const b of [body, ...parts.map((l) => l.body)]) {
+      b.shapes.forEach((shape, i) => {
+        if (!(shape instanceof CANNON.Sphere)) return;
+        const centre = b.pointToWorldFrame(b.shapeOffsets[i]);
+        for (const arm of prongs) {
+          arm.shapes.forEach(({ halfExtents: h }, k) => {
+            const q = arm.quaternion.mult(arm.shapeOrientations[k]).inverse();
+            const c = q.vmult(centre.vsub(arm.pointToWorldFrame(arm.shapeOffsets[k])));
+            const gap = Math.hypot(...['x', 'y', 'z'].map((a) => Math.max(0, Math.abs(c[a]) - h[a])));
+            worst = Math.max(worst, shape.radius - gap);
+          });
+        }
+      });
+    }
+  }
+  return worst;
+}
+
+test('the arms never sink visibly into a prize or its limbs, whatever the aim', () => {
+  for (const machine of MACHINES) {
+    const sim = createPhysicsWorld({ machine, rng: steadyPower });
+    for (const [dx, dz] of [[0, 0], [0.2, 0.05], [-0.15, 0.1], [0.05, -0.2], [-0.2, -0.1], [0.1, 0.2]]) {
+      sim.resetPrizes();
+      sim.setClawState(STATES.IDLE);
+      stepMany(sim, 120);
+      let worst = 0;
+      playOnce(sim, sim.getPrizes()[0], { dx, dz, onStep: () => (worst = Math.max(worst, armOverlap(sim))) });
+      assert.ok(worst < 0.025, `${machine.id} at ${dx}, ${dz}: an arm sank ${(worst * 100).toFixed(1)} cm in`);
+    }
+  }
+});
+
+test('a plush grabbed by one end sags at the heavy end, and hangs roughly level when held at its middle', () => {
+  // offsets along the long axis from the centre of mass, toward the head
+  const cases = {
+    usagi: { axis: [0, 1, 0], head: [0.3, 0.35, 0.4], middle: null },
+    shiba: { axis: [1, 0, 0], head: [-0.3, -0.2], middle: [0] },
+    kuma: { axis: [0, 1, 0], head: [0.4], middle: [-0.1, 0.1], lying: true },
+    penguin: { axis: [0, 1, 0], head: [], middle: [0, 0.1, 0.2], lying: true },
+  };
+  const tilt = (id, { axis, lying }, d) => {
+    const base = getMachine(id);
+    const pose = lying ? { spawnTiltX: -0.3, spawnTiltZ: 1.5, spawn: [0.5, 0.38, 0] } : {};
+    const sim = createPhysicsWorld({ machine: { ...base, catalog: [{ ...base.catalog[0], ...pose }] }, rng: steadyPower });
+    stepMany(sim, 240);
+    const prize = sim.getPrizes()[0];
+    const along = () => prize.body.quaternion.vmult(new CANNON.Vec3(...axis));
+    const a = along();
+    const flat = Math.hypot(a.x, a.z);
+    const y0 = prize.body.position.y;
+    let top = null;
+    playOnce(sim, prize, {
+      dx: (a.x / flat) * d,
+      dz: (a.z / flat) * d,
+      onStep: () => {
+        if (sim.getGripPhase() === 'LIFT') top = { lift: prize.body.position.y - y0, deg: (Math.asin(along().y) * 180) / Math.PI };
+      },
+    });
+    assert.ok(top.lift > 0.15, `${id} at ${d}: not lifted`);
+    return top.deg;
+  };
+  for (const [id, c] of Object.entries(cases)) {
+    for (const d of c.head) {
+      const deg = tilt(id, c, d) * Math.sign(d);
+      assert.ok(deg > 25, `${id} grabbed ${d} m from its centre of mass tilts only ${deg.toFixed(0)} degrees`);
+    }
+    for (const d of c.middle ?? []) {
+      const deg = tilt(id, c, d);
+      assert.ok(Math.abs(deg) < 25, `${id} grabbed ${d} m from its centre of mass tilts ${deg.toFixed(0)} degrees`);
+    }
   }
 });
 
@@ -701,6 +811,51 @@ test('a prize dropped at the chute in any orientation is not left hanging on the
       }
     }
   }
+});
+
+test('a win counts at the opening, but the prize falls out of sight before it is removed', () => {
+  for (const machine of MACHINES.filter((m) => m.featuredPrizeId)) {
+    let thuds = 0;
+    const sim = createPhysicsWorld({ machine, onChuteThud: () => thuds++ });
+    const { body } = sim.getPrizes()[0];
+    const { centerX, centerZ, sensorY } = CABINET.chute;
+    body.position.set(centerX, 0.7, centerZ);
+    sim.setClawState(STATES.IDLE);
+    let wins = 0;
+    let wonY = null;
+    let lastY = null;
+    for (let i = 0; i < 360 && sim.getPrizes().length; i++) {
+      lastY = body.position.y;
+      const n = sim.step(1 / 120).wonPrizes.length;
+      wins += n;
+      if (n) wonY = body.position.y;
+    }
+    assert.equal(sim.getPrizes().length, 0, machine.id);
+    assert.equal(wins, 1, `${machine.id} must be counted once`);
+    assert.equal(thuds, 1);
+    assert.ok(wonY < sensorY && wonY > sensorY - 0.1, `${machine.id} counted at ${wonY}`);
+    assert.ok(lastY < -body.boundingRadius + 0.1, `${machine.id} vanished in sight, at ${lastY.toFixed(2)}`);
+  }
+});
+
+test('the chute panels follow the lipHeight of the machine', () => {
+  const sim = createPhysicsWorld({ machine: MACHINES[0] });
+  const panels = () => sim.world.bodies.filter((b) => b.surface === 'panel');
+  const count = sim.world.bodies.length;
+  for (const machine of MACHINES) {
+    sim.loadMachine(machine);
+    assert.equal(sim.getLipHeight(), machine.lipHeight);
+    assert.equal(panels().length, 2);
+    for (const p of panels()) {
+      assert.ok(Math.abs(p.position.y + p.shapes[0].halfExtents.y - machine.lipHeight) < 1e-9);
+      assert.ok(Math.abs(p.position.y - p.shapes[0].halfExtents.y) < 1e-9);
+    }
+  }
+  sim.loadMachine(MACHINES[0]);
+  assert.equal(sim.world.bodies.length, count, 'old panels must go');
+  const tiers = [1, 2, 3].map((t) => MACHINES.filter((m) => m.tier === t).map((m) => m.lipHeight));
+  assert.ok(Math.max(...tiers[0]) < Math.min(...tiers[1]) && Math.max(...tiers[1]) < Math.min(...tiers[2]));
+  assert.equal(Math.max(...tiers.flat()), getMachine('neko').lipHeight);
 });
 
 test('winning a prize removes its limb bodies and joints as well', () => {
@@ -966,4 +1121,23 @@ test('a prize that two drops could not shift from the chute is reported as stran
   }
   body.position.x -= 0.2;
   assert.equal(sim.getStrandedPrizes().length, 0, 'A prize that moved gets another chance');
+});
+
+test('a prize at the edge of the reach is stranded after two drops aimed at it that did not shift it', () => {
+  const run = (aimX) => {
+    const sim = createPhysicsWorld({ machine: getMachine('neko') });
+    const { body } = sim.getPrizes()[0];
+    const flags = [];
+    for (let n = 0; n < 3; n++) {
+      body.position.set(-0.23, 0.49, -0.52); // resting on the back ramp and the chute panel
+      body.velocity.setZero();
+      flags.push(sim.getStrandedPrizes().length);
+      sim.setGantryTarget(aimX, CABINET.gantry.minZ);
+      sim.setClawState(STATES.DROPPING);
+      sim.setClawState(STATES.IDLE);
+    }
+    return flags;
+  };
+  assert.deepEqual(run(-0.23), [0, 0, 1]);
+  assert.deepEqual(run(0.5), [0, 0, 0], 'Drops aimed elsewhere do not count');
 });

@@ -1292,7 +1292,10 @@ export function createArcadeScene(canvas) {
     syncPrizeMeshes(prizesList);
     // the zoom follows gently; the player's own changes settle a little faster
     const closeUp = machineState === STATES.DROPPING || machineState === STATES.GRABBING || machineState === STATES.LIFTING;
-    easeFrame(zoomTarget(head.position, prizesList, busy, closeUp ? AUTO_CLOSE_UP : 1), 1 - Math.exp(-(closeUp ? 2.6 : 5.5) * dt));
+    const target = zoomTarget(head.position, prizesList, busy, closeUp ? AUTO_CLOSE_UP : 1);
+    // move in gently, but follow a rising claw at full speed so it stays on screen
+    const gentle = closeUp && target.z > zoomNow.z + 0.05;
+    easeFrame(target, 1 - Math.exp(-(gentle ? 2.6 : 5.5) * dt));
     balls.setFine(close || zoomNow.z > 1.3);
     updateBalls(dt, prizesList);
     updateEffects(dt);

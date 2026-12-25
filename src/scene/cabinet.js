@@ -238,6 +238,47 @@ function wedge(width, rise, length) {
 
 // --- cabinet -------------------------------------------------------------
 
+// Clear acrylic chute walls, whose height differs per machine. A fat coloured rail and
+// two posts banded every 4 cm let the player read that height from the front.
+function createChuteLip(group, chute) {
+  const acrylic = new THREE.MeshStandardMaterial({ color: '#e9f2f4', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.3, depthWrite: false });
+  const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35 });
+  const walls = new THREE.Mesh(new THREE.BufferGeometry(), acrylic);
+  const frame = new THREE.Mesh(new THREE.BufferGeometry(), paint);
+  walls.renderOrder = 3;
+  walls.receiveShadow = frame.receiveShadow = true;
+  group.add(walls, frame);
+  const bT = chute.barrierThickness;
+  const cw = chute.maxX - chute.minX, cd = chute.maxZ - chute.minZ;
+
+  function set(h, color) {
+    const panes = [], parts = [], colors = [];
+    const box = (list, w, t, d, x, y, z) => list.push(new THREE.BoxGeometry(w, t, d).translate(x, y, z));
+    box(panes, bT, h, cd + bT, chute.maxX, h / 2, chute.centerZ);
+    box(panes, cw + bT, h, bT, chute.centerX, h / 2, chute.minZ);
+    const deep = new THREE.Color(color).multiplyScalar(0.55);
+    const part = (tint, ...args) => {
+      box(parts, ...args);
+      colors.push(tint);
+    };
+    part(deep, bT + 0.01, 0.03, cd + bT, chute.maxX, h, chute.centerZ);
+    part(deep, cw + bT, 0.03, bT + 0.01, chute.centerX, h, chute.minZ);
+    for (const z of [chute.maxZ - 0.03, chute.minZ]) {
+      for (let y = 0, i = 0; y < h - 0.004; y += 0.04, i++) {
+        const t = Math.min(0.04, h - y);
+        part(i % 2 ? deep : '#ffd451', 0.042, t, 0.042, chute.maxX, y + t / 2, z);
+      }
+      part(deep, 0.056, 0.036, 0.056, chute.maxX, h + 0.004, z);
+    }
+    walls.geometry.dispose();
+    frame.geometry.dispose();
+    walls.geometry = merge(panes);
+    frame.geometry = merge(parts, colors);
+  }
+  set(chute.barrierHeight, '#c96f8f');
+  return { set };
+}
+
 export function createCabinet(scene, mats) {
   const { shell, accent, ink, gun, chrome, led, trim } = mats;
   const { width, depth, height, halfW, halfD, chute } = CABINET;
@@ -303,13 +344,7 @@ export function createCabinet(scene, mats) {
   }
   group.add(sensor);
 
-  // clear acrylic lip with a coloured top edge so the drop target reads at a glance
-  const acrylic = new THREE.MeshStandardMaterial({ color: '#e9f2f4', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.3, depthWrite: false });
-  const bH = chute.barrierHeight, bT = chute.barrierThickness;
-  box(acrylic, bT, bH, cd + bT, chute.maxX, bH / 2, chute.centerZ);
-  box(acrylic, cw + bT, bH, bT, chute.centerX, bH / 2, chute.minZ);
-  round(trim, bT + 0.01, 0.022, cd + bT, chute.maxX, bH, chute.centerZ, 0.008);
-  round(trim, cw + bT, 0.022, bT + 0.01, chute.centerX, bH, chute.minZ, 0.008);
+  const lip = createChuteLip(group, chute);
 
   // perimeter bumper rails
   box(shell, 0.16, 0.035, depth, halfW - 0.05, 0.04, 0, [0, 0, 0.68]);
@@ -558,6 +593,7 @@ export function createCabinet(scene, mats) {
     accent.color.set(color);
     trim.color.set(color);
     trim.emissive.set(color);
+    lip.set(machine.lipHeight ?? chute.barrierHeight, color);
     for (const b of buttons) {
       b.material.color.set(color);
       b.material.emissive.set(color);
