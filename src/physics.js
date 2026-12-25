@@ -13,23 +13,25 @@ export const COLLISION_GROUPS = Object.freeze({
 // long reach (~0.50m) & wide open span (~0.74m) for BIG stacked plushies; gentle -0.22 tip angle so high torque
 // grips cleanly while Namco Clena mid-lift voltage drop causes dramatic, realistic wobbles and slips!
 export const CLAW_GEOM = {
-  headRadius: 0.135,
+  headRadius: 0.14,
   headHeight: 0.125,
-  pivotOffsetX: 0.056,
+  pivotOffsetX: 0.092,
   pivotOffsetY: -0.04,
   prongPivotLocalY: 0.23,
   prongDepthZ: 0.095,
-  openAngle: 0.58,
-  closedAngle: -0.12,
-  // Segments defined in prong-local coords for side = +1 (right prong); mirror X for left (-1)
-  // Shoulder pivot is at (0, +0.23, 0) — wide-opening Tokyo BIG-plushie tubular crane arms!
+  openAngle: 0.56,
+  closedAngle: -0.06,
+  // Segments defined in prong-local coords (+X outward, +Y up):
+  // Real SEGA UFO Catcher Triple curved C-arms with downward-tapered silicone tips (NOT flat L-hooks!)
+  // Even when spread ~25° around a BIG plushie, the tip maintains a real downward slope so weak
+  // passive holding current lets the plushie's own weight smoothly slip out without empty-claw flaring!
   segments: [
-    // Slender curved upper stainless-steel blade: (0, 0.23) -> (0.235, 0.02)
-    { cx: 0.118, cy: 0.125, hx: 0.014, hy: 0.158, hz: 0.032, rotZ: 0.82 },
-    // Slender curved lower stainless-steel blade: (0.235, 0.02) -> (0.165, -0.23)
-    { cx: 0.200, cy: -0.105, hx: 0.014, hy: 0.138, hz: 0.034, rotZ: -0.28 },
-    // Compact silicone-rubber grip tip sleeve (gently sloped inward like SEGA Triple tines so weak passive hold allows natural weight-driven slip!)
-    { cx: 0.126, cy: -0.256, hx: 0.036, hy: 0.019, hz: 0.052, rotZ: -0.30 },
+    // Slender curved upper stainless-steel blade: (0, 0.23) -> (0.195, 0.02)
+    { cx: 0.098, cy: 0.125, hx: 0.014, hy: 0.148, hz: 0.032, rotZ: 0.76 },
+    // Slender curved lower stainless-steel blade: (0.195, 0.02) -> (0.125, -0.21)
+    { cx: 0.160, cy: -0.095, hx: 0.014, hy: 0.130, hz: 0.034, rotZ: -0.32 },
+    // Downward-tapered silicone-rubber grip tip sleeve (steep -0.92 rad slope prevents self-locking ice-tongs!)
+    { cx: 0.104, cy: -0.246, hx: 0.022, hy: 0.036, hz: 0.044, rotZ: -0.92 },
   ],
 };
 
@@ -316,8 +318,10 @@ export function createPhysicsWorld(options = {}) {
     const body = new CANNON.Body({
       mass: PRONG_MASS,
       material: clawMat,
-      linearDamping: 0.22,
-      angularDamping: 0.35,
+      // Loose arcade steel hinge pins (not thick viscous molasses!) so heavy plushies
+      // can genuinely pry & slip past weakly held prongs during LOOSENED / TRANSIT!
+      linearDamping: 0.06,
+      angularDamping: 0.06,
       collisionFilterGroup: COLLISION_GROUPS.CLAW_PRONG,
       // Prongs collide with prizes and cabinet static walls/floor, NOT with head or each other
       collisionFilterMask: COLLISION_GROUPS.PRIZE | COLLISION_GROUPS.STATIC,
@@ -401,13 +405,18 @@ export function createPhysicsWorld(options = {}) {
     return prongs.length;
   }
 
-  function applyFrictionTuning() {
+  let activeFrictionScale = 1.0;
+
+  function applyFrictionTuning(phaseScale = 1.0) {
     // Scale claw contact friction by clawFriction slider (default ~0.52)
+    // During weak-hold LOOSENED/TRANSIT, gantry motor vibration breaks static friction on smooth
+    // minky plushie fabric -> kinetic slip (zero visual prong popping!)
+    activeFrictionScale = phaseScale;
     const f = clamp(tuning.clawFriction, 0.05, 1.5);
-    clawContactMaterials.plushie.friction = f * 1.38;
-    clawContactMaterials.box.friction = f * 0.95;
-    clawContactMaterials.golden.friction = f * 0.92;
-    clawContactMaterials.capsule.friction = f * 0.34; // capsules stay noticeably slipperier!
+    clawContactMaterials.plushie.friction = f * 0.96 * phaseScale;
+    clawContactMaterials.box.friction = f * 0.85 * (0.45 + 0.55 * phaseScale);
+    clawContactMaterials.golden.friction = f * 0.82 * (0.45 + 0.55 * phaseScale);
+    clawContactMaterials.capsule.friction = f * 0.32 * phaseScale; // capsules stay noticeably slipperier!
   }
 
   function setTuning(partial) {
@@ -596,8 +605,8 @@ export function createPhysicsWorld(options = {}) {
 
   function getCloseTorqueNm() {
     // Base initial bite torque (C1 GRAB voltage) in N*m per prong:
-    // Closes snugly around BIG plushies before transitioning to passive holding current!
-    return 0.68 + Math.pow(tuning.gripStrength, 1.55) * 4.2;
+    // Closes snugly around BIG plushies on C1, while scaling authentically from Brutal -> Standard -> Generous!
+    return 0.28 + Math.pow(tuning.gripStrength, 1.45) * 4.4;
   }
 
   function getActiveTorqueAndPhase() {
@@ -606,25 +615,24 @@ export function createPhysicsWorld(options = {}) {
     }
     const grabTorqueNm = getCloseTorqueNm();
     // Authentic SEGA UFO Catcher Triple / Namco Clena Passive Holding Current:
-    // NO artificial outward spring! Prongs stay quietly closed when empty, while weak holding
-    // torque during C3/C4 lets a heavy BIG plushie's own weight & slight cable sway naturally
-    // pry/slide it out between the tips unless hooked cleanly or on Generous!
-    const looseRatio = clamp(0.05 + 0.90 * Math.pow(tuning.gripStrength, 1.55), 0.06, 0.95);
+    // NO artificial outward spring! Empty prongs stay quietly closed, while genuinely low passive
+    // holding torque during C3/C4 lets heavy BIG plushies pry & slip right out mid-lift or transit!
+    const looseRatio = clamp(0.02 + 0.90 * Math.pow(tuning.gripStrength, 1.75), 0.03, 0.94);
 
     if (clawState === STATES.GRABBING) {
       return { torqueNm: grabTorqueNm, phase: 'GRAB' };
     }
     if (clawState === STATES.LIFTING) {
-      if (liftElapsed < 0.42) {
-        return { torqueNm: grabTorqueNm * 0.90, phase: 'LIFT' };
+      if (liftElapsed < 0.38) {
+        return { torqueNm: grabTorqueNm * 0.88, phase: 'LIFT' };
       }
-      // Smoothly drop holding current over 0.28s — imperceptible on empty prongs, gradual slip on heavy plushies!
-      const dropProgress = clamp((liftElapsed - 0.42) / 0.28, 0, 1);
-      const factor = 0.90 - (0.90 - looseRatio) * dropProgress;
+      // Smoothly drop holding current over 0.24s — imperceptible on empty prongs, natural slip on heavy plushies!
+      const dropProgress = clamp((liftElapsed - 0.38) / 0.24, 0, 1);
+      const factor = 0.88 - (0.88 - looseRatio) * dropProgress;
       return { torqueNm: grabTorqueNm * factor, phase: dropProgress > 0.35 ? 'LOOSENED' : 'LIFT' };
     }
     if (clawState === STATES.RETURNING) {
-      return { torqueNm: grabTorqueNm * looseRatio * 0.80, phase: 'TRANSIT' };
+      return { torqueNm: grabTorqueNm * looseRatio * 0.72, phase: 'TRANSIT' };
     }
     return { torqueNm: grabTorqueNm, phase: 'GRAB' };
   }
@@ -642,15 +650,28 @@ export function createPhysicsWorld(options = {}) {
     activeGripPhase = phase;
     activeTorqueNm = closeTorqueNm;
 
+    // Realistic static -> kinetic friction transition under lift/transit gantry vibration:
+    // On Generous (high clamp), stays grippy (~0.92x); on Standard/Brutal weak hold, smooth plush fabric
+    // breaks static friction (~0.32x–0.40x) so heavy plushies genuinely slide out without prongs visibly popping!
+    const desiredFrictionScale =
+      phase === 'LOOSENED' || phase === 'TRANSIT'
+        ? clamp(0.18 + 0.80 * Math.pow(tuning.gripStrength, 1.35), 0.20, 0.96)
+        : 1.0;
+    if (Math.abs(desiredFrictionScale - activeFrictionScale) > 0.01) {
+      applyFrictionTuning(desiredFrictionScale);
+    }
+
     const closeMaxImpulse = closeTorqueNm * dt;
     const openMaxImpulse = 14.0 * dt;
     const stopMaxImpulse = 16.0 * dt;
 
+    // Authentic passive hold: NO artificial outward spring! Because the SEGA C-bow tip sits
+    // cleanly below the outer shoulder pivot (no self-locking ice-tongs), empty prongs stay
+    // 100% motionless and closed while a heavy plushie's own weight smoothly pries & slips out
+    // whenever holding current drops on Standard / Brutal!
     for (const prong of prongs) {
-      const { body, hinge } = prong;
-      // Authentic passive hold: NO artificial outward spring flaring empty prongs open!
-      // Light natural gravity + low solenoid holding torque keep empty prongs quietly closed,
-      // while a heavy plushie's own weight & off-center CoM gently pry/slide past the weakly held tips!
+      const { hinge } = prong;
+
       const currentOpenAngle = measureProngOpenAngle(prong);
       const err = targetOpenAngle - currentOpenAngle;
 

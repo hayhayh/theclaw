@@ -2084,25 +2084,25 @@ export function createArcadeScene(canvas) {
       metalness: 0.05,
     });
 
-    // Smooth curved stainless-steel tube following CLAW_GEOM BIG-plushie physics segments 1:1!
+    // Smooth curved stainless-steel tube following CLAW_GEOM SEGA Triple downward-tapered tips 1:1!
     const armCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0, CLAW_GEOM.prongPivotLocalY, 0),
-      new THREE.Vector3(0.138, 0.130, 0),
-      new THREE.Vector3(0.240, 0.015, 0),
-      new THREE.Vector3(0.210, -0.135, 0),
-      new THREE.Vector3(0.155, -0.235, 0),
-      new THREE.Vector3(0.098, -0.260, 0),
+      new THREE.Vector3(0.112, 0.130, 0),
+      new THREE.Vector3(0.198, 0.015, 0),
+      new THREE.Vector3(0.168, -0.115, 0),
+      new THREE.Vector3(0.122, -0.218, 0),
+      new THREE.Vector3(0.088, -0.268, 0),
     ]);
     const tubeGeo = new THREE.TubeGeometry(armCurve, 22, 0.014, 10, false);
     const tubeMesh = new THREE.Mesh(tubeGeo, steelPipeMat);
     tubeMesh.castShadow = true;
     group.add(tubeMesh);
 
-    // Clear frosted silicone grip tubing sleeve on the curved tip
+    // Clear frosted silicone grip tubing sleeve on the curved downward tip
     const tipCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0.168, -0.218, 0),
-      new THREE.Vector3(0.128, -0.248, 0),
-      new THREE.Vector3(0.088, -0.262, 0),
+      new THREE.Vector3(0.130, -0.202, 0),
+      new THREE.Vector3(0.106, -0.242, 0),
+      new THREE.Vector3(0.085, -0.272, 0),
     ]);
     const tipTube = new THREE.Mesh(new THREE.TubeGeometry(tipCurve, 10, 0.020, 10, false), tipSleeveMat);
     tipTube.castShadow = true;
@@ -2110,7 +2110,7 @@ export function createArcadeScene(canvas) {
 
     // Small rounded red silicone end bumper tip
     const tipEnd = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), tipCapMat);
-    tipEnd.position.set(0.088, -0.262, 0);
+    tipEnd.position.set(0.085, -0.272, 0);
     group.add(tipEnd);
 
     scene.add(group);

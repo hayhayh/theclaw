@@ -70,8 +70,8 @@ export const ECONOMY_DEFAULTS = {
 
 // Operator tuning defaults — calibrated to authentic Japanese Namco Clena voltage-drop grip!
 export const TUNING_DEFAULTS = {
-  gripStrength: 0.27,   // 0.02 (brutal weak) -> 1.0 (generous strong)
-  clawFriction: 0.52,   // 0.15 (slippery) -> 1.5 (high grip rubber)
+  gripStrength: 0.23,   // 0.02 (brutal weak) -> 1.0 (generous strong)
+  clawFriction: 0.44,   // 0.15 (slippery) -> 1.5 (high grip rubber)
   dropDepth: 0.84,      // 0.0 (shallow) -> 1.0 (full floor sweep)
   prongCount: 3,        // 3 (SEGA UFO Catcher Triple default) or 2 (classic 2-prong)
 };
@@ -85,8 +85,8 @@ export const TUNING_PRESETS = {
   },
   standard: {
     label: 'Standard Arcade',
-    gripStrength: 0.27,
-    clawFriction: 0.52,
+    gripStrength: 0.23,
+    clawFriction: 0.44,
     dropDepth: 0.84,
   },
   brutal: {
@@ -129,7 +129,7 @@ export const PRIZE_CATALOG = [
     rarity: 'Common',
     color: '#4ead6b',
     accent: '#e2f5e6',
-    mass: 0.64,
+    mass: 0.74,
     friction: 0.90,
     restitution: 0.04,
     radius: 0.165,
@@ -182,7 +182,7 @@ export const PRIZE_CATALOG = [
     rarity: 'Rare',
     color: '#b87a4b',
     accent: '#f5e4c8',
-    mass: 0.62,
+    mass: 0.70,
     friction: 0.92,
     restitution: 0.04,
     radius: 0.185,
