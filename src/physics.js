@@ -47,6 +47,8 @@ export function createPhysicsWorld(options = {}) {
     onPrizeWon = () => {},
     onChuteThud = () => {},
     onClawContact = () => {},
+    onPrizeBounce = () => {},
+    onGripLoosen = () => {},
     catalog = PRIZE_CATALOG,
   } = options;
 
@@ -437,12 +439,16 @@ export function createPhysicsWorld(options = {}) {
       body.quaternion = qy.mult(qz);
     }
 
-    // Track chute floor thud
+    // Track chute floor thud + soft pearl-ball bed prize landings!
     body.addEventListener('collide', (ev) => {
+      const impact = Math.abs(ev.contact.getImpactVelocityAlongNormal());
       if (ev.body === chuteFloorBody) {
-        const impact = Math.abs(ev.contact.getImpactVelocityAlongNormal());
         if (impact > 0.6) {
           onChuteThud(impact, spec);
+        }
+      } else if (ev.body && ev.body.collisionFilterGroup === COLLISION_GROUPS.STATIC) {
+        if (impact > 0.95) {
+          onPrizeBounce(impact, spec);
         }
       }
     });
@@ -476,6 +482,7 @@ export function createPhysicsWorld(options = {}) {
 
   let activeGripPhase = 'OPEN';
   let activeTorqueNm = 0;
+  let loosenSoundFired = false;
 
   function getCloseTorqueNm() {
     // Base initial bite torque (C1 GRAB voltage) in N*m per prong:
@@ -520,6 +527,10 @@ export function createPhysicsWorld(options = {}) {
     // CRITICAL cannon-es physics detail: HingeConstraint.setMotorMaxForce() clamps the
     // velocity-level impulse (N*m*s per step), NOT torque (N*m)! Multiply torque by dt!
     const { torqueNm: closeTorqueNm, phase } = getActiveTorqueAndPhase();
+    if (phase === 'LOOSENED' && !loosenSoundFired) {
+      loosenSoundFired = true;
+      onGripLoosen();
+    }
     activeGripPhase = phase;
     activeTorqueNm = closeTorqueNm;
 
@@ -677,6 +688,7 @@ export function createPhysicsWorld(options = {}) {
       dropStallTimer = 0;
       dropElapsed = 0;
       liftElapsed = 0;
+      loosenSoundFired = false;
       if (nextState === STATES.DROPPING) {
         targetHeadY = clawHead.position.y;
         desiredOpen = true;

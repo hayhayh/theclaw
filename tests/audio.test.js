@@ -613,6 +613,43 @@ describe('audio engine', () => {
     assert.equal(engine.isBgmPlaying(), false);
   });
 
+  it('plays authentic Japanese arcade SFX: playAxisLock, playRailLimit, playGripLoosen, playPrizeBounce, playCameraSwitch, and playTurnEnd', () => {
+    const { MockAudioContext, instances } = createMockAudioContextClass({ initialState: 'running' });
+    const engine = createAudioEngine({ AudioContextClass: MockAudioContext });
+    engine.unlock();
+    const ctx = instances[0];
+
+    let count = ctx.oscillators.length;
+    engine.playAxisLock('X');
+    assert.ok(ctx.oscillators.length > count, 'playAxisLock(X) should emit lock chime');
+    count = ctx.oscillators.length;
+
+    engine.playAxisLock('Z');
+    assert.ok(ctx.oscillators.length > count, 'playAxisLock(Z) should emit urgent double pip');
+    count = ctx.oscillators.length;
+
+    engine.playRailLimit();
+    assert.ok(ctx.oscillators.length > count, 'playRailLimit() should emit end-stop bump');
+    count = ctx.oscillators.length;
+
+    engine.playGripLoosen();
+    assert.ok(ctx.oscillators.length > count, 'playGripLoosen() should emit solenoid voltage-drop relay click');
+    count = ctx.oscillators.length;
+
+    engine.playPrizeBounce(1.0);
+    assert.ok(ctx.oscillators.length >= count + 3, 'playPrizeBounce() should emit plush thump + pearl ball rattle');
+    count = ctx.oscillators.length;
+
+    engine.playCameraSwitch();
+    assert.ok(ctx.oscillators.length > count, 'playCameraSwitch() should emit view-toggle blip');
+    count = ctx.oscillators.length;
+
+    engine.playTurnEnd();
+    assert.ok(ctx.oscillators.length >= count + 3, 'playTurnEnd() should emit polite home chime');
+
+    engine.dispose();
+  });
+
   it('dispose() stops all active loops, closes AudioContext, and leaves engine safe to call', () => {
     const { MockAudioContext, instances } = createMockAudioContextClass({ initialState: 'running' });
     const engine = createAudioEngine({ AudioContextClass: MockAudioContext });

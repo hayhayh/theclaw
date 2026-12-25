@@ -14,6 +14,7 @@ const scene = createArcadeScene(canvas);
 let ui = null;
 let sm = null;
 let lastContactSoundAt = 0;
+let lastBounceSoundAt = 0;
 
 // Track physical hold state for 3D arcade button caps on cabinet deck
 const heldButtons = { btn1: false, btn2: false };
@@ -43,6 +44,16 @@ const physics = createPhysicsWorld({
       lastContactSoundAt = now;
       audio.playClawContact?.();
     }
+  },
+  onPrizeBounce: (impact) => {
+    const now = performance.now();
+    if (now - lastBounceSoundAt > 200) {
+      lastBounceSoundAt = now;
+      audio.playPrizeBounce?.(Math.min(1.4, impact / 2.2));
+    }
+  },
+  onGripLoosen: () => {
+    audio.playGripLoosen?.();
   },
   onChuteThud: (impact) => {
     const intensity = Math.min(1.5, Math.max(0.35, impact / 3.5));
@@ -122,6 +133,22 @@ sm = createStateMachine({
   onStateChange: (nextState, prevState) => {
     physics.setClawState(nextState);
     syncAudioForState(nextState);
+
+    // Authentic Japanese arcade lock & rail-limit chimes!
+    if (prevState === STATES.MOVING_X && nextState === STATES.WAIT_Z) {
+      if (heldButtons.btn1) {
+        audio.playRailLimit?.(); // auto-locked at maxX rail stop!
+      } else {
+        audio.playAxisLock?.('X');
+      }
+    } else if (prevState === STATES.MOVING_Z && nextState === STATES.DROPPING) {
+      if (heldButtons.btn2) {
+        audio.playRailLimit?.(); // auto-locked at minZ rail stop!
+      } else {
+        audio.playAxisLock?.('Z');
+      }
+    }
+
     if (nextState !== STATES.MOVING_X) heldButtons.btn1 = false;
     if (nextState !== STATES.MOVING_Z) heldButtons.btn2 = false;
     if (nextState === STATES.IDLE && prevState === STATES.RELEASING && !turnWonPrize) {
@@ -129,7 +156,7 @@ sm = createStateMachine({
       let wasClose = false;
       for (const p of physics.getPrizes()) {
         const rec = turnMaxLiftByPrize.get(p.spec.id);
-        if (rec && rec.maxY - rec.startY > 0.16) {
+        if (rec && rec.maxY - rec.startY > 0.14) {
           wasClose = true;
           break;
         }
@@ -137,6 +164,8 @@ sm = createStateMachine({
       if (wasClose && ui) {
         audio.playNearMiss?.();
         ui.showToast('SO CLOSE! おしい！ — Try nudging it in!', 'info');
+      } else {
+        audio.playTurnEnd?.();
       }
     }
     if (ui) {
@@ -145,7 +174,7 @@ sm = createStateMachine({
   },
   onCameraChange: (view) => {
     scene.setCameraView(view);
-    audio.playButtonClick();
+    audio.playCameraSwitch?.();
     if (ui) {
       ui.updateMachineState(sm.getState(), view);
     }
@@ -167,7 +196,6 @@ function handleButton1Up() {
   heldButtons.btn1 = false;
   if (sm.getState() === STATES.MOVING_X) {
     sm.releaseButton1();
-    audio.playButtonClick();
   }
 }
 
@@ -186,7 +214,6 @@ function handleButton2Up() {
   heldButtons.btn2 = false;
   if (sm.getState() === STATES.MOVING_Z) {
     sm.releaseButton2();
-    audio.playButtonClick();
   }
 }
 

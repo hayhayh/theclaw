@@ -1,74 +1,63 @@
 const DEFAULT_MASTER_VOLUME = 0.85;
 
+// Japanese Namco/SEGA UFO Catcher servo presets (bright laptop-audible harmonics + rhythmic gear pulse)
 const MOTOR_PRESETS = {
   X: {
     mainFreq: 185,
     subFreq: 370,
     filterFreq: 950,
-    lfoFreq: 14,
-    gain: 0.22
+    lfoFreq: 14.0
   },
   Z: {
     mainFreq: 225,
     subFreq: 450,
     filterFreq: 1150,
-    lfoFreq: 17,
-    gain: 0.22
+    lfoFreq: 17.0
   },
   RETURN: {
     mainFreq: 260,
     subFreq: 520,
     filterFreq: 1350,
-    lfoFreq: 20,
-    gain: 0.20
+    lfoFreq: 20.0
   }
 };
 
-const BGM_BPM = 132;
-const BGM_STEP_SEC = 60 / BGM_BPM / 2;
-const BGM_LOOKAHEAD_SEC = 0.16;
-const BGM_SCHEDULER_MS = 50;
-
-// 16-step bright C-major UFO Catcher / Namco Clena synth-pop melody
-const BGM_LEAD_NOTES = [
-  523.25, 659.25, 783.99, 880.00, 783.99, 659.25, 587.33, 659.25,
-  698.46, 880.00, 783.99, 659.25, 587.33, 523.25, 587.33, 783.99
+// Upbeat 132 BPM C-major Japanese UFO Catcher / Namco Clena synth-pop BGM loop
+const BGM_STEP_MS = Math.round((60 / 132 / 2) * 1000); // ~227ms eighth notes
+const BGM_MELODY = [
+  523.25, // C5
+  659.25, // E5
+  783.99, // G5
+  880.00, // A5
+  783.99, // G5
+  659.25, // E5
+  587.33, // D5
+  659.25, // E5
+  698.46, // F5
+  880.00, // A5
+  783.99, // G5
+  659.25, // E5
+  587.33, // D5
+  523.25, // C5
+  587.33, // D5
+  783.99  // G5
+];
+const BGM_BASS = [
+  261.63, null, 392.00, null, // C4 / G4
+  261.63, null, 329.63, null, // C4 / E4
+  349.23, null, 261.63, null, // F4 / C4
+  293.66, null, 392.00, null  // D4 / G4
+];
+const BGM_SPARKLE = [
+  null, 1046.50, null, 1318.51,
+  null, 1046.50, null, 1174.66,
+  null, 1396.91, null, 1318.51,
+  null, 1174.66, null, 1567.98
 ];
 
-// Light marimba bass in audible mid-range (>= 261Hz)
-const BGM_BASS_NOTES = [
-  261.63, null, 392.00, null, 261.63, null, 329.63, null,
-  349.23, null, 261.63, null, 293.66, null, 392.00, null
-];
-
-// Sparkle off-beat chime pips on odd steps
-const BGM_SPARKLE_NOTES = [
-  null, 1046.50, null, 1318.51, null, 1567.98, null, 1760.00,
-  null, 1567.98, null, 1318.51, null, 1174.66, null, 1567.98
-];
-
-const CLAW_TONE_STEPS = {
-  DROP: [
-    { freq: 987.77, offset: 0.00 },
-    { freq: 880.00, offset: 0.16 },
-    { freq: 783.99, offset: 0.32 },
-    { freq: 659.25, offset: 0.48 },
-    { freq: 587.33, offset: 0.68 },
-    { freq: 523.25, offset: 0.88 },
-    { freq: 440.00, offset: 1.08 },
-    { freq: 392.00, offset: 1.28 }
-  ],
-  LIFT: [
-    { freq: 392.00, offset: 0.00 },
-    { freq: 440.00, offset: 0.18 },
-    { freq: 523.25, offset: 0.36 },
-    { freq: 587.33, offset: 0.56 },
-    { freq: 659.25, offset: 0.78 },
-    { freq: 783.99, offset: 1.00 },
-    { freq: 880.00, offset: 1.24 },
-    { freq: 987.77, offset: 1.48 }
-  ]
-};
+// Iconic Japanese UFO Catcher stepped synth patterns for DROP & LIFT
+const DROP_ARPEGGIO = [880.0, 783.99, 698.46, 659.25, 587.33, 523.25, 440.0, 392.0];
+const LIFT_ARPEGGIO = [392.0, 440.0, 493.88, 523.25, 587.33, 659.25, 783.99, 880.0];
 
 function resolveAudioContextClass(options) {
   if (options && Object.prototype.hasOwnProperty.call(options, 'AudioContextClass')) {
@@ -162,6 +151,10 @@ function scheduleNoiseBurst(ctx, dest, {
 
 function rampLoopStop(ctx, loopState) {
   if (!loopState) return;
+  if (loopState.timerId !== undefined && loopState.timerId !== null) {
+    clearInterval(loopState.timerId);
+    loopState.timerId = null;
+  }
   const now = ctx && ctx.state !== 'closed' ? ctx.currentTime : 0;
   try {
     loopState.gain.gain.cancelScheduledValues(now);
@@ -180,9 +173,8 @@ function rampLoopStop(ctx, loopState) {
 }
 
 /**
- * Creates a procedural Web Audio API sound synthesizer for the Japanese arcade claw machine.
- * All methods are safe to call before unlock(), when AudioContext is unavailable,
- * when muted, or after dispose().
+ * Authentic procedural Japanese Namco / SEGA UFO Catcher Web Audio API synthesizer.
+ * Zero external audio files; safe before unlock(), when headless, muted, or after dispose().
  */
 export function createAudioEngine(options = {}) {
   const AudioContextClass = resolveAudioContextClass(options);
@@ -196,10 +188,10 @@ export function createAudioEngine(options = {}) {
   let muted = false;
   let activeMotor = null;
   let activeClawTone = null;
-  let bgmDesired = false;
   let bgmTimer = null;
-  let bgmNextNoteTime = 0;
   let bgmStep = 0;
+  let bgmWanted = false;
+  let bgmDuckTimer = null;
 
   function ensureResumed() {
     if (ctx && ctx.state === 'suspended' && typeof ctx.resume === 'function') {
@@ -212,94 +204,11 @@ export function createAudioEngine(options = {}) {
   }
 
   function canPlay() {
-    if (!ctx || !masterGain || ctx.state === 'closed') return false;
-    if (muted) return false;
+    if (!ctx || !masterGain || ctx.state === 'closed' || muted) {
+      return false;
+    }
     ensureResumed();
     return true;
-  }
-
-  function scheduleBgmStep(stepIndex, time) {
-    if (!bgmGain || !ctx || ctx.state === 'closed') return;
-
-    const leadFreq = BGM_LEAD_NOTES[stepIndex];
-    if (leadFreq) {
-      scheduleTone(ctx, bgmGain, {
-        type: 'square',
-        freq: leadFreq,
-        startTime: time,
-        duration: 0.16,
-        attack: 0.006,
-        peakGain: 0.09,
-        filterType: 'lowpass',
-        filterFreq: 2400
-      });
-    }
-
-    const bassFreq = BGM_BASS_NOTES[stepIndex];
-    if (bassFreq) {
-      scheduleTone(ctx, bgmGain, {
-        type: 'triangle',
-        freq: bassFreq,
-        startTime: time,
-        duration: 0.15,
-        attack: 0.005,
-        peakGain: 0.06
-      });
-    }
-
-    const sparkleFreq = BGM_SPARKLE_NOTES[stepIndex];
-    if (sparkleFreq) {
-      scheduleTone(ctx, bgmGain, {
-        type: 'triangle',
-        freq: sparkleFreq,
-        startTime: time + BGM_STEP_SEC * 0.5,
-        duration: 0.055,
-        attack: 0.002,
-        peakGain: 0.035
-      });
-    }
-  }
-
-  function scheduleBgmLookahead() {
-    if (!bgmDesired || !canPlay()) return;
-    if (bgmNextNoteTime < ctx.currentTime - 0.5) {
-      bgmNextNoteTime = ctx.currentTime + 0.02;
-    }
-    while (bgmNextNoteTime < ctx.currentTime + BGM_LOOKAHEAD_SEC) {
-      scheduleBgmStep(bgmStep, bgmNextNoteTime);
-      bgmNextNoteTime += BGM_STEP_SEC;
-      bgmStep = (bgmStep + 1) % BGM_LEAD_NOTES.length;
-    }
-  }
-
-  function stopBgmScheduler() {
-    if (bgmTimer !== null) {
-      clearInterval(bgmTimer);
-      bgmTimer = null;
-    }
-    if (bgmGain && ctx && ctx.state !== 'closed') {
-      const now = ctx.currentTime;
-      try {
-        bgmGain.gain.cancelScheduledValues(now);
-        bgmGain.gain.setValueAtTime(Math.max(0.0001, bgmGain.gain.value || 0.0001), now);
-        bgmGain.gain.linearRampToValueAtTime(0.0001, now + 0.04);
-      } catch {
-        // Ignore scheduling errors on teardown.
-      }
-    }
-  }
-
-  function startBgmScheduler() {
-    if (bgmTimer !== null || !bgmDesired || !canPlay()) return;
-    const now = ctx.currentTime;
-    if (bgmGain) {
-      bgmGain.gain.cancelScheduledValues(now);
-      bgmGain.gain.setValueAtTime(1.0, now);
-    }
-    bgmNextNoteTime = now + 0.02;
-    bgmStep = 0;
-    scheduleBgmLookahead();
-    bgmTimer = setInterval(scheduleBgmLookahead, BGM_SCHEDULER_MS);
   }
 
   function unlock() {
@@ -325,9 +234,115 @@ export function createAudioEngine(options = {}) {
 
     ensureResumed();
 
-    if (bgmDesired && !muted) {
-      startBgmScheduler();
+    if (bgmWanted && !muted && bgmTimer === null) {
+      startBgmLoop();
     }
+  }
+
+  function scheduleBgmTick() {
+    if (!canPlay() || !bgmGain) return;
+    const now = ctx.currentTime;
+    const idx = bgmStep % BGM_MELODY.length;
+    bgmStep += 1;
+
+    const leadFreq = BGM_MELODY[idx];
+    if (leadFreq) {
+      scheduleTone(ctx, bgmGain, {
+        type: 'square',
+        freq: leadFreq,
+        startTime: now,
+        duration: 0.17,
+        attack: 0.008,
+        peakGain: 0.085,
+        filterType: 'lowpass',
+        filterFreq: 2100
+      });
+    }
+
+    const bassFreq = BGM_BASS[idx];
+    if (bassFreq) {
+      scheduleTone(ctx, bgmGain, {
+        type: 'triangle',
+        freq: bassFreq,
+        startTime: now,
+        duration: 0.21,
+        attack: 0.006,
+        peakGain: 0.06
+      });
+    }
+
+    const sparkleFreq = BGM_SPARKLE[idx];
+    if (sparkleFreq) {
+      scheduleTone(ctx, bgmGain, {
+        type: 'triangle',
+        freq: sparkleFreq,
+        startTime: now + 0.03,
+        duration: 0.09,
+        attack: 0.004,
+        peakGain: 0.032,
+        filterType: 'bandpass',
+        filterFreq: 2400,
+        filterQ: 1.5
+      });
+    }
+  }
+
+  function startBgmLoop() {
+    if (bgmTimer !== null || !canPlay() || !bgmGain) return;
+    scheduleBgmTick();
+    bgmTimer = setInterval(scheduleBgmTick, BGM_STEP_MS);
+  }
+
+  function stopBgmLoop() {
+    if (bgmTimer !== null) {
+      clearInterval(bgmTimer);
+      bgmTimer = null;
+    }
+    if (bgmDuckTimer !== null) {
+      clearTimeout(bgmDuckTimer);
+      bgmDuckTimer = null;
+    }
+  }
+
+  function startBgm() {
+    bgmWanted = true;
+    if (!canPlay()) return;
+    startBgmLoop();
+  }
+
+  function stopBgm() {
+    bgmWanted = false;
+    stopBgmLoop();
+  }
+
+  function isBgmPlaying() {
+    return bgmTimer !== null;
+  }
+
+  function duckBgm(durationMs = 1500) {
+    if (!ctx || !bgmGain || ctx.state === 'closed') return;
+    const now = ctx.currentTime;
+    try {
+      bgmGain.gain.cancelScheduledValues(now);
+      bgmGain.gain.setValueAtTime(bgmGain.gain.value || 1.0, now);
+      bgmGain.gain.linearRampToValueAtTime(0.16, now + 0.05);
+    } catch {
+      // Ignore ramp errors
+    }
+    if (bgmDuckTimer !== null) {
+      clearTimeout(bgmDuckTimer);
+    }
+    bgmDuckTimer = setTimeout(() => {
+      bgmDuckTimer = null;
+      if (!ctx || !bgmGain || ctx.state === 'closed') return;
+      const t = ctx.currentTime;
+      try {
+        bgmGain.gain.setValueAtTime(bgmGain.gain.value || 0.16, t);
+        bgmGain.gain.linearRampToValueAtTime(1.0, t + 0.25);
+      } catch {
+        // Ignore ramp errors
+      }
+    }, durationMs);
   }
 
   function setMuted(nextMuted) {
@@ -335,32 +350,18 @@ export function createAudioEngine(options = {}) {
     if (muted) {
       stopMotor();
       stopClawTone();
-      stopBgmScheduler();
+      stopBgmLoop();
     }
     if (ctx && masterGain && ctx.state !== 'closed') {
       masterGain.gain.setValueAtTime(muted ? 0 : masterVolume, ctx.currentTime);
     }
-    if (!muted && bgmDesired) {
-      startBgmScheduler();
+    if (!muted && bgmWanted && canPlay()) {
+      startBgmLoop();
     }
   }
 
   function isMuted() {
     return muted;
-  }
-
-  function startBgm() {
-    bgmDesired = true;
-    startBgmScheduler();
-  }
-
-  function stopBgm() {
-    bgmDesired = false;
-    stopBgmScheduler();
-  }
-
-  function isBgmPlaying() {
-    return Boolean(bgmTimer !== null && !muted && ctx && ctx.state !== 'closed');
   }
 
   function startMotor(axis = 'X') {
@@ -371,7 +372,7 @@ export function createAudioEngine(options = {}) {
 
     if (activeMotor) {
       if (activeMotor.axis === normalizedAxis) return;
-      const rampEnd = now + 0.06;
+      const rampEnd = now + 0.05;
       activeMotor.mainOsc.frequency.setValueAtTime(activeMotor.mainOsc.frequency.value, now);
       activeMotor.mainOsc.frequency.linearRampToValueAtTime(preset.mainFreq, rampEnd);
       activeMotor.subOsc.frequency.setValueAtTime(activeMotor.subOsc.frequency.value, now);
@@ -380,8 +381,6 @@ export function createAudioEngine(options = {}) {
       activeMotor.filter.frequency.linearRampToValueAtTime(preset.filterFreq, rampEnd);
       activeMotor.lfoOsc.frequency.setValueAtTime(activeMotor.lfoOsc.frequency.value, now);
       activeMotor.lfoOsc.frequency.linearRampToValueAtTime(preset.lfoFreq, rampEnd);
-      activeMotor.gain.gain.setValueAtTime(activeMotor.gain.gain.value, now);
-      activeMotor.gain.gain.linearRampToValueAtTime(preset.gain, rampEnd);
       activeMotor.axis = normalizedAxis;
       return;
     }
@@ -399,7 +398,7 @@ export function createAudioEngine(options = {}) {
     lfoOsc.frequency.setValueAtTime(preset.lfoFreq, now);
 
     const lfoGain = ctx.createGain();
-    lfoGain.gain.setValueAtTime(8.5, now);
+    lfoGain.gain.setValueAtTime(9.0, now);
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
@@ -408,7 +407,7 @@ export function createAudioEngine(options = {}) {
 
     const motorGain = ctx.createGain();
     motorGain.gain.setValueAtTime(0.0001, now);
-    motorGain.gain.linearRampToValueAtTime(preset.gain, now + 0.04);
+    motorGain.gain.linearRampToValueAtTime(0.22, now + 0.035);
 
     lfoOsc.connect(lfoGain);
     lfoGain.connect(mainOsc.frequency);
@@ -449,29 +448,47 @@ export function createAudioEngine(options = {}) {
     }
 
     const now = ctx.currentTime;
-    const steps = CLAW_TONE_STEPS[normalizedMode];
     const mainOsc = ctx.createOscillator();
     const lfoOsc = ctx.createOscillator();
     const lfoGain = ctx.createGain();
     const filter = ctx.createBiquadFilter();
     const toneGain = ctx.createGain();
 
-    mainOsc.type = 'square';
-    mainOsc.frequency.setValueAtTime(steps[0].freq, now);
-    for (let i = 1; i < steps.length; i += 1) {
-      mainOsc.frequency.linearRampToValueAtTime(steps[i].freq, now + steps[i].offset);
+    filter.type = 'lowpass';
+    filter.Q.setValueAtTime(1.6, now);
+
+    if (normalizedMode === 'DROP') {
+      // Iconic Japanese UFO Catcher stepped descending melody + crisp synth glide!
+      mainOsc.type = 'square';
+      mainOsc.frequency.setValueAtTime(987.77, now);
+      mainOsc.frequency.setValueAtTime(880.0, now + 0.14);
+      mainOsc.frequency.setValueAtTime(783.99, now + 0.28);
+      mainOsc.frequency.setValueAtTime(659.25, now + 0.42);
+      mainOsc.frequency.setValueAtTime(587.33, now + 0.56);
+      mainOsc.frequency.setValueAtTime(493.88, now + 0.70);
+      mainOsc.frequency.linearRampToValueAtTime(392.0, now + 1.20);
+      filter.frequency.setValueAtTime(2200, now);
+      lfoOsc.type = 'sine';
+      lfoOsc.frequency.setValueAtTime(11.0, now);
+      lfoGain.gain.setValueAtTime(16, now);
+    } else {
+      // Rising suspenseful Japanese arcade crane-lift synth arpeggio!
+      mainOsc.type = 'square';
+      mainOsc.frequency.setValueAtTime(392.0, now);
+      mainOsc.frequency.setValueAtTime(440.0, now + 0.18);
+      mainOsc.frequency.setValueAtTime(523.25, now + 0.36);
+      mainOsc.frequency.setValueAtTime(587.33, now + 0.54);
+      mainOsc.frequency.setValueAtTime(659.25, now + 0.72);
+      mainOsc.frequency.setValueAtTime(783.99, now + 0.90);
+      mainOsc.frequency.linearRampToValueAtTime(987.77, now + 1.45);
+      filter.frequency.setValueAtTime(2400, now);
+      lfoOsc.type = 'sine';
+      lfoOsc.frequency.setValueAtTime(9.5, now);
+      lfoGain.gain.setValueAtTime(12, now);
     }
 
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(normalizedMode === 'DROP' ? 2300 : 2500, now);
-    filter.Q.setValueAtTime(1.5, now);
-
-    lfoOsc.type = 'sine';
-    lfoOsc.frequency.setValueAtTime(normalizedMode === 'DROP' ? 14 : 12, now);
-    lfoGain.gain.setValueAtTime(normalizedMode === 'DROP' ? 22 : 18, now);
-
     toneGain.gain.setValueAtTime(0.0001, now);
-    toneGain.gain.linearRampToValueAtTime(0.24, now + 0.04);
+    toneGain.gain.linearRampToValueAtTime(0.20, now + 0.035);
 
     lfoOsc.connect(lfoGain);
     lfoGain.connect(mainOsc.frequency);
@@ -483,10 +500,32 @@ export function createAudioEngine(options = {}) {
     mainOsc.start(now);
     lfoOsc.start(now);
 
+    // Extra playful sparkling Japanese arcade blip-chirp pulse layered over the crane glide
+    const seq = normalizedMode === 'DROP' ? DROP_ARPEGGIO : LIFT_ARPEGGIO;
+    let stepIdx = 0;
+    const playStepPip = () => {
+      if (!canPlay()) return;
+      const freq = seq[stepIdx % seq.length];
+      stepIdx += 1;
+      scheduleTone(ctx, masterGain, {
+        type: 'triangle',
+        freq: freq * 1.5,
+        startTime: ctx.currentTime,
+        duration: 0.075,
+        attack: 0.004,
+        peakGain: 0.11,
+        filterType: 'lowpass',
+        filterFreq: 2800
+      });
+    };
+    playStepPip();
+    const timerId = setInterval(playStepPip, 135);
+
     activeClawTone = {
       mode: normalizedMode,
       gain: toneGain,
-      oscillators: [mainOsc, lfoOsc]
+      oscillators: [mainOsc, lfoOsc],
+      timerId
     };
   }
 
@@ -497,14 +536,109 @@ export function createAudioEngine(options = {}) {
     rampLoopStop(ctx, loopState);
   }
 
+  function playAxisLock(axis = 'X') {
+    // Iconic Japanese UFO Catcher sharp confirmation beep when releasing Button 1 or Button 2!
+    if (!canPlay()) return;
+    const now = ctx.currentTime;
+    if (axis === 'Z') {
+      // Double urgent pip (ピポッ!) as claw begins dropping
+      scheduleTone(ctx, masterGain, {
+        type: 'square',
+        freq: 1046.5,
+        startTime: now,
+        duration: 0.055,
+        attack: 0.002,
+        peakGain: 0.22,
+        filterType: 'lowpass',
+        filterFreq: 3200
+      });
+      scheduleTone(ctx, masterGain, {
+        type: 'square',
+        freq: 1567.98,
+        startTime: now + 0.06,
+        duration: 0.085,
+        attack: 0.002,
+        peakGain: 0.24,
+        filterType: 'lowpass',
+        filterFreq: 3400
+      });
+    } else {
+      // Crisp single lock chime (ピコン♪) when X locks
+      scheduleTone(ctx, masterGain, {
+        type: 'square',
+        freq: 880.0,
+        startTime: now,
+        duration: 0.05,
+        attack: 0.002,
+        peakGain: 0.20,
+        filterType: 'lowpass',
+        filterFreq: 3000
+      });
+      scheduleTone(ctx, masterGain, {
+        type: 'triangle',
+        freq: 1318.51,
+        startTime: now + 0.05,
+        duration: 0.09,
+        attack: 0.002,
+        peakGain: 0.22
+      });
+    }
+  }
+
+  function playRailLimit() {
+    // Mechanical gantry rail end-stop bump + arcade limit pip
+    if (!canPlay()) return;
+    const now = ctx.currentTime;
+    scheduleNoiseBurst(ctx, masterGain, {
+      startTime: now,
+      duration: 0.045,
+      peakGain: 0.24,
+      filterType: 'lowpass',
+      filterFreq: 680,
+      filterQ: 1.4
+    });
+    scheduleTone(ctx, masterGain, {
+      type: 'triangle',
+      freq: 280,
+      endFreq: 140,
+      startTime: now,
+      duration: 0.07,
+      attack: 0.002,
+      peakGain: 0.22
+    });
+  }
+
+  function playGripLoosen() {
+    // Subtle authentic Namco Clena solenoid voltage-drop relay click mid-lift!
+    if (!canPlay()) return;
+    const now = ctx.currentTime;
+    scheduleNoiseBurst(ctx, masterGain, {
+      startTime: now,
+      duration: 0.028,
+      peakGain: 0.22,
+      filterType: 'bandpass',
+      filterFreq: 1900,
+      filterQ: 2.8
+    });
+    scheduleTone(ctx, masterGain, {
+      type: 'triangle',
+      freq: 520,
+      endFreq: 310,
+      startTime: now,
+      duration: 0.075,
+      attack: 0.002,
+      peakGain: 0.16
+    });
+  }
+
   function playClawClack() {
     if (!canPlay()) return;
     const now = ctx.currentTime;
 
     scheduleNoiseBurst(ctx, masterGain, {
       startTime: now,
-      duration: 0.042,
-      peakGain: 0.34,
+      duration: 0.048,
+      peakGain: 0.36,
       filterType: 'bandpass',
       filterFreq: 2400,
       filterQ: 2.4
@@ -517,7 +651,7 @@ export function createAudioEngine(options = {}) {
       startTime: now,
       duration: 0.07,
       attack: 0.002,
-      peakGain: 0.36
+      peakGain: 0.34
     });
   }
 
@@ -539,26 +673,93 @@ export function createAudioEngine(options = {}) {
     });
   }
 
+  function playPrizeBounce(intensity = 0.7) {
+    // Soft plushie thump + subtle plastic pearl-ball clatter when a prize drops/tumbles onto the ball bed!
+    if (!canPlay()) return;
+    const c = Number.isFinite(intensity) ? Math.max(0.2, Math.min(1.5, intensity)) : 0.7;
+    const now = ctx.currentTime;
+
+    // Soft padded plushie landing thump
+    scheduleTone(ctx, masterGain, {
+      type: 'sine',
+      freq: 145,
+      endFreq: 68,
+      startTime: now,
+      duration: 0.11,
+      attack: 0.003,
+      peakGain: Math.min(0.32, 0.20 * c)
+    });
+
+    // Subtle 2-tap pearl plastic ball scatter rattle
+    for (let i = 0; i < 2; i += 1) {
+      scheduleTone(ctx, masterGain, {
+        type: 'triangle',
+        freq: 1850 + i * 380,
+        endFreq: 1420 + i * 260,
+        startTime: now + 0.015 + i * 0.032,
+        duration: 0.028,
+        attack: 0.001,
+        peakGain: Math.min(0.14, 0.09 * c),
+        filterType: 'bandpass',
+        filterFreq: 2100,
+        filterQ: 3.0
+      });
+    }
+  }
+
+  function playCameraSwitch() {
+    // Crisp arcade view-toggle whoosh-blip
+    if (!canPlay()) return;
+    const now = ctx.currentTime;
+    scheduleTone(ctx, masterGain, {
+      type: 'triangle',
+      freq: 660,
+      endFreq: 990,
+      startTime: now,
+      duration: 0.065,
+      attack: 0.003,
+      peakGain: 0.18
+    });
+  }
+
+  function playTurnEnd() {
+    // Polite Japanese arcade claw-home chime when a non-winning turn completes
+    if (!canPlay()) return;
+    const now = ctx.currentTime;
+    const notes = [659.25, 587.33, 523.25];
+    notes.forEach((freq, idx) => {
+      scheduleTone(ctx, masterGain, {
+        type: 'triangle',
+        freq,
+        startTime: now + idx * 0.06,
+        duration: 0.09,
+        attack: 0.004,
+        peakGain: 0.13
+      });
+    });
+  }
+
   function playNearMiss() {
     if (!canPlay()) return;
     const now = ctx.currentTime;
-    const steps = [
-      { freq: 329.63, endFreq: 311.13, offset: 0.00, dur: 0.10, peakGain: 0.24 }, // E4
-      { freq: 293.66, endFreq: 277.18, offset: 0.10, dur: 0.10, peakGain: 0.23 }, // D4
-      { freq: 261.63, endFreq: 220.00, offset: 0.20, dur: 0.16, peakGain: 0.22 }  // C4
-    ];
 
-    for (const step of steps) {
+    // Playful Japanese game-show "zannen / oshii!" 3-note descending glide (E4 -> D4 -> C4)
+    const steps = [
+      { freq: 329.63, endFreq: 311.13, offset: 0.00, dur: 0.11 },
+      { freq: 293.66, endFreq: 277.18, offset: 0.11, dur: 0.11 },
+      { freq: 261.63, endFreq: 220.00, offset: 0.22, dur: 0.20 }
+    ];
+    for (const s of steps) {
       scheduleTone(ctx, masterGain, {
         type: 'triangle',
-        freq: step.freq,
-        endFreq: step.endFreq,
-        startTime: now + step.offset,
-        duration: step.dur,
+        freq: s.freq,
+        endFreq: s.endFreq,
+        startTime: now + s.offset,
+        duration: s.dur,
         attack: 0.008,
-        peakGain: step.peakGain,
+        peakGain: 0.24,
         filterType: 'lowpass',
-        filterFreq: 1800
+        filterFreq: 1600
       });
     }
   }
@@ -575,41 +776,57 @@ export function createAudioEngine(options = {}) {
       startTime: now,
       duration: 0.20,
       attack: 0.004,
-      peakGain: Math.min(0.55, 0.38 * clamped)
+      peakGain: Math.min(0.62, 0.44 * clamped)
     });
 
     scheduleNoiseBurst(ctx, masterGain, {
       startTime: now,
-      duration: 0.14,
-      peakGain: Math.min(0.45, 0.28 * clamped),
+      duration: 0.15,
+      peakGain: Math.min(0.55, 0.34 * clamped),
       filterType: 'lowpass',
       filterFreq: 420,
-      filterQ: 1.2
+      filterQ: 1.0
     });
   }
 
   function playWinJingle() {
     if (!canPlay()) return;
+    duckBgm(2100);
     const now = ctx.currentTime;
 
-    if (bgmGain) {
-      bgmGain.gain.cancelScheduledValues(now);
-      bgmGain.gain.setValueAtTime(bgmGain.gain.value || 1.0, now);
-      bgmGain.gain.linearRampToValueAtTime(0.18, now + 0.04);
-      bgmGain.gain.setValueAtTime(0.18, now + 1.25);
-      bgmGain.gain.linearRampToValueAtTime(1.0, now + 1.65);
-    }
+    // IR chute sensor break double-beep right before the fanfare explodes!
+    scheduleTone(ctx, masterGain, {
+      type: 'square',
+      freq: 1760,
+      startTime: now,
+      duration: 0.05,
+      attack: 0.002,
+      peakGain: 0.20,
+      filterType: 'lowpass',
+      filterFreq: 3600
+    });
+    scheduleTone(ctx, masterGain, {
+      type: 'square',
+      freq: 2093,
+      startTime: now + 0.055,
+      duration: 0.06,
+      attack: 0.002,
+      peakGain: 0.22,
+      filterType: 'lowpass',
+      filterFreq: 3800
+    });
 
+    // Celebratory Namco / SEGA "CONGRATULATIONS! PRIZE GET!!" brassy fanfare + sparkle bells!
     const melody = [
-      { freq: 523.25, offset: 0.00, dur: 0.09 },  // C5
-      { freq: 659.25, offset: 0.08, dur: 0.09 },  // E5
-      { freq: 783.99, offset: 0.16, dur: 0.09 },  // G5
-      { freq: 1046.50, offset: 0.24, dur: 0.14 }, // C6
-      { freq: 987.77, offset: 0.38, dur: 0.09 },  // B5
-      { freq: 1046.50, offset: 0.47, dur: 0.09 }, // C6
-      { freq: 1174.66, offset: 0.56, dur: 0.09 }, // D6
-      { freq: 1318.51, offset: 0.65, dur: 0.11 }, // E6
-      { freq: 1567.98, offset: 0.77, dur: 0.38 }  // G6
+      { freq: 523.25, offset: 0.10, dur: 0.09 },  // C5
+      { freq: 659.25, offset: 0.18, dur: 0.09 },  // E5
+      { freq: 783.99, offset: 0.26, dur: 0.09 },  // G5
+      { freq: 1046.50, offset: 0.34, dur: 0.15 }, // C6
+      { freq: 987.77, offset: 0.49, dur: 0.09 },  // B5
+      { freq: 1046.50, offset: 0.58, dur: 0.09 }, // C6
+      { freq: 1174.66, offset: 0.67, dur: 0.09 }, // D6
+      { freq: 1318.51, offset: 0.76, dur: 0.12 }, // E6
+      { freq: 1567.98, offset: 0.88, dur: 0.42 }  // G6!
     ];
 
     for (const note of melody) {
@@ -621,14 +838,14 @@ export function createAudioEngine(options = {}) {
         attack: 0.005,
         peakGain: 0.24,
         filterType: 'lowpass',
-        filterFreq: 2800
+        filterFreq: 3400
       });
     }
 
     const chordStabs = [
-      { freqs: [261.63, 329.63, 392.00], offset: 0.24, dur: 0.16 }, // C major
-      { freqs: [392.00, 493.88, 587.33], offset: 0.56, dur: 0.15 }, // G major
-      { freqs: [523.25, 659.25, 783.99], offset: 0.77, dur: 0.38 }  // C major high
+      { freqs: [261.63, 329.63, 392.0], offset: 0.34, dur: 0.18 }, // C major
+      { freqs: [392.0, 493.88, 587.33], offset: 0.67, dur: 0.16 }, // G major
+      { freqs: [523.25, 659.25, 783.99], offset: 0.88, dur: 0.44 } // C major high
     ];
 
     for (const chord of chordStabs) {
@@ -638,28 +855,22 @@ export function createAudioEngine(options = {}) {
           freq,
           startTime: now + chord.offset,
           duration: chord.dur,
-          attack: 0.006,
+          attack: 0.008,
           peakGain: 0.16
         });
       }
     }
 
-    // High sparkle chime accents
-    scheduleTone(ctx, masterGain, {
-      type: 'triangle',
-      freq: 2093.00,
-      startTime: now + 0.80,
-      duration: 0.22,
-      attack: 0.003,
-      peakGain: 0.14
-    });
-    scheduleTone(ctx, masterGain, {
-      type: 'triangle',
-      freq: 1567.98,
-      startTime: now + 0.94,
-      duration: 0.24,
-      attack: 0.003,
-      peakGain: 0.12
+    // Sparkling Japanese arcade celebratory bell cascade!
+    [1567.98, 2093.0, 2637.02].forEach((freq, i) => {
+      scheduleTone(ctx, masterGain, {
+        type: 'triangle',
+        freq,
+        startTime: now + 0.94 + i * 0.07,
+        duration: 0.22,
+        attack: 0.003,
+        peakGain: 0.14
+      });
     });
   }
 
@@ -667,34 +878,42 @@ export function createAudioEngine(options = {}) {
     if (!canPlay()) return;
     const now = ctx.currentTime;
 
-    // Crisp metallic 100-yen coin clink
+    // Metallic 100-yen coin drop clink-tink!
     scheduleTone(ctx, masterGain, {
       type: 'triangle',
-      freq: 2637.02,
-      endFreq: 2349.32,
+      freq: 3650,
+      endFreq: 3200,
       startTime: now,
       duration: 0.04,
       attack: 0.001,
       peakGain: 0.22
     });
+    scheduleTone(ctx, masterGain, {
+      type: 'triangle',
+      freq: 4120,
+      endFreq: 3580,
+      startTime: now + 0.038,
+      duration: 0.04,
+      attack: 0.001,
+      peakGain: 0.18
+    });
 
-    // Bright Japanese arcade credit chime: B5 -> E6 -> B6
-    const notes = [
-      { freq: 987.77, offset: 0.04, dur: 0.075, peakGain: 0.26 },
-      { freq: 1318.51, offset: 0.11, dur: 0.075, peakGain: 0.27 },
-      { freq: 1975.53, offset: 0.18, dur: 0.19, peakGain: 0.28 }
+    // Bright Japanese arcade credit chime (ピロリン♪ B5 -> E6 -> B6)
+    const chime = [
+      { freq: 987.77, offset: 0.075, dur: 0.09 },
+      { freq: 1318.51, offset: 0.16, dur: 0.10 },
+      { freq: 1975.53, offset: 0.255, dur: 0.24 }
     ];
-
-    for (const note of notes) {
+    for (const n of chime) {
       scheduleTone(ctx, masterGain, {
         type: 'square',
-        freq: note.freq,
-        startTime: now + note.offset,
-        duration: note.dur,
+        freq: n.freq,
+        startTime: now + n.offset,
+        duration: n.dur,
         attack: 0.003,
-        peakGain: note.peakGain,
+        peakGain: 0.26,
         filterType: 'lowpass',
-        filterFreq: 2800
+        filterFreq: 3800
       });
     }
   }
@@ -703,24 +922,26 @@ export function createAudioEngine(options = {}) {
     if (!canPlay()) return;
     const now = ctx.currentTime;
 
+    // Crisp Sanwa arcade microswitch click
     scheduleNoiseBurst(ctx, masterGain, {
       startTime: now,
-      duration: 0.018,
-      peakGain: 0.22,
+      duration: 0.02,
+      peakGain: 0.24,
       filterType: 'bandpass',
       filterFreq: 2600,
       filterQ: 2.0
     });
 
+    // Bright Japanese arcade confirmation pip (ピッ!)
     scheduleTone(ctx, masterGain, {
       type: 'square',
-      freq: 1046.50,
+      freq: 1046.5,
       startTime: now,
       duration: 0.045,
       attack: 0.002,
-      peakGain: 0.28,
+      peakGain: 0.24,
       filterType: 'lowpass',
-      filterFreq: 2800
+      filterFreq: 3200
     });
   }
 
@@ -730,26 +951,24 @@ export function createAudioEngine(options = {}) {
 
     scheduleTone(ctx, masterGain, {
       type: 'sawtooth',
-      freq: 260,
-      endFreq: 235,
+      freq: 240,
       startTime: now,
-      duration: 0.09,
-      attack: 0.003,
-      peakGain: 0.28,
+      duration: 0.10,
+      attack: 0.004,
+      peakGain: 0.24,
       filterType: 'lowpass',
-      filterFreq: 1800
+      filterFreq: 950
     });
 
     scheduleTone(ctx, masterGain, {
       type: 'sawtooth',
-      freq: 195,
-      endFreq: 175,
-      startTime: now + 0.11,
-      duration: 0.13,
-      attack: 0.003,
-      peakGain: 0.28,
+      freq: 190,
+      startTime: now + 0.115,
+      duration: 0.14,
+      attack: 0.004,
+      peakGain: 0.26,
       filterType: 'lowpass',
-      filterFreq: 1600
+      filterFreq: 900
     });
   }
 
@@ -762,19 +981,19 @@ export function createAudioEngine(options = {}) {
       scheduleTone(ctx, masterGain, {
         type: 'square',
         freq,
-        startTime: now + idx * 0.05,
+        startTime: now + idx * 0.055,
         duration: 0.11,
-        attack: 0.003,
-        peakGain: 0.24,
+        attack: 0.004,
+        peakGain: 0.20,
         filterType: 'lowpass',
-        filterFreq: 2800
+        filterFreq: 3000
       });
     });
   }
 
   function dispose() {
-    bgmDesired = false;
-    stopBgmScheduler();
+    bgmWanted = false;
+    stopBgmLoop();
     stopMotor();
     stopClawTone();
     if (ctx && ctx.state !== 'closed' && typeof ctx.close === 'function') {
@@ -800,8 +1019,14 @@ export function createAudioEngine(options = {}) {
     stopMotor,
     startClawTone,
     stopClawTone,
+    playAxisLock,
+    playRailLimit,
+    playGripLoosen,
     playClawClack,
     playClawContact,
+    playPrizeBounce,
+    playCameraSwitch,
+    playTurnEnd,
     playNearMiss,
     playChuteThud,
     playWinJingle,
