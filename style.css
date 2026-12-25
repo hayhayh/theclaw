@@ -343,6 +343,55 @@ p {
   align-items: center;
 }
 
+/* ---------- Staff help: sits on the title plate between turns ---------- */
+.machine-picker {
+  position: relative;
+}
+
+.staff-prompt {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 12px;
+  background: var(--shell-hi);
+  color: var(--ink);
+}
+
+.staff-prompt[hidden] {
+  display: none;
+}
+
+/* where there is room, the arrows stay free to walk on to the next machine */
+@media (min-width: 360px) and (max-width: 699px) and (orientation: portrait) {
+  .staff-prompt {
+    inset: 0 52px;
+  }
+}
+
+.staff-text {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--t2);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.staff-prompt .key {
+  flex: none;
+  min-height: 0;
+  height: calc(100% - 6px);
+  padding: 0 14px;
+}
+
+.staff-prompt .close-btn {
+  flex: none;
+  height: 100%;
+  margin: 0;
+}
+
 body[data-turn="active"] .machine-step {
   opacity: 0;
 }

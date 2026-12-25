@@ -381,6 +381,7 @@ export function createUI(callbacks = {}, options = {}) {
   const machineBackdrop = doc.getElementById('machine-backdrop');
   const btnCloseMachines = doc.getElementById('btn-close-machines');
   const machineList = doc.getElementById('machine-list');
+  const staffPrompt = doc.getElementById('staff-prompt');
 
   const sideInset = doc.getElementById('side-inset');
   const sideInsetWindow = doc.getElementById('side-inset-window');
@@ -941,6 +942,13 @@ export function createUI(callbacks = {}, options = {}) {
     syncMachineButtons();
   }
 
+  function setStaffPrompt(show) {
+    setVisible(staffPrompt, Boolean(show));
+  }
+
+  doc.getElementById('btn-staff-move')?.addEventListener('click', () => callbacks.onStaffMove?.());
+  doc.getElementById('btn-staff-dismiss')?.addEventListener('click', () => callbacks.onStaffDismiss?.());
+
   function setMachineSwitchEnabled(enabled) {
     machineSwitchEnabled = Boolean(enabled);
     syncMachineButtons();
@@ -1335,6 +1343,7 @@ export function createUI(callbacks = {}, options = {}) {
     isOperatorOpen,
     updateMachines,
     setMachineSwitchEnabled,
+    setStaffPrompt,
     updatePayoutStatus,
     getSideInsetRect,
     getDeckRect,

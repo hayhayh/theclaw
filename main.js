@@ -103,6 +103,19 @@ let settleTime = null;
 const SETTLE_SECONDS = 1.5;
 
 let restockPending = false;
+
+// Staff help: offer to put back a prize that is stuck out of reach. Never done unasked.
+const STUCK_PLAYS = 2; // payout plays in a row that lifted nothing
+const LIFTED_RISE = 0.15;
+const dismissedSpots = new Map(); // "machine:prize" -> where it lay when the offer was turned down
+const boostMisses = new Map(); // machine id -> { count, prizeId }
+let turnBoosted = false;
+let turnScored = true;
+let turnLifted = false;
+let turnAim = null;
+let staffPrizeId = null;
+let staffCheckAt = 0;
+
 let forcedBoost = false;
 // Sim clock, and when the aiming timer last ran out
 let simTime = 0;
@@ -153,6 +166,8 @@ const physics = createPhysicsWorld({
     }
 
     payout.recordWin(machine.id);
+    boostMisses.delete(machine.id);
+    turnScored = true;
     updatePayoutStatus();
     physics.setPayoutBoost(false);
     // A featured machine is empty now; the mixed pile only when nothing is left
@@ -232,6 +247,7 @@ function startWinReplay() {
     replayThemeSwapped = true;
   }
   activeReplayPlayer = replayRecorder.createPlayer({ speed: 0.65 });
+  syncStaffPrompt();
   replayConfettiFired = false;
   syncLoopSound(sm.getState());
   audio.playCameraSwitch?.();
@@ -269,6 +285,9 @@ function restock() {
   settleTime = null;
   replayRecorder.stopRecording();
   physics.resetPrizes();
+  boostMisses.delete(machine.id);
+  for (const key of dismissedSpots.keys()) if (key.startsWith(`${machine.id}:`)) dismissedSpots.delete(key);
+  syncStaffPrompt();
 }
 
 function selectMachine(id) {
@@ -286,6 +305,7 @@ function selectMachine(id) {
   saveMachineId(machine.id);
   ui.updateMachines(MACHINES, machine.id);
   updatePayoutStatus();
+  syncStaffPrompt();
   return true;
 }
 
@@ -316,8 +336,73 @@ function findNearMiss() {
   return result;
 }
 
+// Run once per turn that did not end in a win
+function scoreTurn() {
+  if (turnScored) return;
+  turnScored = true;
+  if (!turnBoosted || turnLifted || !turnAim) {
+    boostMisses.delete(machine.id);
+    return;
+  }
+  const away = (p) => Math.hypot(p.body.position.x - turnAim.x, p.body.position.z - turnAim.z);
+  const aimed = prizesInPlay().sort((a, b) => away(a) - away(b))[0];
+  if (aimed) boostMisses.set(machine.id, { count: (boostMisses.get(machine.id)?.count ?? 0) + 1, prizeId: aimed.spec.id });
+}
+
+function watchLift() {
+  if (!turnBoosted || turnLifted || turnScored) return;
+  turnLifted = prizesInPlay().some((p) => p.body.position.y - (turnStartPoses.get(p.spec.id)?.y ?? Infinity) > LIFTED_RISE);
+}
+
+// A dismissed offer stays quiet until that prize moves
+function isDismissed(prize) {
+  const key = `${machine.id}:${prize.spec.id}`;
+  const spot = dismissedSpots.get(key);
+  if (!spot) return false;
+  const { x, y, z } = prize.body.position;
+  if (Math.hypot(x - spot.x, y - spot.y, z - spot.z) < 0.05) return true;
+  dismissedSpots.delete(key);
+  return false;
+}
+
+function stuckPrize() {
+  if (sm.getState() !== STATES.IDLE || activeReplayPlayer || settleTime !== null || restockPending || isBannerOpen()) return null;
+  const candidates = physics.getStrandedPrizes().filter((p) => !p.won);
+  const miss = boostMisses.get(machine.id);
+  if (miss?.count >= STUCK_PLAYS) candidates.push(...prizesInPlay().filter((p) => p.spec.id === miss.prizeId));
+  return candidates.find((p) => !isDismissed(p)) ?? null;
+}
+
+function syncStaffPrompt() {
+  staffPrizeId = stuckPrize()?.spec.id ?? null;
+  ui?.setStaffPrompt(staffPrizeId !== null);
+}
+
+// Charges nothing and leaves the payout count alone
+function handleStaffMove() {
+  unlockAndStartAudio();
+  syncStaffPrompt();
+  if (staffPrizeId === null) return;
+  replayRecorder.stopRecording();
+  physics.respawnPrize(staffPrizeId);
+  boostMisses.delete(machine.id);
+  audio.playStaffReset();
+  ui.showToast('Staff moved it back.', 'info');
+  syncStaffPrompt();
+}
+
+function handleStaffDismiss() {
+  const prize = prizesInPlay().find((p) => p.spec.id === staffPrizeId);
+  if (prize) {
+    const { x, y, z } = prize.body.position;
+    dismissedSpots.set(`${machine.id}:${staffPrizeId}`, { x, y, z });
+  }
+  syncStaffPrompt();
+}
+
 function finishTurn() {
   settleTime = null;
+  scoreTurn();
   replayRecorder.stopRecording();
   const near = findNearMiss();
   if (near) {
@@ -368,7 +453,12 @@ sm = createStateMachine({
     ui?.hideWinBanner();
     economy.spendForPlay();
     if (restockPending || prizesInPlay().length === 0) restock();
+    scoreTurn(); // the last one, if this play began before it settled
     const { boosted } = payout.beginPlay(machine.id);
+    turnBoosted = boosted || forcedBoost;
+    turnScored = false;
+    turnLifted = false;
+    turnAim = null;
     physics.setPayoutBoost(boosted || forcedBoost);
     forcedBoost = false;
     listenForProngContact();
@@ -377,7 +467,7 @@ sm = createStateMachine({
     turnReplayFrozen = false;
     settleTime = null;
     turnStartPoses = new Map(
-      prizesInPlay().map((p) => [p.spec.id, { x: p.body.position.x, z: p.body.position.z }])
+      prizesInPlay().map((p) => [p.spec.id, { x: p.body.position.x, y: p.body.position.y, z: p.body.position.z }])
     );
     replayRecorder.startRecording();
     captureReplaySnapshot(1 / 30);
@@ -406,6 +496,9 @@ sm = createStateMachine({
         audio.playAxisLock?.('Z');
       }
     }
+
+    if (nextState === STATES.DROPPING) turnAim = { ...sm.getGantryTarget() };
+    if (nextState !== STATES.IDLE) syncStaffPrompt();
 
     if (nextState !== STATES.MOVING_X) heldButtons.btn1 = false;
     if (nextState !== STATES.MOVING_Z) heldButtons.btn2 = false;
@@ -579,6 +672,8 @@ ui = createUI({
   onZoomReset: handleZoomReset,
   onInsertCoin: handleInsertCoin,
   onStaffReset: handleStaffReset,
+  onStaffMove: handleStaffMove,
+  onStaffDismiss: handleStaffDismiss,
   onToggleMute: handleToggleMute,
   onToggleAimMarker: handleToggleAimMarker,
   onTuningChange: handleTuningChange,
@@ -828,6 +923,7 @@ function simulate(frameDt) {
   }
 
   captureReplaySnapshot(frameDt);
+  watchLift();
 
   if (settleTime !== null && sm.getState() === STATES.IDLE) {
     settleTime += frameDt;
@@ -835,6 +931,11 @@ function simulate(frameDt) {
   }
 
   if (restockPending && sm.getState() === STATES.IDLE && !isBannerOpen()) restock();
+  // A prize can come to rest, or roll out of a corner, at any time between turns
+  if (simTime >= staffCheckAt) {
+    staffCheckAt = simTime + 0.5;
+    syncStaffPrompt();
+  }
 }
 
 function isBannerOpen() {
@@ -976,6 +1077,20 @@ window.__GAME__ = {
     })),
   isCelebrating: () => scene.isCelebrating(),
   getAudioState: () => ({ muted: audio.isMuted(), bgmPlaying: audio.isBgmPlaying() }),
+  // Force the first prize into a pose, for the playtest. The staff check runs before it can roll.
+  placePrize: (x, y, z) => {
+    const p = prizesInPlay()[0];
+    if (!p) return null;
+    const from = p.body.position.clone();
+    for (const body of [p.body, ...p.parts.map((part) => part.body)]) {
+      body.position.set(body.position.x + x - from.x, body.position.y + y - from.y, body.position.z + z - from.z);
+      body.velocity.set(0, 0, 0);
+      body.angularVelocity.set(0, 0, 0);
+      body.wakeUp();
+    }
+    syncStaffPrompt();
+    return p.spec.id;
+  },
   dropPrizeIntoChute: (id) => {
     const p = prizesInPlay().find((x) => (id ? x.spec.id === id : true));
     if (p) {

@@ -1193,3 +1193,28 @@ test('rarity shows before paying: title, machine list, win dialog and shelf', ()
   for (const id of ['ic-star', 'machine-rank', 'win-banner-stars']) assert.ok(html.includes(`id="${id}"`), id);
   assert.match(html, /Operator setting[^<]*changes the odds/);
 });
+
+test('the staff prompt shows on request and reports Move it and dismiss', () => {
+  const doc = createMockDocument();
+  const extra = {
+    'staff-prompt': createMockElement('div', { classes: ['hidden'] }),
+    'btn-staff-move': createMockElement('button'),
+    'btn-staff-dismiss': createMockElement('button'),
+  };
+  const find = doc.getElementById.bind(doc);
+  doc.getElementById = (id) => extra[id] ?? find(id);
+  const calls = [];
+  const ui = createUI({ onStaffMove: () => calls.push('move'), onStaffDismiss: () => calls.push('dismiss') }, { document: doc });
+
+  ui.setStaffPrompt(true);
+  assert.equal(extra['staff-prompt'].hidden, false);
+  extra['btn-staff-move'].dispatchEvent({ type: 'click' });
+  extra['btn-staff-dismiss'].dispatchEvent({ type: 'click' });
+  assert.deepEqual(calls, ['move', 'dismiss']);
+  ui.setStaffPrompt(false);
+  assert.equal(extra['staff-prompt'].hidden, true);
+
+  const html = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
+  const picker = html.slice(html.indexOf('id="machine-picker"'), html.indexOf('id="view-bar"'));
+  assert.ok(picker.includes('id="staff-prompt"') && picker.includes('Stuck? Staff can move it back.'), 'on the title plate');
+});

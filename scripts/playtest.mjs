@@ -344,6 +344,51 @@ async function rarityShown(page) {
   });
 }
 
+// A prize forced out of reach brings up the staff offer, which charges and counts nothing.
+async function staffHelp(ctx, check, shot) {
+  const { page } = ctx;
+  const offered = () => game(page, () => !document.getElementById('staff-prompt').hidden);
+  const counts = () => game(page, () => ({
+    yen: window.__GAME__.getEconomy().yen,
+    plays: window.__GAME__.getPayoutStatus().playsSinceWin,
+  }));
+  // forced poses are judged at once, before the plush can roll back
+  const strand = (z = 0.72) => game(page, (at) => window.__GAME__.placePrize(1.0, 0.6, at), z);
+  await selectFromHud(page, 'kuma');
+  const quiet = !(await offered());
+  await strand();
+  const shown = await offered();
+  const fits = await game(page, () => {
+    const box = (id) => document.getElementById(id).getBoundingClientRect();
+    const [p, deck, move] = [box('staff-prompt'), box('control-deck'), box('btn-move-x')];
+    return p.top >= deck.top - 0.5 && p.bottom <= move.top + 0.5 && p.width >= 200;
+  });
+  await shot(page, '09-staff-prompt');
+  if (shown) await page.click('#btn-staff-dismiss');
+  await strand(); // it has not moved, so the offer stays away
+  const dismissed = !(await offered());
+  const before = await counts();
+  await strand(-0.7);
+  const again = await offered();
+  if (again) await page.click('#btn-staff-move');
+  await advance(page, 3, true);
+  const after = await counts();
+  const prize = await game(page, () => window.__GAME__.getPrizes()[0]);
+  check('staffPromptForStrandedPrize', quiet && shown && fits && dismissed && again, { quiet, shown, fits, dismissed, again });
+  check('staffMoveIsFree', !(await offered()) && prize.x < 0.9 && before.yen === after.yen && before.plays === after.plays, { prize, before, after });
+
+  // two payout plays in a row that lift nothing (the claw drops over the chute) bring the offer too
+  const offers = [];
+  for (let play = 0; play < 2; play++) {
+    await game(page, () => window.__GAME__.forceBoost(true));
+    await aim(ctx, GANTRY.homeX, GANTRY.homeZ);
+    await advance(page, 25, true);
+    offers.push(await offered());
+  }
+  check('staffPromptAfterTwoEmptyPayoutPlays', !offers[0] && offers[1], offers);
+  if (offers[1]) await page.click('#btn-staff-dismiss');
+}
+
 async function run(kind, browser, url) {
   const errors = [];
   const checks = {};
@@ -495,6 +540,8 @@ async function run(kind, browser, url) {
       overflowX: document.documentElement.scrollWidth > window.innerWidth,
     }));
     check('layout', layout.deckTop > layout.height * 0.55 && !layout.overflowX, layout);
+    // last, since its payout plays move the play count on
+    await staffHelp(ctx, check, shot);
   } finally {
     check('noConsoleErrors', errors.length === 0, errors);
     await ctx.context.close();
