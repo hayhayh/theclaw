@@ -1,4 +1,4 @@
-import { CABINET, STATES, TUNING_DEFAULTS, TUNING_PRESETS, PRIZE_CATALOG } from './src/config.js';
+import { CABINET, CAMERA_VIEWS, STATES, TUNING_DEFAULTS, TUNING_PRESETS, PRIZE_CATALOG } from './src/config.js';
 import { MACHINES, getMachine } from './src/machines.js';
 import { createPayout } from './src/payout.js';
 import { createStateMachine } from './src/stateMachine.js';
@@ -497,7 +497,11 @@ sm = createStateMachine({
       }
     }
 
-    if (nextState === STATES.DROPPING) turnAim = { ...sm.getGantryTarget() };
+    if (nextState === STATES.DROPPING) {
+      turnAim = { ...sm.getGantryTarget() };
+      // watch the grab from the front, whichever view the aiming ended in
+      if (sm.getCameraView() !== CAMERA_VIEWS.FRONT) sm.toggleCameraView();
+    }
     if (nextState !== STATES.IDLE) syncStaffPrompt();
 
     if (nextState !== STATES.MOVING_X) heldButtons.btn1 = false;

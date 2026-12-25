@@ -281,7 +281,7 @@ async function viewChecks(ctx, check, shot) {
       && swapped.state === 'MOVING_Z' && swapped.held === 'btn-move-z' && swapped.zoom === 1 && aimZ.zoom > 1.7,
     { aimZ, swapped },
   );
-  await tapBeside('#btn-move-z', '#btn-view-front', 'KeyV');
+  // let go while still on the side view: the grab must come back to the front
   await button(ctx, '#btn-move-z', false);
   await advance(page, 0.1, true);
   await settle();
@@ -303,6 +303,11 @@ async function viewChecks(ctx, check, shot) {
   await settle(7);
   const end = await look();
 
+  check('grabResetsToFront', swapped.view === 'SIDE' && later.DROPPING?.view === 'FRONT' && later.LIFTING?.view === 'FRONT', {
+    aiming: swapped.view,
+    dropping: later.DROPPING?.view,
+    lifting: later.LIFTING?.view,
+  });
   check('viewKeysAlwaysUsable', Object.keys(keys).length >= 7 && Object.values(keys).every((bad) => bad.length === 0), keys);
   check(
     'monitorOnlyWhenUseful',
