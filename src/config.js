@@ -100,8 +100,8 @@ export const ECONOMY_DEFAULTS = {
 
 // Operator tuning defaults — calibrated to authentic Japanese arcade voltage-drop grip!
 export const TUNING_DEFAULTS = {
-  gripStrength: 0.23,   // holding power after the top of the lift: 0.02 (almost none) -> 1.0 (never lets go)
-  clawFriction: 0.33,   // friction coefficient of the tips: 0.15 (slippery) -> 1.5 (sticky rubber)
+  gripStrength: 0.12,   // holding power after the top of the lift: 0.02 (almost none) -> 1.0 (never lets go)
+  clawFriction: 0.29,   // friction coefficient of the tips: 0.15 (slippery) -> 1.5 (sticky rubber)
   dropDepth: 0.95,      // 0.0 (shallow) -> 1.0 (full floor sweep)
   prongCount: 3,        // 3 (3-prong default) or 2 (classic 2-prong)
 };
@@ -109,20 +109,20 @@ export const TUNING_DEFAULTS = {
 export const TUNING_PRESETS = {
   generous: {
     label: 'Generous',
-    gripStrength: 0.34,
-    clawFriction: 0.37,
-    dropDepth: 1.0,
-  },
-  standard: {
-    label: 'Standard Arcade',
     gripStrength: 0.23,
     clawFriction: 0.33,
     dropDepth: 0.95,
   },
-  brutal: {
-    label: 'Brutal JP Arcade',
+  standard: {
+    label: 'Standard Arcade',
     gripStrength: 0.12,
     clawFriction: 0.29,
+    dropDepth: 0.95,
+  },
+  brutal: {
+    label: 'Brutal JP Arcade',
+    gripStrength: 0.06,
+    clawFriction: 0.25,
     dropDepth: 0.95,
   },
 };
@@ -227,7 +227,7 @@ export const PRIZE_CATALOG = [
     name: 'Mecha Robo Vol.1',
     jpName: 'メカロボ 1号',
     type: 'box',
-    rarity: 'Uncommon',
+    rarity: 'Common',
     color: '#2563eb',
     accent: '#38bdf8',
     mass: 0.62,
@@ -243,7 +243,7 @@ export const PRIZE_CATALOG = [
     name: 'Sakura Idol DX',
     jpName: 'サクラアイドル DX',
     type: 'box',
-    rarity: 'Uncommon',
+    rarity: 'Common',
     color: '#ec4899',
     accent: '#fbcfe8',
     mass: 0.60,

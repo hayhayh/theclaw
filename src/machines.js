@@ -13,7 +13,7 @@ function featured(id, prizeId, theme, holdScale, spawn, gripResponse = 1) {
     featuredPrizeId: prizeId,
     theme,
     holdScale,    // staff adjustment of the holding power to suit this prize
-    gripResponse, // how far Generous and Brutal move the holding power away from Standard (see machineHoldTorque)
+    gripResponse, // how strongly the grip setting changes the holding power (see machineHoldTorque)
     catalog: [{ ...prize, spawnYaw: 0, spawnTiltX: 0, spawnTiltZ: 0, ...spawn }],
   };
 }
@@ -24,7 +24,7 @@ export const MACHINES = [
   featured('kuma', 'plush-bear', { accent: '#e28185', ballColors: ['#facece', '#fbf8f1', '#eebfa5'], backdrop: '#faedec' }, 0.85, { spawn: [0.45, 0.54, 0.05], spawnYaw: 0.3 }, 0.5),
   featured('usagi', 'plush-bunny', { accent: '#b08dcf', ballColors: ['#e4d3f5', '#fbf8f1', '#ecbad0'], backdrop: '#f3eef8' }, 0.35, { spawn: [0.45, 0.3, 0.0], spawnTiltX: -0.6, spawnTiltZ: 1.55, spawnYaw: 0.5 }),
   featured('shiba', 'plush-shiba', { accent: '#e79459', ballColors: ['#f6d3bc', '#fbf8f1', '#dec89a'], backdrop: '#f8eee7' }, 0.15, { spawn: [0.55, 0.3, 0.0], spawnYaw: -0.75 }),
-  featured('penguin', 'plush-penguin', { accent: '#62a7d3', ballColors: ['#bde0f8', '#fbf8f1', '#98d7df'], backdrop: '#e8f2f9' }, 1.05, { spawn: [0.45, 0.56, 0.05] }),
+  featured('penguin', 'plush-penguin', { accent: '#62a7d3', ballColors: ['#bde0f8', '#fbf8f1', '#98d7df'], backdrop: '#e8f2f9' }, 0.95, { spawn: [0.45, 0.56, 0.05], spawnYaw: 0.3 }, 0.6),
   featured('kaeru', 'plush-frog', { accent: '#75b683', ballColors: ['#c4e5ca', '#fbf8f1', '#c9d0a0'], backdrop: '#eaf3eb' }, 0.4, { spawn: [0.45, 0.35, 0.0] }),
   featured('neko', 'golden-neko', { accent: '#ddb558', ballColors: ['#ead9b6', '#fbf8f1', '#edc0a3'], backdrop: '#f4f0e6' }, 1.25, { spawn: [0.45, 0.42, 0.05] }),
   {

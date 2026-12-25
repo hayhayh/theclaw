@@ -2,9 +2,9 @@
 // at full power until a prize drops. Counted separately for every machine.
 
 export const PAYOUT_CEILINGS = {
-  generous: [2, 4],
-  standard: [5, 8],
-  brutal: [10, 16],
+  generous: [5, 8],
+  standard: [10, 16],
+  brutal: [20, 30],
 };
 
 const MODES = ['arcade', 'skill'];

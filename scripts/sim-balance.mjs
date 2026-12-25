@@ -6,18 +6,19 @@
 //                                [--hold 1.2] [--response 0.5]  override the machine's holdScale / gripResponse, for tuning
 //                                [--sweep [--grid]] first-play win rate over aim offsets, looking for a one-shot spot
 //                                [--player expert] picks its aim by trial in a copy of the machine
-//                                [--max 40]    give up after this many plays
+//                                [--max 60]    give up after this many plays
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { CABINET, STATES, TUNING_PRESETS } from '../src/config.js';
 import { MACHINES, getMachine } from '../src/machines.js';
+import { PAYOUT_CEILINGS as CEILINGS } from '../src/payout.js';
 import { createPhysicsWorld } from '../src/physics.js';
 import { createStateMachine } from '../src/stateMachine.js';
 
 const DT = 1 / 120;
-const CEILINGS = { generous: [2, 4], standard: [5, 8], brutal: [10, 16] };
+
 const AIM_SIGMA = 0.035; // m, per axis
-const MAX_PLAYS = 40;
+const MAX_PLAYS = 60;
 
 function makeRng(seed) {
   let a = seed >>> 0;

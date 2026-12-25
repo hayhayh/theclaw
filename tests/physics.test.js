@@ -5,7 +5,7 @@ import { CABINET, PRIZE_CATALOG, STATES, TUNING_DEFAULTS, TUNING_PRESETS } from 
 import { installCoulombFriction } from '../src/coulombSolver.js';
 import { MACHINES, getMachine } from '../src/machines.js';
 import { getPlushShape } from '../src/plushShapes.js';
-import { COLLISION_GROUPS, GRIP, createPhysicsWorld, holdTorqueFor, machineHoldTorque } from '../src/physics.js';
+import { COLLISION_GROUPS, GRIP, REFERENCE_GRIP, createPhysicsWorld, holdTorqueFor, machineHoldTorque } from '../src/physics.js';
 
 function stepMany(sim, steps, dt = 1 / 120) {
   for (let i = 0; i < steps; i++) {
@@ -404,11 +404,11 @@ test('every preset lifts at full power, then holding power drops at the top (Gen
     const lo = Math.min(...x.torque.TRANSIT);
     assert.ok(hi > lo * 1.5 && hi < GRIP.grabTorque && lo < hold && hi > hold, `${name} transit power must flutter: ${lo.toFixed(2)}..${hi.toFixed(2)}`);
   }
-  // gripResponse narrows the presets of one machine but never reorders them, and leaves Standard alone
+  // gripResponse narrows the presets of one machine but never reorders them, and leaves the reference grip alone
   for (const { holdScale, gripResponse } of MACHINES.filter((m) => m.featuredPrizeId)) {
     const [g, s, b] = ['generous', 'standard', 'brutal'].map((k) => machineHoldTorque(TUNING_PRESETS[k].gripStrength, holdScale, gripResponse));
     assert.ok(g > s && s > b);
-    assert.ok(Math.abs(s - holdTorqueFor(TUNING_PRESETS.standard.gripStrength) * holdScale) < 1e-9);
+    assert.ok(Math.abs(machineHoldTorque(REFERENCE_GRIP, holdScale, gripResponse) - holdTorqueFor(REFERENCE_GRIP) * holdScale) < 1e-9);
   }
   const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
   assert.ok(mean(r.generous.torque.TRANSIT) > mean(r.standard.torque.TRANSIT) * 1.2);
@@ -767,4 +767,64 @@ test('machine switching restores each machine as it was left, limbs included', (
   sim.loadMachine(getMachine('kaeru'));
   sim.loadMachine(getMachine('usagi'));
   assert.equal(sim.getPrizes().length, 1);
+});
+
+test('stranded prizes are found by position, and only when the claw has no real chance', () => {
+  const place = (machineId, pos, axis, angle) => {
+    const sim = createPhysicsWorld({ machine: getMachine(machineId) });
+    const { body, parts } = sim.getPrizes()[0];
+    body.position.set(...pos);
+    body.quaternion.setFromAxisAngle(new CANNON.Vec3(...axis), angle);
+    for (const p of parts) p.body.position.set(...pos);
+    return sim;
+  };
+  // The long shiba standing on its head in the front right corner
+  const corner = place('shiba', [0.9, 0.6, 0.6], [0, 0, 1], -Math.PI / 2);
+  assert.deepEqual(corner.getStrandedPrizes().map((p) => p.spec.id), ['plush-shiba']);
+  // Lying in the same corner, or standing in the open, it can still be hooked
+  assert.equal(place('shiba', [0.8, 0.3, 0.55], [0, 1, 0], 0.4).getStrandedPrizes().length, 0);
+  assert.equal(place('shiba', [0.4, 0.6, 0], [0, 0, 1], -Math.PI / 2).getStrandedPrizes().length, 0);
+  // Hanging over the chute lip
+  assert.equal(place('shiba', [-0.5, 0.4, 0.75], [0, 1, 0], 0).getStrandedPrizes().length, 0);
+  // Far out of reach
+  assert.equal(place('kaeru', [1.05, 0.3, 0], [0, 1, 0], 0).getStrandedPrizes().length, 1);
+  for (const machine of MACHINES) {
+    const sim = createPhysicsWorld({ machine });
+    stepMany(sim, 300);
+    assert.equal(sim.getStrandedPrizes().length, 0, `${machine.id} must not start with a stranded prize`);
+  }
+});
+
+test('one prize can be put back to its spawn pose without touching the others', () => {
+  const sim = createPhysicsWorld({ machine: getMachine('mix') });
+  stepMany(sim, 600);
+  const id = 'box-mecha';
+  const spawn = getMachine('mix').catalog.find((p) => p.id === id).spawn;
+  const moved = sim.getPrizes().find((p) => p.spec.id === id);
+  moved.body.position.set(1.05, 0.3, 0.7);
+  const before = sim.getPrizes().map((p) => p.spec.id);
+  const others = sim.getPrizes().filter((p) => p !== moved).map((p) => [p, p.body.position.clone()]);
+  const bodies = sim.world.bodies.length;
+
+  const fresh = sim.respawnPrize(id);
+  assert.deepEqual(sim.getPrizes().map((p) => p.spec.id), before);
+  assert.equal(sim.world.bodies.length, bodies);
+  assert.ok(Math.hypot(fresh.body.position.x - spawn[0], fresh.body.position.z - spawn[2]) < 1e-9);
+  for (const [p, pos] of others) {
+    assert.ok(sim.getPrizes().includes(p));
+    assert.ok(p.body.position.distanceTo(pos) < 1e-9, `${p.spec.id} must stay where it was`);
+  }
+  stepMany(sim, 600);
+  assert.equal(sim.getPrizes().length, before.length);
+  assert.ok(fresh.body.velocity.length() < 0.02, 'It comes to rest');
+  assert.equal(sim.respawnPrize('no-such-prize'), null);
+
+  // A plush keeps its limbs attached and stays playable
+  const single = createPhysicsWorld({ machine: getMachine('usagi') });
+  const n = single.world.bodies.length;
+  single.respawnPrize('plush-bunny');
+  assert.equal(single.world.bodies.length, n);
+  stepMany(single, 300);
+  assert.equal(single.getPrizes()[0].parts.length, 2);
+  assert.equal(single.getStrandedPrizes().length, 0);
 });

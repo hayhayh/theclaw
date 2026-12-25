@@ -1,5 +1,5 @@
 import * as CANNON from 'cannon-es';
-import { CABINET, CLAW_GEOM, STATES, TUNING_DEFAULTS, TUNING_PRESETS } from './config.js';
+import { CABINET, CLAW_GEOM, STATES, TUNING_DEFAULTS } from './config.js';
 import { getMachine } from './machines.js';
 import { installCoulombFriction } from './coulombSolver.js';
 import { getPlushShape } from './plushShapes.js';
@@ -31,11 +31,14 @@ export function holdTorqueFor(gripStrength) {
   return 0.2 + 9.8 * Math.pow(gripStrength, 1.5);
 }
 
-// Per machine: holdScale sets the power at the Standard grip, gripResponse how strongly the other grip settings
+// The grip setting at which the machines were matched to each other. Changing it retunes every machine.
+export const REFERENCE_GRIP = 0.23;
+
+// Per machine: holdScale sets the power at the reference grip, gripResponse how strongly other grip settings
 // move away from it (1 = the plain curve, below 1 = less difference between the presets).
 export function machineHoldTorque(gripStrength, holdScale = 1, gripResponse = 1) {
-  const standard = holdTorqueFor(TUNING_PRESETS.standard.gripStrength);
-  return holdScale * standard * (holdTorqueFor(gripStrength) / standard) ** gripResponse;
+  const reference = holdTorqueFor(REFERENCE_GRIP);
+  return holdScale * reference * (holdTorqueFor(gripStrength) / reference) ** gripResponse;
 }
 
 const LIMB = Object.freeze({
@@ -1026,6 +1029,42 @@ export function createPhysicsWorld(options = {}) {
     spawnAllPrizes();
   }
 
+  // Staff help for one prize: back to its spawn pose, the others stay as they are. Like resetPrizes it makes a new
+  // prize object, in the same place in the list. Returns it, or null if that prize is not in the machine.
+  function respawnPrize(id) {
+    const i = prizes.findIndex((p) => p.spec.id === id);
+    if (i < 0) return null;
+    removePrizeBodies(prizes[i]);
+    const prize = buildPrizeBody(prizes[i].spec);
+    prizes[i] = prize;
+    // Something may lie on the spot by now: then set it down on top
+    const blocked = () => prizes.some((p) => p !== prize && p.body.position.distanceTo(prize.body.position) < p.body.boundingRadius * 0.7 + prize.body.boundingRadius * 0.7);
+    for (let n = 0; n < 8 && blocked(); n++) {
+      prize.body.position.y += 0.1;
+      for (const limb of prize.parts) limb.body.position.y += 0.1;
+    }
+    return prize;
+  }
+
+  // Prizes the claw cannot realistically grab where they rest, judged by position only: far outside the gantry's
+  // reach, or standing upright in the front right corner, where the arms only land on top. Borderline cases are
+  // left out. Reads the world without changing it; meant for the idle state.
+  const FAR_OUT = 0.36;
+  const CORNER = { x: 0.13, z: 0.17, y: 0.55 };
+  function getStrandedPrizes() {
+    const g = CABINET.gantry;
+    const { chute } = CABINET;
+    return prizes.filter(({ body }) => {
+      const { x, y, z } = body.position;
+      if (body.velocity.length() > 0.05) return false;
+      if (x < chute.maxX && z > chute.minZ) return false; // at the chute it can still be tipped in
+      const outX = Math.max(0, x - g.maxX, g.homeX - x);
+      const outZ = Math.max(0, z - g.homeZ, g.minZ - z);
+      const cornered = x - g.maxX > CORNER.x && z - g.homeZ > CORNER.z && y > CORNER.y;
+      return cornered || Math.hypot(outX, outZ) > FAR_OUT;
+    });
+  }
+
   // The cushion bed gives under a prize, so rolling costs energy: a torque of arm * normal force against the spin
   const BED_ROLL_ARM = 0.025;
   const rollArm = new CANNON.Vec3();
@@ -1118,6 +1157,8 @@ export function createPhysicsWorld(options = {}) {
       payoutBoost = Boolean(on);
     },
     resetPrizes,
+    respawnPrize,
+    getStrandedPrizes,
     getPrizes: () => prizes,
     getClawBodies: () => ({
       head: clawHead,
