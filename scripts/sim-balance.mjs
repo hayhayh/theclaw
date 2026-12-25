@@ -8,6 +8,7 @@
 //                                [--sweep [--grid]] first-play win rate over aim offsets, looking for a one-shot spot
 //                                [--player expert] picks its aim by trial in a copy of the machine, random = anywhere on the bed,
 //                                tech = like com, but works the prize over the edge once it is near the chute
+//                                look = decides from how the plush lies, as a person does (lookMoves). Use this to judge difficulty
 //                                [--sigma 0.08] aim error per axis in metres   [--prongs 2] classic claw
 //                                [--offset 0.05,-0.05] the player aims this far (x,z) from the centre of mass
 //                                [--max 60]    give up after this many plays
@@ -55,6 +56,48 @@ function techAim(body, nothing, rng) {
   if (nothing) return { ...aim, x: aim.x + 0.24 * (rng.uniform() - 0.5), z: aim.z + 0.24 * (rng.uniform() - 0.5) };
   if (!aim.leaning && aim.x < EDGE) aim.x -= 0.1;
   return aim;
+}
+
+// Distance on the floor from a point to the chute opening
+export function chuteDistance({ x, z }) {
+  const c = CABINET.chute;
+  return Math.hypot(Math.max(c.minX - x, 0, x - c.maxX), Math.max(c.minZ - z, 0, z - c.maxZ));
+}
+
+// What a person sees: the outline of the plush, all its parts
+function outline(prize) {
+  const lo = { x: Infinity, y: Infinity, z: Infinity };
+  const hi = { x: -Infinity, y: -Infinity, z: -Infinity };
+  for (const b of [prize.body, ...prize.parts.map((part) => part.body)]) {
+    b.updateAABB();
+    for (const k of ['x', 'y', 'z']) {
+      lo[k] = Math.min(lo[k], b.aabb.lowerBound[k]);
+      hi[k] = Math.max(hi[k], b.aabb.upperBound[k]);
+    }
+  }
+  return { lo, hi, mid: { x: (lo.x + hi.x) / 2, z: (lo.z + hi.z) / 2 } };
+}
+
+// The look-and-decide player: the moves learned by playing the penguin and the cat by eye.
+// Standing: grab it through the middle to tip or carry it (catching only the near edge knocks it away).
+// Lying, or against the chute wall: catch only the end nearest the chute and drag it.
+// A play that gained nothing: try the next move.
+export function lookMoves(prize) {
+  const { lo, hi, mid } = outline(prize);
+  const c = CABINET.chute;
+  const to = { x: Math.min(Math.max(mid.x, c.minX), c.maxX) - mid.x, z: Math.min(Math.max(mid.z, c.minZ), c.maxZ) - mid.z };
+  const d = Math.hypot(to.x, to.z) || 1;
+  const u = { x: to.x / d, z: to.z / d };
+  const width = hi.x - lo.x;
+  const depth = hi.z - lo.z;
+  const reach = (Math.abs(u.x) * width + Math.abs(u.z) * depth) / 2; // centre to the end facing the chute
+  const at = (k) => ({ x: mid.x + u.x * reach * k, z: mid.z + u.z * reach * k });
+  const standing = hi.y - lo.y > 1.1 * Math.max(width, depth);
+  const atWall = chuteDistance(mid) - reach < 0.08;
+  const nearEnd = at(0.9);
+  const middle = at(0);
+  const farSide = at(-0.7);
+  return standing && !atWall ? [middle, farSide, nearEnd] : [nearEnd, middle, farSide];
 }
 
 const randomAim = (rng) => {
@@ -169,6 +212,8 @@ function runCell({ machineId, preset, mode, seeds, trace, maxPlays, player, over
     let unreachable = 0;
     let target = null;
     let lastMoved = 1; // m, by the last play
+    let lastGain = 1; // m nearer the chute
+    let move = 0; // which of the look player's moves to try
     let helped = 0; // staff help
     let stuck = 0; // hung up on the claw, or a limb through the glass
     while (!won && plays < maxPlays) {
@@ -185,7 +230,10 @@ function runCell({ machineId, preset, mode, seeds, trace, maxPlays, player, over
       const g = CABINET.gantry;
       const p = body.position;
       if (p.x > g.maxX + 0.3 || p.x < g.homeX - 0.3 || p.z < g.minZ - 0.3 || p.z > g.homeZ + 0.3) unreachable++;
-      const aim = scratch ? expertAim(scratch, body) : player === 'random' ? randomAim(rng) : player === 'tech' ? techAim(body, lastMoved < 0.04, rng) : pickAim(body);
+      if (lastGain < 0.03) move++;
+      else move = 0;
+      const before = chuteDistance(body.position);
+      const aim = player === 'look' ? { ...lookMoves(target)[move % 3], leaning: true } : scratch ? expertAim(scratch, body) : player === 'random' ? randomAim(rng) : player === 'tech' ? techAim(body, lastMoved < 0.04, rng) : pickAim(body);
       if (!aim.leaning) {
         aim.x += offset[0];
         aim.z += offset[1];
@@ -193,6 +241,7 @@ function runCell({ machineId, preset, mode, seeds, trace, maxPlays, player, over
       const r = playTurn(physics, sm, { x: aim.x + rng.gauss() * sigma, z: aim.z + rng.gauss() * sigma }, target);
       won = r.won;
       lastMoved = r.moved;
+      lastGain = before - chuteDistance(body.position);
       if (!won && !target.won) {
         const { body: b, parts } = target;
         const outside = parts.some(({ body: l }) => Math.abs(l.position.x) > CABINET.halfW || Math.abs(l.position.z) > CABINET.halfD);
