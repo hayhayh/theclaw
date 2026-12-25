@@ -25,7 +25,7 @@ function featured(tier, id, prizeId, theme, lipHeight, payoutRange, holdScale, s
 // Accents share one lightness and chroma band (OKLCH L 0.70 to 0.79, C 0.09 to 0.13) and carry dark ink text at 5:1 or more.
 export const MACHINES = [
   featured(1, 'kaeru', 'plush-frog', { accent: '#75b683', ballColors: ['#c4e5ca', '#fbf8f1', '#c9d0a0'], backdrop: '#eaf3eb' }, 0.16, [6, 10], 0.25, { spawn: [0.5, 0.29, 0.0], mass: 1.0 }),
-  featured(1, 'shiba', 'plush-shiba', { accent: '#e79459', ballColors: ['#f6d3bc', '#fbf8f1', '#dec89a'], backdrop: '#f8eee7' }, 0.14, [6, 10], 0.12, { spawn: [0.59, 0.28, -0.08], spawnYaw: -0.75 }),
+  featured(1, 'shiba', 'plush-shiba', { accent: '#e79459', ballColors: ['#f6d3bc', '#fbf8f1', '#dec89a'], backdrop: '#f8eee7' }, 0.14, [6, 10], 0.25, { spawn: [0.55, 0.28, 0.05], spawnYaw: 3.0, mass: 0.85 }),
   {
     id: 'mix',
     tier: 1,
@@ -40,7 +40,7 @@ export const MACHINES = [
   featured(2, 'kuma', 'plush-bear', { accent: '#e28185', ballColors: ['#facece', '#fbf8f1', '#eebfa5'], backdrop: '#faedec' }, 0.18, [9, 14], 0.85, { spawn: [0.5, 0.38, 0.05], spawnYaw: 0.3 }, 0.5),
   featured(2, 'penguin', 'plush-penguin', { accent: '#62a7d3', ballColors: ['#bde0f8', '#fbf8f1', '#98d7df'], backdrop: '#e8f2f9' }, 0.18, [9, 14], 0.95, { spawn: [0.5, 0.41, 0.05], spawnYaw: 0.3 }, 0.6),
   featured(3, 'usagi', 'plush-bunny', { accent: '#b08dcf', ballColors: ['#e4d3f5', '#fbf8f1', '#ecbad0'], backdrop: '#f3eef8' }, 0.22, [13, 19], 0.35, { spawn: [0.5, 0.3, 0.0], spawnTiltX: -0.6, spawnTiltZ: 1.55, spawnYaw: 0.5 }),
-  featured(3, 'neko', 'golden-neko', { accent: '#ddb558', ballColors: ['#ead9b6', '#fbf8f1', '#edc0a3'], backdrop: '#f4f0e6' }, 0.26, [16, 25], 1.0, { spawn: [0.5, 0.42, 0.05] }),
+  featured(3, 'neko', 'golden-neko', { accent: '#ddb558', ballColors: ['#ead9b6', '#fbf8f1', '#edc0a3'], backdrop: '#f4f0e6' }, 0.26, [16, 25], 0.7, { spawn: [0.5, 0.42, 0.05] }, 0.54),
 ];
 
 export const DEFAULT_MACHINE_ID = MACHINES[0].id;

@@ -513,16 +513,17 @@ test('the arms never sink visibly into a prize or its limbs, whatever the aim', 
 });
 
 test('a plush grabbed by one end sags at the heavy end, and hangs roughly level when held at its middle', () => {
-  // offsets along the long axis from the centre of mass, toward the head
+  // Offsets along the long axis from the centre of mass, toward the head. The poses are fixed here, so that
+  // moving a spawn point does not change the test. How the three arms fall around the prize matters too.
+  const lying = { spawnTiltX: -0.3, spawnTiltZ: 1.5, spawn: [0.5, 0.38, 0] };
   const cases = {
     usagi: { axis: [0, 1, 0], head: [0.3, 0.35, 0.4], middle: null },
-    shiba: { axis: [1, 0, 0], head: [-0.3, -0.2], middle: [0] },
-    kuma: { axis: [0, 1, 0], head: [0.4], middle: [-0.1, 0.1], lying: true },
-    penguin: { axis: [0, 1, 0], head: [], middle: [0, 0.1, 0.2], lying: true },
+    shiba: { axis: [1, 0, 0], head: [-0.3, -0.2], middle: [0], pose: { spawn: [0.59, 0.28, -0.08], spawnYaw: -0.75, mass: 0.7 } },
+    kuma: { axis: [0, 1, 0], head: [0.4], middle: [-0.1, 0.1], pose: lying },
+    penguin: { axis: [0, 1, 0], head: [], middle: [0, 0.1, 0.2], pose: lying },
   };
-  const tilt = (id, { axis, lying }, d) => {
+  const tilt = (id, { axis, pose }, d) => {
     const base = getMachine(id);
-    const pose = lying ? { spawnTiltX: -0.3, spawnTiltZ: 1.5, spawn: [0.5, 0.38, 0] } : {};
     const sim = createPhysicsWorld({ machine: { ...base, catalog: [{ ...base.catalog[0], ...pose }] }, rng: steadyPower });
     stepMany(sim, 240);
     const prize = sim.getPrizes()[0];
