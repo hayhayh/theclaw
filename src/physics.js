@@ -15,21 +15,21 @@ export const COLLISION_GROUPS = Object.freeze({
 export const CLAW_GEOM = {
   headRadius: 0.135,
   headHeight: 0.125,
-  pivotOffsetX: 0.052,
+  pivotOffsetX: 0.056,
   pivotOffsetY: -0.04,
-  prongPivotLocalY: 0.21,
-  prongDepthZ: 0.09,
-  openAngle: 0.64,
-  closedAngle: -0.14,
+  prongPivotLocalY: 0.23,
+  prongDepthZ: 0.095,
+  openAngle: 0.65,
+  closedAngle: -0.12,
   // Segments defined in prong-local coords for side = +1 (right prong); mirror X for left (-1)
-  // Shoulder pivot is at (0, +0.21, 0)
+  // Shoulder pivot is at (0, +0.23, 0) — wide-opening Tokyo BIG-plushie tubular crane arms!
   segments: [
-    // Slender curved upper stainless-steel blade: (0, 0.21) -> (0.21, 0.01)
-    { cx: 0.105, cy: 0.11, hx: 0.014, hy: 0.145, hz: 0.032, rotZ: 0.81 },
-    // Slender curved lower stainless-steel blade: (0.21, 0.01) -> (0.14, -0.22)
-    { cx: 0.175, cy: -0.105, hx: 0.014, hy: 0.125, hz: 0.034, rotZ: -0.29 },
+    // Slender curved upper stainless-steel blade: (0, 0.23) -> (0.235, 0.02)
+    { cx: 0.118, cy: 0.125, hx: 0.014, hy: 0.158, hz: 0.032, rotZ: 0.82 },
+    // Slender curved lower stainless-steel blade: (0.235, 0.02) -> (0.165, -0.23)
+    { cx: 0.200, cy: -0.105, hx: 0.014, hy: 0.138, hz: 0.034, rotZ: -0.28 },
     // Compact silicone-rubber grip tip sleeve (gently curved inward, authentic slip under voltage drop!)
-    { cx: 0.106, cy: -0.242, hx: 0.034, hy: 0.018, hz: 0.048, rotZ: -0.22 },
+    { cx: 0.126, cy: -0.256, hx: 0.036, hy: 0.019, hz: 0.052, rotZ: -0.22 },
   ],
 };
 
@@ -372,9 +372,9 @@ export function createPhysicsWorld(options = {}) {
   applyFrictionTuning();
 
   function getMinDropHeadY() {
-    // Longer ~0.50m curved steel tubular arms: dropDepth = 1.0 -> 0.54 (tips skim cleanly above floor without jamming)
-    // dropDepth = 0.0 -> 0.84 (shallow brutal drop)
-    return 0.84 - tuning.dropDepth * 0.30;
+    // Wide ~0.54m BIG-plushie tubular arms: dropDepth = 1.0 -> 0.56 (tips skim cleanly above floor without jamming)
+    // dropDepth = 0.0 -> 0.85 (shallow brutal drop)
+    return 0.85 - tuning.dropDepth * 0.29;
   }
 
   // --- Prize Spawning ---
@@ -604,7 +604,7 @@ export function createPhysicsWorld(options = {}) {
       if (
         (targetHeadY <= minDropY + 0.004 && clawHead.position.y <= minDropY + 0.045) ||
         dropStallTimer > 0.20 ||
-        dropElapsed > 2.6
+        dropElapsed > 4.2
       ) {
         targetHeadY = Math.max(minDropY, clawHead.position.y);
         dropComplete = true;
@@ -616,7 +616,7 @@ export function createPhysicsWorld(options = {}) {
       if (targetHeadY >= topY - 0.001) {
         targetVy = 0;
       }
-      if ((targetHeadY >= topY - 0.004 && clawHead.position.y >= topY - 0.045) || liftElapsed > 3.2) {
+      if ((targetHeadY >= topY - 0.004 && clawHead.position.y >= topY - 0.045) || liftElapsed > 5.0) {
         liftComplete = true;
       }
     } else if (clawState === STATES.RETURNING || clawState === STATES.RELEASING || clawState === STATES.IDLE || clawState === STATES.MOVING_X || clawState === STATES.WAIT_Z || clawState === STATES.MOVING_Z) {

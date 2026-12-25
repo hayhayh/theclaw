@@ -1836,14 +1836,14 @@ export function createArcadeScene(canvas) {
       metalness: 0.05,
     });
 
-    // Smooth curved stainless-steel tube following CLAW_GEOM physics segments 1:1!
+    // Smooth curved stainless-steel tube following CLAW_GEOM BIG-plushie physics segments 1:1!
     const armCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0, CLAW_GEOM.prongPivotLocalY, 0),
-      new THREE.Vector3(side * 0.125, 0.115, 0),
-      new THREE.Vector3(side * 0.215, 0.005, 0),
-      new THREE.Vector3(side * 0.185, -0.135, 0),
-      new THREE.Vector3(side * 0.132, -0.222, 0),
-      new THREE.Vector3(side * 0.082, -0.244, 0),
+      new THREE.Vector3(side * 0.138, 0.130, 0),
+      new THREE.Vector3(side * 0.240, 0.015, 0),
+      new THREE.Vector3(side * 0.210, -0.135, 0),
+      new THREE.Vector3(side * 0.155, -0.235, 0),
+      new THREE.Vector3(side * 0.098, -0.260, 0),
     ]);
     const tubeGeo = new THREE.TubeGeometry(armCurve, 22, 0.014, 10, false);
     const tubeMesh = new THREE.Mesh(tubeGeo, steelPipeMat);
@@ -1852,17 +1852,17 @@ export function createArcadeScene(canvas) {
 
     // Clear frosted silicone grip tubing sleeve on the curved tip
     const tipCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(side * 0.145, -0.206, 0),
-      new THREE.Vector3(side * 0.110, -0.236, 0),
-      new THREE.Vector3(side * 0.072, -0.247, 0),
+      new THREE.Vector3(side * 0.168, -0.218, 0),
+      new THREE.Vector3(side * 0.128, -0.248, 0),
+      new THREE.Vector3(side * 0.088, -0.262, 0),
     ]);
     const tipTube = new THREE.Mesh(new THREE.TubeGeometry(tipCurve, 10, 0.020, 10, false), tipSleeveMat);
     tipTube.castShadow = true;
     group.add(tipTube);
 
     // Small rounded pink silicone end bumper tip
-    const tipEnd = new THREE.Mesh(new THREE.SphereGeometry(0.021, 10, 8), tipCapMat);
-    tipEnd.position.set(side * 0.072, -0.247, 0);
+    const tipEnd = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), tipCapMat);
+    tipEnd.position.set(side * 0.088, -0.262, 0);
     group.add(tipEnd);
 
     scene.add(group);

@@ -246,8 +246,9 @@ test('index.html contains required title, importmap, canvas, script, and all HUD
   assert.match(html, /<script type="importmap">/);
   assert.match(html, /"three"\s*:\s*"https:\/\/esm\.sh\/three@0\.170\.0"/);
   assert.match(html, /"cannon-es"\s*:\s*"https:\/\/esm\.sh\/cannon-es@0\.20\.0"/);
-  assert.match(html, /href="\.\/style\.css"/);
-  assert.match(html, /<script type="module" src="\.\/main\.js"><\/script>/);
+  assert.match(html, /href="\.\/style\.css(\?v=[^"]+)?"/);
+  assert.match(html, /<script type="module" src="\.\/main\.js(\?v=[^"]+)?"><\/script>/);
+  assert.match(html, /id="app-version"/);
   assert.match(html, /<canvas[^>]*id="game-canvas"/);
 
   const requiredIds = [

@@ -23,16 +23,21 @@ const heldButtons = { btn1: false, btn2: false };
 let turnWonPrize = false;
 let turnMaxLiftByPrize = new Map();
 
-// Unlock Web Audio API & start cheerful Japanese Namco arcade BGM on the very first user gesture anywhere!
+// Unlock Web Audio API & start cheerful Japanese Namco arcade BGM on the very first valid user gesture!
 let bgmStarted = false;
+let audioUnlockedAt = 0;
 function unlockAndStartAudio() {
+  const wasRunning = audio.isRunning?.() ?? false;
   audio.unlock();
-  if (!bgmStarted && !audio.isMuted()) {
+  if (!wasRunning && (audio.isRunning?.() ?? false)) {
+    audioUnlockedAt = performance.now();
+  }
+  if (!audio.isMuted() && (!bgmStarted || !audio.isBgmPlaying())) {
     bgmStarted = true;
     audio.startBgm?.();
   }
 }
-for (const evt of ['pointerdown', 'mousedown', 'touchstart', 'keydown', 'click']) {
+for (const evt of ['pointerdown', 'pointerup', 'mousedown', 'touchstart', 'touchend', 'keydown', 'click']) {
   window.addEventListener(evt, unlockAndStartAudio, { passive: true });
 }
 
@@ -237,12 +242,28 @@ function handleStaffReset() {
 }
 
 function handleToggleMute() {
+  const wasRunning = audio.isRunning?.() ?? false;
+  const justUnlockedByThisClick = audioUnlockedAt > 0 && performance.now() - audioUnlockedAt < 450;
   audio.unlock();
-  const nextMuted = !audio.isMuted();
-  audio.setMuted(nextMuted);
-  if (!nextMuted && !bgmStarted) {
+  // If this click was the gesture that just unlocked browser audio, keep sound ON and play a bright chime!
+  if ((!wasRunning || justUnlockedByThisClick) && !audio.isMuted()) {
+    audioUnlockedAt = 0;
     bgmStarted = true;
     audio.startBgm?.();
+    audio.playCoinInsert();
+    ui.setMuted(false);
+    ui.showToast('🔊 ARCADE SOUND ON!', 'success');
+    return;
+  }
+  const nextMuted = !audio.isMuted();
+  audio.setMuted(nextMuted);
+  if (!nextMuted) {
+    bgmStarted = true;
+    audio.startBgm?.();
+    audio.playButtonClick();
+    ui.showToast('🔊 SOUND ON', 'info');
+  } else {
+    ui.showToast('🔇 SOUND MUTED', 'info');
   }
   ui.setMuted(nextMuted);
 }

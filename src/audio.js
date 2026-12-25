@@ -192,15 +192,48 @@ export function createAudioEngine(options = {}) {
   let bgmStep = 0;
   let bgmWanted = false;
   let bgmDuckTimer = null;
+  let iosUnlocked = false;
+
+  // Tiny 44-byte silent WAV data URI — tricks iOS Safari into routing Web Audio via Media channel
+  // even when the physical hardware silent/ringer switch is flipped on!
+  const SILENT_WAV_DATA_URI =
+    'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
+  function unlockIosMediaSession() {
+    if (iosUnlocked) return;
+    if (typeof globalThis.document === 'undefined') return;
+    try {
+      const el = globalThis.document.createElement('audio');
+      if (el && typeof el.play === 'function') {
+        el.setAttribute('playsinline', '');
+        el.src = SILENT_WAV_DATA_URI;
+        el.volume = 0.01;
+        Promise.resolve(el.play()).catch(() => {});
+        iosUnlocked = true;
+      }
+    } catch {
+      // Ignore in non-browser / mock environments.
+    }
+  }
 
   function ensureResumed() {
     if (ctx && ctx.state === 'suspended' && typeof ctx.resume === 'function') {
       try {
-        Promise.resolve(ctx.resume()).catch(() => {});
+        Promise.resolve(ctx.resume())
+          .then(() => {
+            if (bgmWanted && !muted && bgmTimer === null && ctx && ctx.state === 'running') {
+              startBgmLoop();
+            }
+          })
+          .catch(() => {});
       } catch {
         // Ignore synchronous resume errors.
       }
     }
+  }
+
+  function isRunning() {
+    return Boolean(ctx && ctx.state === 'running');
   }
 
   function canPlay() {
@@ -213,6 +246,8 @@ export function createAudioEngine(options = {}) {
 
   function unlock() {
     if (!AudioContextClass) return;
+
+    unlockIosMediaSession();
 
     if (!ctx || ctx.state === 'closed') {
       try {
@@ -234,6 +269,19 @@ export function createAudioEngine(options = {}) {
 
     ensureResumed();
 
+    // Safari / WebKit 1-sample silent buffer kick inside the user gesture to wake hardware output
+    try {
+      if (typeof ctx.createBuffer === 'function' && typeof ctx.createBufferSource === 'function') {
+        const silentBuf = ctx.createBuffer(1, 1, ctx.sampleRate || 44100);
+        const kick = ctx.createBufferSource();
+        kick.buffer = silentBuf;
+        kick.connect(ctx.destination);
+        kick.start(0);
+      }
+    } catch {
+      // Ignore silent buffer kick errors in mock environments.
+    }
+
     if (bgmWanted && !muted && bgmTimer === null) {
       startBgmLoop();
     }
@@ -241,6 +289,7 @@ export function createAudioEngine(options = {}) {
 
   function scheduleBgmTick() {
     if (!canPlay() || !bgmGain) return;
+    if (ctx.state === 'suspended') return; // Wait until resume() resolves instead of piling notes at t=0
     const now = ctx.currentTime;
     const idx = bgmStep % BGM_MELODY.length;
     bgmStep += 1;
@@ -1010,6 +1059,7 @@ export function createAudioEngine(options = {}) {
 
   return {
     unlock,
+    isRunning,
     setMuted,
     isMuted,
     startBgm,

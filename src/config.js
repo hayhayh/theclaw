@@ -28,19 +28,19 @@ export const CABINET = {
   // (authentic Tokyo UFO Catcher Triple / Namco plushie cushion-ball setup!)
   mound: null,
 
-  // Overhead gantry rails & claw travel bounds
+  // Overhead gantry rails & deliberate, authentic Japanese UFO Catcher claw speeds
   gantry: {
     railY: 1.94,
     homeX: -0.80,
     maxX: 0.90,
     homeZ: 0.56,
     minZ: -0.68,
-    speedX: 0.88,
-    speedZ: 0.84,
-    returnSpeed: 0.92,
+    speedX: 0.56,
+    speedZ: 0.54,
+    returnSpeed: 0.66,
     topHeadY: 1.58,
-    dropSpeed: 0.94,
-    liftSpeed: 0.68,
+    dropSpeed: 0.62,
+    liftSpeed: 0.46,
   },
 };
 
@@ -108,13 +108,13 @@ export const PRIZE_CATALOG = [
     rarity: 'Common',
     color: '#c68b59',
     accent: '#f5e6cc',
-    mass: 0.56,
+    mass: 0.58,
     friction: 0.88,
     restitution: 0.28,
-    radius: 0.185,
+    radius: 0.21,
     // Sitting enticingly right beside the acrylic chute lip!
-    spawn: [-0.14, 0.22, 0.38],
-    spawnYaw: 0.28,
+    spawn: [-0.17, 0.25, 0.36],
+    spawnYaw: 0.25,
   },
   {
     id: 'plush-frog',
@@ -125,13 +125,13 @@ export const PRIZE_CATALOG = [
     rarity: 'Common',
     color: '#4ead6b',
     accent: '#e2f5e6',
-    mass: 0.54,
+    mass: 0.56,
     friction: 0.90,
     restitution: 0.30,
-    radius: 0.18,
-    spawn: [-0.72, 0.22, -0.18],
-    spawnYaw: -0.28,
-    spawnTiltZ: -0.25,
+    radius: 0.205,
+    spawn: [-0.74, 0.25, -0.22],
+    spawnYaw: -0.25,
+    spawnTiltZ: -0.18,
   },
   {
     id: 'plush-bunny',
@@ -142,13 +142,13 @@ export const PRIZE_CATALOG = [
     rarity: 'Rare',
     color: '#e88da3',
     accent: '#fff1f4',
-    mass: 0.58,
+    mass: 0.60,
     friction: 0.88,
     restitution: 0.28,
-    radius: 0.185,
-    spawn: [0.06, 0.24, -0.10],
+    radius: 0.21,
+    spawn: [0.14, 0.26, -0.18],
     spawnYaw: 0.32,
-    spawnTiltZ: 0.35,
+    spawnTiltZ: 0.24,
   },
   {
     id: 'plush-penguin',
@@ -159,13 +159,13 @@ export const PRIZE_CATALOG = [
     rarity: 'Common',
     color: '#5b9bd5',
     accent: '#eef4fa',
-    mass: 0.56,
+    mass: 0.58,
     friction: 0.88,
     restitution: 0.28,
-    radius: 0.185,
-    spawn: [0.46, 0.24, 0.26],
+    radius: 0.21,
+    spawn: [0.54, 0.26, 0.22],
     spawnYaw: -0.55,
-    spawnTiltZ: -0.85, // lounging on the pearl balls like the Lugia plush in ref.jpg!
+    spawnTiltZ: -0.72, // lounging on the pearl balls like the Lugia plush in ref.jpg!
   },
   {
     id: 'plush-bear',
@@ -176,14 +176,14 @@ export const PRIZE_CATALOG = [
     rarity: 'Rare',
     color: '#b87a4b',
     accent: '#f5e4c8',
-    mass: 0.50,
+    mass: 0.52,
     friction: 0.92,
     restitution: 0.24,
-    radius: 0.175,
-    // Leaning propped over the center plushies!
-    spawn: [0.24, 0.52, 0.08],
+    radius: 0.20,
+    // Leaning propped over the center-right plushies!
+    spawn: [0.34, 0.58, 0.02],
     spawnYaw: 0.18,
-    spawnTiltZ: 0.22,
+    spawnTiltZ: 0.18,
   },
 
   // --- 2 Collector Anime Figure Boxes (off-center CoM propped on the right side) ---
@@ -233,7 +233,7 @@ export const PRIZE_CATALOG = [
     friction: 0.16,
     restitution: 0.42,
     radius: 0.145,
-    spawn: [0.22, 0.18, 0.58],
+    spawn: [0.28, 0.18, 0.64],
     spawnYaw: 0,
   },
   {
@@ -261,11 +261,11 @@ export const PRIZE_CATALOG = [
     rarity: 'Ultra Rare',
     color: '#fbbf24',
     accent: '#fffbeb',
-    mass: 0.80,
+    mass: 0.82,
     friction: 0.54,
     restitution: 0.18,
-    radius: 0.185,
-    spawn: [0.68, 0.26, -0.52],
+    radius: 0.21,
+    spawn: [0.68, 0.28, -0.52],
     spawnYaw: -0.52,
   },
 ];

@@ -98,7 +98,7 @@ test('claw grip strength and friction sliders dynamically update physics and aff
     // Drop
     sim.setClawState(STATES.DROPPING);
     let reachedBottom = false;
-    for (let i = 0; i < 360; i++) {
+    for (let i = 0; i < 520; i++) {
       const res = sim.step(1 / 120);
       if (res.dropComplete) {
         reachedBottom = true;
@@ -114,7 +114,7 @@ test('claw grip strength and friction sliders dynamically update physics and aff
     // Lift
     sim.setClawState(STATES.LIFTING);
     let maxPrizeY = plushie.body.position.y;
-    for (let i = 0; i < 360; i++) {
+    for (let i = 0; i < 520; i++) {
       const res = sim.step(1 / 120);
       if (plushie.body.position.y > maxPrizeY) {
         maxPrizeY = plushie.body.position.y;
@@ -222,7 +222,7 @@ test('Namco Clena 4-stage voltage drop loosens grip mid-lift and presets stay mo
     sim.setGantryTarget(p.body.position.x, p.body.position.z);
     stepMany(sim, 120, 1 / 120);
     sim.setClawState(STATES.DROPPING);
-    for (let i = 0; i < 360; i++) if (sim.step(1 / 120).dropComplete) break;
+    for (let i = 0; i < 520; i++) if (sim.step(1 / 120).dropComplete) break;
     sim.setClawState(STATES.GRABBING);
     stepMany(sim, 90, 1 / 120);
     const grabTorque = sim.getActiveTorqueNm();
@@ -231,7 +231,7 @@ test('Namco Clena 4-stage voltage drop loosens grip mid-lift and presets stay mo
     let maxY = startY;
     let loosenedTorque = grabTorque;
     let sawLoosenedPhase = false;
-    for (let i = 0; i < 320; i++) {
+    for (let i = 0; i < 520; i++) {
       const r = sim.step(1 / 120);
       if (p.body.position.y > maxY) maxY = p.body.position.y;
       if (sim.getGripPhase() === 'LOOSENED') {
