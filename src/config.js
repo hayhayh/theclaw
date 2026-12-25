@@ -102,7 +102,7 @@ export const ECONOMY_DEFAULTS = {
 // Operator tuning defaults — calibrated to authentic Japanese arcade voltage-drop grip!
 export const TUNING_DEFAULTS = {
   gripStrength: 0.12,   // holding power after the top of the lift: 0.02 (almost none) -> 1.0 (never lets go)
-  clawFriction: 0.29,   // friction coefficient of the tips: 0.15 (slippery) -> 1.5 (sticky rubber)
+  clawFriction: 0.22,   // friction coefficient of the tips: 0.15 (slippery) -> 1.5 (sticky rubber)
   dropDepth: 0.95,      // 0.0 (shallow) -> 1.0 (full floor sweep)
   prongCount: 3,        // 3 (3-prong default) or 2 (classic 2-prong)
 };

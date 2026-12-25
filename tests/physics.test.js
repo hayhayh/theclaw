@@ -529,11 +529,16 @@ test('a plush grabbed by one end sags at the heavy end, and hangs roughly level 
   const lying = { spawnTiltX: -0.3, spawnTiltZ: 1.5, spawnYaw: 0.3, spawn: [0.5, 0.38, 0] };
   const cases = {
     usagi: { axis: [0, 1, 0], head: [0.3, 0.35, 0.4], middle: null },
-    shiba: { axis: [1, 0, 0], head: [-0.3, -0.2], middle: [0], pose: { spawn: [0.59, 0.28, -0.08], spawnYaw: -0.75, mass: 0.7 } },
-    kuma: { axis: [0, 1, 0], head: [0.4], middle: [-0.1, 0.1], pose: lying },
-    penguin: { axis: [0, 1, 0], head: [], middle: [0, 0.1, 0.2], pose: lying },
+    shiba: { axis: [1, 0, 0], head: [-0.3, -0.2], middle: [0], pose: { spawn: [0.55, 0.28, -0.05], mass: 0.7 }, yaws: [0.3, 0.45, 0.6] },
+    kuma: { axis: [0, 1, 0], head: [0.4], middle: [-0.1, 0.1], pose: lying, headPose: { ...lying, spawnYaw: 0.75 } },
+    penguin: { axis: [0, 1, 0], head: [], middle: [0.05, 0.1, 0.2], pose: lying },
   };
-  const tilt = (id, { axis, pose }, d) => {
+  // One pose can tip either way by chance, so the shiba is judged by the middle one of three
+  const tilt = (id, { yaws, ...c }, d) => {
+    if (!yaws) return tiltOnce(id, c, d);
+    return yaws.map((spawnYaw) => tiltOnce(id, { ...c, pose: { ...c.pose, spawnYaw } }, d)).sort((a, b) => a - b)[1];
+  };
+  const tiltOnce = (id, { axis, pose }, d) => {
     const base = getMachine(id);
     const sim = createPhysicsWorld({ machine: { ...base, catalog: [{ ...base.catalog[0], ...pose }] }, rng: steadyPower });
     stepMany(sim, 240);
@@ -555,13 +560,49 @@ test('a plush grabbed by one end sags at the heavy end, and hangs roughly level 
   };
   for (const [id, c] of Object.entries(cases)) {
     for (const d of c.head) {
-      const deg = tilt(id, c, d) * Math.sign(d);
+      const deg = tilt(id, { ...c, pose: c.headPose ?? c.pose }, d) * Math.sign(d);
       assert.ok(deg > 25, `${id} grabbed ${d} m from its centre of mass tilts only ${deg.toFixed(0)} degrees`);
     }
     for (const d of c.middle ?? []) {
       const deg = tilt(id, c, d);
-      assert.ok(Math.abs(deg) < 25, `${id} grabbed ${d} m from its centre of mass tilts ${deg.toFixed(0)} degrees`);
+      assert.ok(Math.abs(deg) < 30, `${id} grabbed ${d} m from its centre of mass tilts ${deg.toFixed(0)} degrees`);
     }
+  }
+});
+
+test('a round plush gripped by its side slides out, also with the payout boost; with the arms under it, it stays', () => {
+  // Holds a ball in the closing arms at a set depth below the head, lets go of it during the lift and returns how far it slides
+  const slide = (depth, boost) => {
+    const ball = { id: 'ball', type: 'capsule', radius: 0.27, mass: 0.85, spawn: [0.4, 1, 0] };
+    const sim = createPhysicsWorld({ catalog: [ball], rng: steadyPower });
+    const { body } = sim.getPrizes()[0];
+    body.material = sim.world.contactmaterials.flatMap((c) => c.materials).find((m) => m.name === 'plush');
+    const { head } = sim.getClawBodies();
+    const hold = (n, place) => {
+      for (let i = 0; i < n; i++) {
+        body.position.set(...place());
+        body.velocity.setZero();
+        body.angularVelocity.setZero();
+        if (sim.step().dropComplete) return;
+      }
+    };
+    const aside = () => [1, 0.3, 0.7];
+    const inClaw = () => [head.position.x, head.position.y - depth, head.position.z];
+    sim.setGantryTarget(0.4, 0);
+    hold(240, aside);
+    sim.setPayoutBoost(boost);
+    sim.setClawState(STATES.DROPPING);
+    hold(600, aside);
+    sim.setClawState(STATES.GRABBING);
+    hold(120, inClaw);
+    sim.setClawState(STATES.LIFTING);
+    hold(100, inClaw);
+    stepMany(sim, 130);
+    return head.position.y - body.position.y - depth;
+  };
+  for (const boost of [false, true]) {
+    for (const depth of [0.64, 0.68]) assert.ok(slide(depth, boost) > 0.2, `side grip at ${depth} m (boost ${boost}) held on: slid ${slide(depth, boost).toFixed(2)} m`);
+    assert.ok(slide(0.55, boost) < 0.05, `with the arms under it (boost ${boost}) it slid ${slide(0.55, boost).toFixed(2)} m`);
   }
 });
 

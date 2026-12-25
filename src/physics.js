@@ -18,8 +18,8 @@ export { CLAW_GEOM };
 // Every preset grabs and lifts at full power. After a short hold at the top the power drops, and in
 // transit it flutters between medium and weak like the voltage on a real machine.
 export const GRIP = Object.freeze({
-  carryTorque: 2.0,   // once the prize is off the bed: enough to lift it, loose enough for the heavy end to sag
-  boostTorque: 5.0,   // the same with the payout boost, kept all the way home
+  carryTorque: 2.2,   // once the prize is off the bed: enough to lift it, loose enough for the heavy end to sag
+  boostTorque: 5.5,   // the same with the payout boost, kept all the way home
   carryEase: 0.8,     // s, from grabbing to carrying power at the start of the lift
   grabTorque: 10.0,
   topHold: 0.35,     // s at full power once the claw reaches the top

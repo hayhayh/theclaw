@@ -23,6 +23,7 @@ How the claw and the prizes work today. Engine: `cannon-es` 0.20 with our own so
 
 - Friction is Coulomb: at most mu times the current normal impulse. The stock solver's limit ignores how hard surfaces are pressed together.
 - Friction rows on most contacts use relaxation 30, so resting prizes do not creep. Claw on plush uses 0.4.
+- Claw friction is one value everywhere (slider 0.22, so 0.21 on plush). That holds a surface up to 12 degrees off vertical. Steeper than about 23 degrees the arms are really under the prize. In between, a round side slips out. Before this (0.29 and a boost of 5 Nm), a payout play held a ball whose contacts were only 18 degrees under its widest line.
 - The stock sphere-box test takes the first box corner inside the sphere, not the closest point. On a thin arm blade this gave wrong normals, and arms sank 6 to 10 cm into plushies. `installSphereBoxContact` uses the closest point. The test limit is 2.5 cm.
 - Plush on bed and walls is soft. Hard contacts could wedge a big prize across the chute.
 - The bed has rolling resistance. Prizes sleep together after 0.5 s of calm, and wake when the claw touches or moves them.
@@ -38,13 +39,13 @@ How the claw and the prizes work today. Engine: `cannon-es` 0.20 with our own so
 ## Grip phases
 
 1. GRAB: 10 Nm.
-2. LIFT: eases to the carrying power (2 Nm) within 0.8 s. At full power all the way up, a plush held by its head stayed level.
+2. LIFT: eases to the carrying power (2.2 Nm) within 0.8 s. At full power all the way up, a plush held by its head stayed level.
 3. TOP: a short hold, then a fade to the holding power.
 4. TRANSIT: holding power with flutter, plus or minus 30% per play.
 
 `machineHoldTorque(grip, holdScale, gripResponse)` gives the holding power. `holdScale` sets it at the Generous grip. `gripResponse` below 1 brings the weaker presets closer to it. Settings above the Generous grip follow the plain curve.
 
-A payout play carries at 5 Nm and does not fade. It usually wins, but not always: a prize lying at the edge of the reach can need another play.
+A payout play carries at 5.5 Nm and does not fade. It usually wins, but not always: a prize lying at the edge of the reach can need another play.
 
 If a prize hangs on the open claw over the chute, the arms go limp in pulses and the gantry jogs a little. This is rare: 1 of 240 boosted plays on four machines.
 
