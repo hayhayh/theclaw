@@ -50,3 +50,9 @@ test('the aim marker is off until the player turns it on', async () => {
   assert.match(await read('main.js'), /getItem\(AIM_MARKER_KEY\) === 'on'/);
   assert.match(await read('index.html'), /id="btn-aim-marker"[^>]*>Aim marker: Off</);
 });
+
+test('the two-claw option is hidden for now', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /<div class="field" hidden>\s*<h3 class="field-label">Claw<\/h3>/);
+});

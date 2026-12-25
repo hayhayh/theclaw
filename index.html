@@ -11,32 +11,32 @@
         "imports": {
           "three": "https://esm.sh/three@0.170.0",
           "cannon-es": "https://esm.sh/cannon-es@0.20.0",
-          "./src/audio.js": "./src/audio.js?v=2.0.12",
-          "./src/config.js": "./src/config.js?v=2.0.12",
-          "./src/coulombSolver.js": "./src/coulombSolver.js?v=2.0.12",
-          "./src/economy.js": "./src/economy.js?v=2.0.12",
-          "./src/machines.js": "./src/machines.js?v=2.0.12",
-          "./src/payout.js": "./src/payout.js?v=2.0.12",
-          "./src/physics.js": "./src/physics.js?v=2.0.12",
-          "./src/plushShapes.js": "./src/plushShapes.js?v=2.0.12",
-          "./src/replay.js": "./src/replay.js?v=2.0.12",
-          "./src/replayVideo.js": "./src/replayVideo.js?v=2.0.12",
-          "./src/scene.js": "./src/scene.js?v=2.0.12",
-          "./src/stateMachine.js": "./src/stateMachine.js?v=2.0.12",
-          "./src/ui.js": "./src/ui.js?v=2.0.12",
-          "./src/scene/balls.js": "./src/scene/balls.js?v=2.0.12",
-          "./src/scene/cabinet.js": "./src/scene/cabinet.js?v=2.0.12",
-          "./src/scene/claw.js": "./src/scene/claw.js?v=2.0.12",
-          "./src/scene/hall.js": "./src/scene/hall.js?v=2.0.12",
-          "./src/scene/plush.js": "./src/scene/plush.js?v=2.0.12",
-          "./src/scene/plushMaterial.js": "./src/scene/plushMaterial.js?v=2.0.12",
-          "./src/scene/sdf.js": "./src/scene/sdf.js?v=2.0.12",
-          "./src/scene/species.js": "./src/scene/species.js?v=2.0.12",
-          "./src/scene/util.js": "./src/scene/util.js?v=2.0.12"
+          "./src/audio.js": "./src/audio.js?v=2.0.13",
+          "./src/config.js": "./src/config.js?v=2.0.13",
+          "./src/coulombSolver.js": "./src/coulombSolver.js?v=2.0.13",
+          "./src/economy.js": "./src/economy.js?v=2.0.13",
+          "./src/machines.js": "./src/machines.js?v=2.0.13",
+          "./src/payout.js": "./src/payout.js?v=2.0.13",
+          "./src/physics.js": "./src/physics.js?v=2.0.13",
+          "./src/plushShapes.js": "./src/plushShapes.js?v=2.0.13",
+          "./src/replay.js": "./src/replay.js?v=2.0.13",
+          "./src/replayVideo.js": "./src/replayVideo.js?v=2.0.13",
+          "./src/scene.js": "./src/scene.js?v=2.0.13",
+          "./src/stateMachine.js": "./src/stateMachine.js?v=2.0.13",
+          "./src/ui.js": "./src/ui.js?v=2.0.13",
+          "./src/scene/balls.js": "./src/scene/balls.js?v=2.0.13",
+          "./src/scene/cabinet.js": "./src/scene/cabinet.js?v=2.0.13",
+          "./src/scene/claw.js": "./src/scene/claw.js?v=2.0.13",
+          "./src/scene/hall.js": "./src/scene/hall.js?v=2.0.13",
+          "./src/scene/plush.js": "./src/scene/plush.js?v=2.0.13",
+          "./src/scene/plushMaterial.js": "./src/scene/plushMaterial.js?v=2.0.13",
+          "./src/scene/sdf.js": "./src/scene/sdf.js?v=2.0.13",
+          "./src/scene/species.js": "./src/scene/species.js?v=2.0.13",
+          "./src/scene/util.js": "./src/scene/util.js?v=2.0.13"
         }
       }
     </script>
-    <link rel="stylesheet" href="./style.css?v=2.0.12" />
+    <link rel="stylesheet" href="./style.css?v=2.0.13" />
   </head>
   <body>
     <!-- One icon set: 24 px grid, one stroke weight. -->
@@ -278,7 +278,8 @@
           <p id="payout-status" class="payout-status" data-testid="payout-status">Payout status: --</p>
         </div>
 
-        <div class="field">
+        <!-- Two-claw mode is switched off for now: it was close to unwinnable on several prizes -->
+        <div class="field" hidden>
           <h3 class="field-label">Claw</h3>
           <div class="key-block" role="group" aria-label="Claw prong count">
             <button id="btn-prongs-2" class="key" data-testid="btn-prongs-2" data-prongs="2" type="button">2 prongs</button>
@@ -312,6 +313,6 @@
       </div>
     </aside>
 
-    <script type="module" src="./main.js?v=2.0.12"></script>
+    <script type="module" src="./main.js?v=2.0.13"></script>
   </body>
 </html>
