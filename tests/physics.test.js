@@ -879,7 +879,8 @@ test('winning a prize removes its limb bodies and joints as well', () => {
 test('every machine settles calmly, within reach of the claw and out of the chute', () => {
   for (const machine of MACHINES) {
     let won = 0;
-    const sim = createPhysicsWorld({ machine, onPrizeWon: () => won++ });
+    // the set spawn pose, without the small random shift and turn of a restock
+    const sim = createPhysicsWorld({ machine, rng: () => 0.5, onPrizeWon: () => won++ });
     const start = sim.getPrizes().map((p) => p.body.position.clone());
     stepMany(sim, 240);
     const rest = sim.getPrizes().map((p) => p.body.position.clone());
@@ -894,6 +895,22 @@ test('every machine settles calmly, within reach of the claw and out of the chut
     assert.ok(rest[0].distanceTo(start[0]) < 0.08, `${machine.id} prize must spawn close to its resting pose`);
     const g = CABINET.gantry;
     assert.ok(p.position.x > g.homeX && p.position.x < g.maxX && p.position.z > g.minZ && p.position.z < g.homeZ, `${machine.id} prize is out of reach`);
+  }
+});
+
+test('a randomly restocked prize still comes to rest within reach', () => {
+  const g = CABINET.gantry;
+  for (const machine of MACHINES.filter((m) => m.featuredPrizeId)) {
+    for (const roll of [0.02, 0.25, 0.75, 0.98]) {
+      let won = 0;
+      const sim = createPhysicsWorld({ machine, rng: () => roll, onPrizeWon: () => won++ });
+      const { body } = sim.getPrizes()[0];
+      stepMany(sim, 720);
+      assert.equal(won, 0, `${machine.id} must not give a prize away`);
+      assert.ok(body.velocity.length() < 0.01, `${machine.id} prize is not at rest (${roll})`);
+      const { x, z } = body.position;
+      assert.ok(x > g.homeX && x < g.maxX && z > g.minZ && z < g.homeZ, `${machine.id} prize is out of reach (${roll})`);
+    }
   }
 });
 
@@ -1159,4 +1176,16 @@ test('featured prizes are put down a little differently each time, within their 
   assert.ok(Math.abs(mid.x - spawn[0]) < 1e-9 && Math.abs(mid.z - spawn[2]) < 1e-9);
   assert.ok(Math.abs(b.x - a.x - 2 * spawnShift) < 1e-9);
   assert.ok(Math.abs(b.yaw - a.yaw - 2 * spawnTurn) < 1e-6);
+});
+
+test('a prize on its way down the chute counts as falling, a resting one does not', () => {
+  const physics = createPhysicsWorld({ machine: getMachine('kuma') });
+  for (let i = 0; i < 240; i++) physics.step(1 / 120);
+  assert.equal(physics.isPrizeFalling(), false);
+  const { chute } = CABINET;
+  const { body } = physics.getPrizes()[0];
+  body.wakeUp();
+  body.position.set((chute.minX + chute.maxX) / 2, 0.6, (chute.minZ + chute.maxZ) / 2);
+  body.velocity.set(0, -1, 0);
+  assert.equal(physics.isPrizeFalling(), true);
 });

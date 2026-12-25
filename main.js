@@ -1,4 +1,4 @@
-import { CABINET, STATES, TUNING_DEFAULTS, PRIZE_CATALOG } from './src/config.js';
+import { CABINET, STATES, TUNING_DEFAULTS, TUNING_PRESETS, PRIZE_CATALOG } from './src/config.js';
 import { MACHINES, getMachine } from './src/machines.js';
 import { createPayout } from './src/payout.js';
 import { createStateMachine } from './src/stateMachine.js';
@@ -36,8 +36,6 @@ function saveMachineId(id) {
 }
 
 let machine = getMachine(loadMachineId());
-// The difficulty buttons and tuning start on Standard after a reload, so the payout ceiling does too.
-payout.setDifficulty('standard');
 
 let activeReplayPlayer = null;
 let replayConfettiFired = false;
@@ -121,6 +119,7 @@ let forcedBoost = false;
 let simTime = 0;
 let expiredAt = -Infinity;
 const EXPIRY_GUARD_SECONDS = 0.3;
+let idleSince = -Infinity;
 
 // Unlock Web Audio and start the music on the first user gesture
 let bgmStarted = false;
@@ -479,6 +478,7 @@ sm = createStateMachine({
     }
   },
   onStateChange: (nextState, prevState) => {
+    if (nextState === STATES.IDLE) idleSince = simTime;
     physics.setClawState(nextState);
     syncAudioForState(nextState);
 
@@ -524,6 +524,12 @@ sm = createStateMachine({
 function handleButton1Down() {
   unlockAndStartAudio();
   if (sm.getState() === STATES.IDLE) {
+    // A win can land just after the claw is done: do not sell a play until it has.
+    // The time limit means a prize that only rocks in the opening cannot lock the machine.
+    if (simTime - idleSince < 3 && physics.isPrizeFalling()) {
+      ui.showToast('Wait, the prize is still falling.', 'info');
+      return;
+    }
     const started = sm.pressButton1();
     if (started) {
       heldButtons.btn1 = true;
@@ -732,6 +738,8 @@ economy.subscribe((ecoState) => {
 // Initial UI sync
 ui.updateEconomy(economy.getState(), economy.getTrophyShelf());
 ui.updateMachineState(sm.getState(), sm.getCameraView());
+// Come back on the difficulty the player left, so the claw and the payout ceiling still match
+physics.setTuning(TUNING_PRESETS[payout.getDifficulty()]);
 ui.updateTuning(physics.getTuning());
 ui.updateProngCount(physics.getProngCount());
 ui.setMuted(audio.isMuted());

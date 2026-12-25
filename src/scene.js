@@ -544,7 +544,7 @@ export function createArcadeScene(canvas) {
     return box;
   }
 
-  function zoomTarget(head, prizesList, busyTurn, atLeast = 1) {
+  function zoomTarget(head, prizesList, busyTurn, atLeast = 1, headroom = 0) {
     const view = activeView;
     // never less than the player's own zoom; the fit below keeps claw and prize on screen
     const wanted = Math.max(zoomWanted[view], atLeast);
@@ -559,6 +559,7 @@ export function createArcadeScene(canvas) {
     const prizeAt = screenBoxOfPrize(view, targetPrize(prizesList, head, busyTurn));
     // before a play the parked claw does not matter
     const claw = busyTurn || !prizeAt ? clawBox(view, head) : null;
+    if (claw) claw.top -= headroom; // the camera trails a rising claw a little
     const boxes = [claw, prizeAt].filter(Boolean);
     const box = {
       left: Math.min(...boxes.map((b) => b.left)),
@@ -1292,7 +1293,8 @@ export function createArcadeScene(canvas) {
     syncPrizeMeshes(prizesList);
     // the zoom follows gently; the player's own changes settle a little faster
     const closeUp = machineState === STATES.DROPPING || machineState === STATES.GRABBING || machineState === STATES.LIFTING;
-    const target = zoomTarget(head.position, prizesList, busy, closeUp ? AUTO_CLOSE_UP : 1);
+    const headroom = machineState === STATES.LIFTING ? 24 : 0;
+    const target = zoomTarget(head.position, prizesList, busy, closeUp ? AUTO_CLOSE_UP : 1, headroom);
     // move in gently, but follow a rising claw at full speed so it stays on screen
     const gentle = closeUp && target.z > zoomNow.z + 0.05;
     easeFrame(target, 1 - Math.exp(-(gentle ? 2.6 : 5.5) * dt));

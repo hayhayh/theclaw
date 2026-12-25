@@ -1240,9 +1240,20 @@ export function createPhysicsWorld(options = {}) {
     return { dropComplete, liftComplete, wonPrizes };
   }
 
+  // A prize still on its way down the chute: not counted yet, but moving inside the opening
+  function isPrizeFalling() {
+    const { chute } = CABINET;
+    return prizes.some((p) => {
+      const { x, z } = p.body.position;
+      return !p.won && x >= chute.minX && x <= chute.maxX && z >= chute.minZ && z <= chute.maxZ
+        && p.body.velocity.length() > 0.08;
+    });
+  }
+
   return {
     world,
     step,
+    isPrizeFalling,
     setGantryTarget,
     getGantryTarget: () => ({ ...gantryTarget }),
     setClawState,

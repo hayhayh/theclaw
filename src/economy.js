@@ -86,7 +86,14 @@ function removePersistedState(storage, storageKey) {
  * @param {object} [options.defaults]
  */
 export function createEconomy(options = {}) {
-  const storage = options.storage === undefined ? (globalThis.localStorage ?? null) : options.storage;
+  let storage = options.storage;
+  if (storage === undefined) {
+    try {
+      storage = globalThis.localStorage ?? null; // throws when the browser blocks all site data
+    } catch {
+      storage = null;
+    }
+  }
   const catalog = options.catalog ?? PRIZE_CATALOG;
   const resolvedDefaults = { ...ECONOMY_DEFAULTS, ...(options.defaults ?? {}) };
   const { startingYen, playCost, insertAmount, storageKey } = resolvedDefaults;

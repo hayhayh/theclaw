@@ -246,3 +246,19 @@ describe('Economy module (createEconomy)', () => {
     assert.deepEqual(notifiedState, state);
   });
 });
+
+describe('blocked browser storage', () => {
+  it('still starts when reading localStorage throws', () => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      get() { throw new Error('blocked'); },
+    });
+    try {
+      assert.equal(createEconomy().getState().yen, ECONOMY_DEFAULTS.startingYen);
+    } finally {
+      if (original) Object.defineProperty(globalThis, 'localStorage', original);
+      else delete globalThis.localStorage;
+    }
+  });
+});

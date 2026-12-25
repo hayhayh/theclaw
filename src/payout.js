@@ -148,5 +148,7 @@ export function createPayout(options = {}) {
     };
   }
 
-  return { getMode, setMode, setDifficulty, beginPlay, recordWin, getStatus };
+  const getDifficulty = () => state.difficulty;
+
+  return { getMode, getDifficulty, setMode, setDifficulty, beginPlay, recordWin, getStatus };
 }
