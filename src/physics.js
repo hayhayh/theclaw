@@ -149,6 +149,7 @@ export function createPhysicsWorld(options = {}) {
   let currentMachineId = machine?.id ?? null;
   let holdPower = machine?.hold;    // undefined = the plain curve of the grip slider
   let holdTime = machine?.holdTime;
+  let gripPower = machine?.grip;    // undefined = GRIP.carryTorque
   let catalog = machine?.catalog ?? options.catalog ?? getMachine('mix').catalog;
 
   const world = new CANNON.World({
@@ -830,6 +831,7 @@ export function createPhysicsWorld(options = {}) {
     catalog = next.catalog;
     holdPower = next.hold;
     holdTime = next.holdTime;
+    gripPower = next.grip;
     buildChutePanels(next.lipHeight ?? CABINET.chute.barrierHeight);
     const saved = machineMemory.get(next.id);
     // An empty machine has been restocked by the time the player comes back
@@ -874,7 +876,7 @@ export function createPhysicsWorld(options = {}) {
     if (desiredOpen) return { torqueNm: 0, phase: 'OPEN' };
     const strong = GRIP.grabTorque;
     const hold = getHoldTorqueNm();
-    const carry = payoutBoost ? boostTorque() : Math.max(GRIP.carryTorque, hold);
+    const carry = payoutBoost ? boostTorque() : Math.max(gripPower ?? GRIP.carryTorque, hold);
     if (clawState === STATES.LIFTING) {
       // Clamping at full power all the way up would hold a plush level by its head. At carrying power it can sag.
       const ease = clamp(liftElapsed / GRIP.carryEase, 0, 1);

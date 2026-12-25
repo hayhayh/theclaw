@@ -125,6 +125,29 @@ const heldButtons = { btn1: false, btn2: false };
 // Per turn: where every prize stood at the start, for the near-miss message
 let turnWonPrize = false;
 let turnReplayFrozen = false;
+// The won prize whose fall the replay is still recording
+let replayTail = null;
+// The win card waits for that fall, so it does not cover it
+let winCardDue = false;
+
+// Freeze the replay again, now that it holds the whole fall out of sight
+function finishReplayTail() {
+  if (!replayTail) return;
+  replayRecorder.freezeWinReplay(replayTail.prize, { machineId: replayTail.machineId });
+  replayRecorder.stopRecording();
+  replayTail = null;
+  showDueWinCard();
+}
+
+function showDueWinCard() {
+  if (!winCardDue || !ui) return;
+  winCardDue = false;
+  ui.showWinBanner(lastWinMeta.prize, lastWinMeta.meta);
+  replayVideo.setWinAvailable(lastWinMeta.meta.hasReplay);
+  // Mount the rotating prize turntable inside the win banner
+  const emblemEl = document.getElementById('win-banner-emblem');
+  if (emblemEl) scene.mountPrizeShowcase(lastWinMeta.prize, emblemEl);
+}
 let turnStartPoses = new Map();
 // Seconds the turn has been settling since the claw came home; null when nothing is pending
 let settleTime = null;
@@ -191,7 +214,7 @@ const physics = createPhysicsWorld({
     // after the turn has no recording left.
     if (replayRecorder.isRecording()) {
       turnReplayFrozen = Boolean(replayRecorder.freezeWinReplay(prize, { machineId: machine.id }));
-      replayRecorder.stopRecording();
+      replayTail = { prize, machineId: machine.id };
     }
 
     payout.recordWin(machine.id);
@@ -223,20 +246,18 @@ const physics = createPhysicsWorld({
         hasReplay: turnReplayFrozen,
       },
     };
+    winCardDue = true;
+    // With no recording there is no fall to wait for
+    if (!replayTail) showDueWinCard();
     if (ui) {
-      ui.showWinBanner(prize, lastWinMeta.meta);
-      replayVideo.setWinAvailable(turnReplayFrozen);
-      // Mount the rotating prize turntable inside the win banner
-      const emblemEl = document.getElementById('win-banner-emblem');
-      if (emblemEl) {
-        scene.mountPrizeShowcase(prize, emblemEl);
-      }
       if (secondThisTurn) ui.showToast('Two prizes in one go.', 'success');
     }
   },
 });
 
 function captureReplaySnapshot(dt) {
+  // Gone from the machine: stop before a frame without it, so the camera stays where it fell
+  if (replayTail && !physics.getPrizes().some((p) => p.spec.id === replayTail.prize.id)) finishReplayTail();
   if (!replayRecorder.isRecording()) return;
   const claw = physics.getClawBodies();
   const target = sm ? sm.getGantryTarget() : physics.getGantryTarget();
@@ -266,6 +287,7 @@ function posed(body) {
 }
 
 function startWinReplay() {
+  finishReplayTail();
   if (!replayRecorder.hasWinReplay()) return;
   unlockAndStartAudio();
   replayVideo.reset();
@@ -312,6 +334,7 @@ function updatePayoutStatus() {
 function restock() {
   restockPending = false;
   settleTime = null;
+  finishReplayTail();
   replayRecorder.stopRecording();
   physics.resetPrizes();
   boostMisses.delete(machine.id);
@@ -324,6 +347,7 @@ function selectMachine(id) {
   if (!next || next.id === machine.id || sm.getState() !== STATES.IDLE || activeReplayPlayer) return false;
   savePrizes();
   settleTime = null;
+  finishReplayTail();
   replayRecorder.stopRecording();
   // An emptied machine restocks while the player is away
   restockPending = false;
@@ -415,6 +439,7 @@ function handleStaffMove() {
   unlockAndStartAudio();
   syncStaffPrompt();
   if (staffPrizeId === null) return;
+  finishReplayTail();
   replayRecorder.stopRecording();
   physics.respawnPrize(staffPrizeId);
   boostMisses.delete(machine.id);
@@ -435,6 +460,7 @@ function handleStaffDismiss() {
 function finishTurn() {
   settleTime = null;
   scoreTurn();
+  finishReplayTail();
   replayRecorder.stopRecording();
   const near = findNearMiss();
   if (near) {
@@ -482,6 +508,8 @@ sm = createStateMachine({
   canStartPlay: () => economy.canAffordPlay(),
   onStartPlay: () => {
     exitWinReplay();
+    // Starting the next play passes over a card that has not come up yet
+    winCardDue = false;
     ui?.hideWinBanner();
     economy.spendForPlay();
     if (restockPending || prizesInPlay().length === 0) restock();
@@ -501,6 +529,7 @@ sm = createStateMachine({
     turnStartPoses = new Map(
       prizesInPlay().map((p) => [p.spec.id, { x: p.body.position.x, y: p.body.position.y, z: p.body.position.z }])
     );
+    finishReplayTail();
     replayRecorder.startRecording();
     captureReplaySnapshot(1 / 30);
   },
@@ -980,7 +1009,7 @@ function simulate(frameDt) {
     if (settleTime >= SETTLE_SECONDS) finishTurn();
   }
 
-  if (restockPending && sm.getState() === STATES.IDLE && !isBannerOpen()) restock();
+  if (restockPending && sm.getState() === STATES.IDLE && !replayTail && !isBannerOpen()) restock();
   // A prize can come to rest, or roll out of a corner, at any time between turns
   if (simTime >= staffCheckAt) {
     staffCheckAt = simTime + 0.5;

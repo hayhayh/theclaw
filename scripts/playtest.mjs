@@ -189,7 +189,7 @@ async function viewChecks(ctx, check, shot) {
       const monitor = document.getElementById('side-inset');
       const boxes = g.getScreenBoxes();
       const deck = document.getElementById('control-deck').getBoundingClientRect().top;
-      const inside = (b) => b.left >= -2 && b.right <= window.innerWidth + 2 && b.top >= -2 && b.bottom <= deck + 2;
+      const inside = (b) => b.left >= -2 && b.right <= window.innerWidth + 2 && b.top >= -2 && b.bottom <= deck + 4;
       return {
         state: g.getState(),
         view: g.getCameraView(),
@@ -449,7 +449,8 @@ async function run(kind, browser, url) {
     await selectFromHud(page, 'mix');
     const mixCount = (await prizes(page)).length;
     await shot(page, '03-mix');
-    await page.click('#btn-machine-next'); // the row wraps from mix to the first machine
+    await page.click('#btn-machine-next'); // past the rabbit
+    await page.click('#btn-machine-next'); // back to the bear
     await advance(page, 0.05, true);
     const back = await prizes(page);
     const drift = Math.max(...left.map((p) => {

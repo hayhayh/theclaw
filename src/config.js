@@ -175,7 +175,7 @@ export const PRIZE_CATALOG = [
     type: 'plushie',
     species: 'bunny',
     shapeVariant: 'tall-ears', // Tall slender upright plush with extra-long hookable ears!
-    rarity: 'Super Rare',
+    rarity: 'Rare',
     color: '#e88da3',
     accent: '#fff1f4',
     mass: 0.72,
@@ -193,7 +193,7 @@ export const PRIZE_CATALOG = [
     type: 'plushie',
     species: 'penguin',
     shapeVariant: 'pear-wings', // Chubby round egg/pear body + wide protruding flipper wings!
-    rarity: 'Rare',
+    rarity: 'Super Rare',
     color: '#5b9bd5',
     accent: '#eef4fa',
     mass: 0.76,

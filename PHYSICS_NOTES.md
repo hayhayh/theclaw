@@ -94,7 +94,7 @@ Known limits:
 
 ## Tuning
 
-Change weight and spawn first, then `holdTime` within the ladder, then `lipHeight`. Change one machine at a time.
+Change weight and spawn first, then `holdTime` within the ladder. Wall heights are fixed by the owner: they show the difficulty, so do not tune them. Change one machine at a time.
 
 ```bash
 node --test tests/physics.test.js

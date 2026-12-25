@@ -282,7 +282,8 @@ function parseArgs(argv) {
   return args;
 }
 
-const readOverride = ({ hold, time, lip, spec, prongs }) => ({
+const readOverride = ({ hold, time, grip, lip, spec, prongs }) => ({
+  ...(grip && { grip: Number(grip) }),
   ...(prongs && { prongs: Number(prongs) }),
   ...(spec && { spec: JSON.parse(spec) }),
   ...(hold && { hold: Number(hold) }),
