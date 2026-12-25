@@ -191,9 +191,10 @@ export function createPhysicsWorld(options = {}) {
   addCM(floorMat, goldenMat, 0.45, 0.06, softBed);
 
   addCM(wallMat, boxMat, 0.20, 0.15);
-  addCM(wallMat, plushMat, 0.2, 0.04, softPlushContact);
+  addCM(wallMat, plushMat, 0.14, 0.04, softPlushContact);
   addCM(wallMat, capsuleMat, 0.10, 0.35);
-  addCM(wallMat, goldenMat, 0.20, 0.18);
+  // Soft like the plush: a hard contact let the cat jam across the chute with over 1000 N
+  addCM(wallMat, goldenMat, 0.14, 0.06, softPlushContact);
 
   // Prize-to-prize contacts
   addCM(boxMat, boxMat, 0.42, 0.12);
@@ -316,6 +317,9 @@ export function createPhysicsWorld(options = {}) {
   addStaticBox(halfW + wallThickness, totalWallH / 2, wallThickness / 2, 0, wallCenterY, -halfD - wallThickness / 2, wallMat);
   // Front glass wall (+Z)
   addStaticBox(halfW + wallThickness, totalWallH / 2, wallThickness / 2, 0, wallCenterY, halfD + wallThickness / 2, wallMat);
+
+  // Roof, just above the gantry rail
+  addStaticBox(halfW + wallThickness, 0.1, halfD + wallThickness, 0, height + 0.1, 0, wallMat);
 
   // Subtle angled perimeter bumper rails along unreachable outer edges (right, front-right, back)
   // so spherical capsules and plushies roll back into playable gantry reach instead of getting trapped!
@@ -1037,6 +1041,7 @@ export function createPhysicsWorld(options = {}) {
       transitElapsed = 0;
       loosenSoundFired = false;
       if (nextState === STATES.DROPPING) {
+        countChuteWaits();
         targetHeadY = clawHead.position.y;
         desiredOpen = true;
       } else if (nextState === STATES.GRABBING) {
@@ -1076,18 +1081,37 @@ export function createPhysicsWorld(options = {}) {
     return prize;
   }
 
-  // Prizes the claw cannot realistically grab where they rest, judged by position only: far outside the gantry's
-  // reach, or standing upright in the front right corner, where the arms only land on top. Borderline cases are
+  // Drops a prize has sat through at the chute without going in or being moved away
+  const chuteWaits = new Map(); // prize -> { drops, spot }
+  function countChuteWaits() {
+    const { chute } = CABINET;
+    for (const p of [...chuteWaits.keys()]) if (!prizes.includes(p)) chuteWaits.delete(p);
+    for (const p of prizes) {
+      const { position } = p.body;
+      const atChute = position.x < chute.maxX + 0.05 && position.z > chute.minZ - 0.05;
+      const last = chuteWaits.get(p);
+      if (!atChute) chuteWaits.delete(p);
+      else if (last && last.spot.distanceTo(position) < 0.1) last.drops++;
+      else chuteWaits.set(p, { drops: 1, spot: position.clone() });
+    }
+  }
+
+  // Prizes the claw cannot realistically grab where they rest, judged by position: far outside the gantry's
+  // reach, or standing upright in the front right corner, where the arms only land on top. At the chute a prize
+  // can still be tipped in, so there it counts as jammed only once two drops have not shifted it. Borderline cases are
   // left out. Reads the world without changing it; meant for the idle state.
   const FAR_OUT = 0.36;
   const CORNER = { x: 0.13, z: 0.17, y: 0.55 };
   function getStrandedPrizes() {
     const g = CABINET.gantry;
     const { chute } = CABINET;
-    return prizes.filter(({ body }) => {
+    return prizes.filter((prize) => {
+      const { body } = prize;
       const { x, y, z } = body.position;
       if (body.velocity.length() > 0.05) return false;
-      if (x < chute.maxX && z > chute.minZ) return false; // at the chute it can still be tipped in
+      const wait = chuteWaits.get(prize);
+      if (wait && wait.drops >= 2 && wait.spot.distanceTo(body.position) < 0.1) return true;
+      if (x < chute.maxX && z > chute.minZ) return false;
       const outX = Math.max(0, x - g.maxX, g.homeX - x);
       const outZ = Math.max(0, z - g.homeZ, g.minZ - z);
       const cornered = x - g.maxX > CORNER.x && z - g.homeZ > CORNER.z && y > CORNER.y;

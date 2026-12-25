@@ -4,6 +4,7 @@
 //   node scripts/sim-balance.mjs [--wins 60] [--presets standard,generous,brutal] [--machines kuma,usagi]
 //                                [--mode arcade|skill] [--seed 1] [--jobs 4] [--trace] [--json]
 //                                [--hold 1.2] [--response 0.5]  override the machine's holdScale / gripResponse, for tuning
+//                                [--spec '{"mass":0.9}'] override values of the prize itself
 //                                [--sweep [--grid]] first-play win rate over aim offsets, looking for a one-shot spot
 //                                [--player expert] picks its aim by trial in a copy of the machine
 //                                [--max 60]    give up after this many plays
@@ -115,7 +116,8 @@ export function createSession(machine, presetKey, rng = Math.random) {
 
 function runCell({ machineId, preset, mode, seeds, trace, maxPlays, player, override }) {
   const base = getMachine(machineId);
-  const machine = { ...base, ...override };
+  const { spec, ...rest } = override;
+  const machine = { ...base, ...rest, catalog: base.catalog.map((p) => ({ ...p, ...spec })) };
   let powerRng = makeRng(1);
   const session = createSession(machine, preset, () => powerRng.uniform());
   const { physics, sm, settle } = session;
@@ -187,7 +189,8 @@ function jitterSpawn(physics, rng) {
 function runSweepCell({ machineId, preset, dx, dz, tries, seed, override }) {
   const rng = makeRng(seed);
   const base = getMachine(machineId);
-  const machine = { ...base, ...override };
+  const { spec, ...rest } = override;
+  const machine = { ...base, ...rest, catalog: base.catalog.map((p) => ({ ...p, ...spec })) };
   const { physics, sm, settle } = createSession(machine, preset, rng.uniform);
   let wins = 0;
   let lifts = 0;
@@ -234,7 +237,8 @@ function parseArgs(argv) {
   return args;
 }
 
-const readOverride = ({ hold, response }) => ({
+const readOverride = ({ hold, response, spec }) => ({
+  ...(spec && { spec: JSON.parse(spec) }),
   ...(hold && { holdScale: Number(hold) }),
   ...(response && { gripResponse: Number(response) }),
 });

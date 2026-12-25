@@ -13,11 +13,11 @@ export const CABINET = {
   // Front-left recessed drop chute
   chute: {
     minX: -1.2,
-    maxX: -0.1,
-    minZ: -0.25,
+    maxX: -0.04,
+    minZ: -0.31,
     maxZ: 0.9,
-    centerX: -0.65,
-    centerZ: 0.325,
+    centerX: -0.62,
+    centerZ: 0.295,
     depth: 0.85,          // pit floor at Y = -0.85
     barrierHeight: 0.18,  // clear acrylic retaining lip height above floor
     barrierThickness: 0.032,
@@ -37,9 +37,9 @@ export const CABINET = {
   // Overhead gantry rails & deliberate, authentic Japanese claw speeds
   gantry: {
     railY: 2.06,
-    homeX: -0.63,
+    homeX: -0.62,
     maxX: 0.62,
-    homeZ: 0.34,
+    homeZ: 0.3,
     minZ: -0.28,
     speedX: 0.56,
     speedZ: 0.42,
@@ -216,7 +216,7 @@ export const PRIZE_CATALOG = [
     friction: 0.92,
     restitution: 0.04,
     radius: 0.325,
-    spawn: [0.62, 0.54, -0.2],
+    spawn: [0.62, 0.54, -0.15],
     spawnYaw: 0.15,
     spawnTiltZ: 0.12,
   },
@@ -235,7 +235,7 @@ export const PRIZE_CATALOG = [
     restitution: 0.12,
     dims: [0.56, 0.4, 0.36],
     comOffset: [0.105, -0.03, 0.03],
-    spawn: [0.3, 0.24, 0.55],
+    spawn: [0.3, 0.24, 0.5],
     spawnYaw: -0.24,
   },
   {
@@ -251,7 +251,7 @@ export const PRIZE_CATALOG = [
     restitution: 0.12,
     dims: [0.54, 0.4, 0.34],
     comOffset: [-0.1, -0.03, -0.03],
-    spawn: [0.12, 0.24, -0.35],
+    spawn: [0.02, 0.24, -0.6],
     spawnYaw: -0.40,
   },
 
@@ -268,7 +268,7 @@ export const PRIZE_CATALOG = [
     friction: 0.16,
     restitution: 0.42,
     radius: 0.23,
-    spawn: [0.85, 0.24, 0.45],
+    spawn: [0.8, 0.24, 0.45],
     spawnYaw: 0,
   },
   {
@@ -283,7 +283,7 @@ export const PRIZE_CATALOG = [
     friction: 0.16,
     restitution: 0.42,
     radius: 0.23,
-    spawn: [-0.5, 0.24, -0.5],
+    spawn: [-0.45, 0.24, -0.55],
     spawnYaw: 0.6,
   },
 

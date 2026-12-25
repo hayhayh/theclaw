@@ -880,13 +880,13 @@ function dropOnEmptyBed(x, z) {
 }
 
 test('the arms catch on the chute panels, ramps, walls and bed, and always come free', () => {
-  const clear = dropOnEmptyBed(0.51, 0.02);
+  const clear = dropOnEmptyBed(0.59, 0.02);
   const spots = {
-    'side panel': [[0.44, 0.02], 'panel'],
-    'back panel': [[-0.4, 0.31], 'panel'],
+    'side panel': [[0.5, 0.02], 'panel'],
+    'back panel': [[-0.4, 0.26], 'panel'],
     'back ramp': [[0.3, -0.28], 'wall'],
     'right wall': [[0.62, 0.1], 'wall'],
-    bed: [[0.51, 0.02], 'bed'],
+    bed: [[0.59, 0.02], 'bed'],
   };
   for (const [name, [[x, z], kind]] of Object.entries(spots)) {
     const r = dropOnEmptyBed(x, z);
@@ -918,4 +918,52 @@ test('no drop position jams the claw, throws it about or pushes an arm through t
       assert.ok(!r.hits.some((h) => h.state === STATES.RETURNING && h.kind !== 'wall'), `${at}: caught on the way home`);
     }
   }
+});
+
+test('nothing jams for good in the chute: random drops fall through, and what is left on the panels gets staff help', () => {
+  // Stiff golden contacts once held the cat across the opening with over 1000 N
+  let seed = 11;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const gauss = () => Math.sqrt(-2 * Math.log(rand())) * Math.cos(2 * Math.PI * rand());
+  const { homeX, homeZ } = CABINET.gantry;
+  for (const machine of MACHINES.filter((m) => m.featuredPrizeId)) {
+    const sim = createPhysicsWorld({ machine });
+    let left = 0;
+    for (let n = 0; n < 40; n++) {
+      sim.resetPrizes();
+      sim.setGantryTarget(homeX, homeZ);
+      sim.setClawState(STATES.RETURNING);
+      stepMany(sim, 60);
+      const { body } = sim.getPrizes()[0];
+      body.position.set(homeX, 0.8, homeZ);
+      body.quaternion.set(gauss(), gauss(), gauss(), gauss());
+      body.quaternion.normalize();
+      sim.setClawState(STATES.RELEASING);
+      stepMany(sim, 110);
+      sim.setClawState(STATES.IDLE);
+      for (let i = 0; i < 600 && sim.getPrizes().length; i++) sim.step(1 / 120);
+      if (!sim.getPrizes().length) continue;
+      left++;
+      const force = Math.max(0, ...sim.world.contacts.filter((c) => c.bi === body || c.bj === body).map((c) => c.multiplier));
+      assert.ok(force < 100, `${machine.id} is wedged with ${force.toFixed(0)} N`);
+    }
+    assert.ok(left <= 2, `${machine.id}: ${left} of 40 drops stayed out of the chute`);
+  }
+});
+
+test('a prize that two drops could not shift from the chute is reported as stranded', () => {
+  const sim = createPhysicsWorld({ machine: getMachine('shiba') });
+  const { body } = sim.getPrizes()[0];
+  const hold = () => {
+    body.position.set(-0.5, 0.45, 0.3);
+    body.velocity.setZero();
+  };
+  for (const expected of [0, 1]) {
+    hold();
+    sim.setClawState(STATES.DROPPING);
+    sim.setClawState(STATES.IDLE);
+    assert.equal(sim.getStrandedPrizes().length, expected);
+  }
+  body.position.x -= 0.2;
+  assert.equal(sim.getStrandedPrizes().length, 0, 'A prize that moved gets another chance');
 });
