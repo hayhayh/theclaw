@@ -102,27 +102,74 @@
       hidden
     ></div>
 
-    <!-- PRIZE GET!! Celebration Banner -->
+    <!-- PRIZE GET!! Celebration Showcase Modal -->
     <div
       id="win-banner"
       class="win-banner hidden"
       data-testid="win-banner"
+      data-rarity="Common"
       role="dialog"
+      aria-modal="true"
+      aria-labelledby="win-banner-headline"
       aria-live="assertive"
       aria-hidden="true"
       hidden
     >
-      <div id="win-banner-emblem" class="win-emblem" data-testid="win-banner-emblem">★</div>
-      <div class="win-copy">
-        <div class="win-headline">PRIZE GET!! ★</div>
-        <div class="win-titles">
-          <span id="win-banner-name" class="win-name" data-testid="win-banner-name"></span>
-          <span id="win-banner-jp" class="win-jp" data-testid="win-banner-jp"></span>
+      <div id="win-banner-backdrop" class="win-backdrop" data-testid="win-banner-backdrop"></div>
+      <div class="win-card">
+        <div class="win-sunburst" aria-hidden="true"></div>
+        <div class="win-sparkles" aria-hidden="true">
+          <span class="win-sparkle win-sparkle-1">✦</span>
+          <span class="win-sparkle win-sparkle-2">★</span>
+          <span class="win-sparkle win-sparkle-3">✨</span>
+          <span class="win-sparkle win-sparkle-4">✦</span>
+          <span class="win-sparkle win-sparkle-5">★</span>
+          <span class="win-sparkle win-sparkle-6">✨</span>
         </div>
-        <div class="win-meta">
-          <span id="win-banner-rarity" class="rarity-badge" data-testid="win-banner-rarity"></span>
-          <span class="win-dismiss">Click to dismiss</span>
+
+        <div class="win-header-badge">
+          <div id="win-banner-headline" class="win-headline">★ PRIZE GET!! ★</div>
+          <div class="win-subheader">景品獲得おめでとう!!</div>
         </div>
+
+        <div class="win-emblem-stage">
+          <div class="win-crown" aria-hidden="true">👑</div>
+          <div class="win-emblem-aura" aria-hidden="true"></div>
+          <div id="win-banner-emblem" class="win-emblem" data-testid="win-banner-emblem">★</div>
+        </div>
+
+        <div class="win-copy">
+          <div class="win-badges">
+            <span id="win-banner-rarity" class="rarity-badge" data-testid="win-banner-rarity"></span>
+            <span id="win-banner-status" class="win-status-badge" data-testid="win-banner-status"></span>
+          </div>
+          <div class="win-titles">
+            <span id="win-banner-name" class="win-name" data-testid="win-banner-name"></span>
+            <span id="win-banner-jp" class="win-jp" data-testid="win-banner-jp"></span>
+          </div>
+          <div id="win-banner-progress-wrap" class="win-progress-wrap">
+            <div class="win-progress-track">
+              <div id="win-banner-progress-fill" class="win-progress-fill" data-testid="win-banner-progress-fill"></div>
+            </div>
+            <div id="win-banner-progress-text" class="win-progress-text" data-testid="win-banner-progress-text"></div>
+          </div>
+        </div>
+
+        <div class="win-actions">
+          <button
+            id="btn-win-play-again"
+            class="win-btn win-btn-primary"
+            data-testid="btn-win-play-again"
+            type="button"
+          >PLAY AGAIN! ★</button>
+          <button
+            id="btn-win-open-shelf"
+            class="win-btn win-btn-secondary"
+            data-testid="btn-win-open-shelf"
+            type="button"
+          >VIEW TROPHY SHELF</button>
+        </div>
+        <div class="win-dismiss">Click outside to dismiss</div>
       </div>
     </div>
 

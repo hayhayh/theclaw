@@ -1,24 +1,73 @@
-const DEFAULT_MASTER_VOLUME = 0.7;
+const DEFAULT_MASTER_VOLUME = 0.85;
 
 const MOTOR_PRESETS = {
   X: {
-    mainFreq: 92,
-    subFreq: 46,
-    filterFreq: 340,
-    lfoFreq: 9.5
+    mainFreq: 185,
+    subFreq: 370,
+    filterFreq: 950,
+    lfoFreq: 14,
+    gain: 0.22
   },
   Z: {
-    mainFreq: 108,
-    subFreq: 54,
-    filterFreq: 420,
-    lfoFreq: 11.5
+    mainFreq: 225,
+    subFreq: 450,
+    filterFreq: 1150,
+    lfoFreq: 17,
+    gain: 0.22
   },
   RETURN: {
-    mainFreq: 118,
-    subFreq: 59,
-    filterFreq: 490,
-    lfoFreq: 13.5
+    mainFreq: 260,
+    subFreq: 520,
+    filterFreq: 1350,
+    lfoFreq: 20,
+    gain: 0.20
   }
+};
+
+const BGM_BPM = 132;
+const BGM_STEP_SEC = 60 / BGM_BPM / 2;
+const BGM_LOOKAHEAD_SEC = 0.16;
+const BGM_SCHEDULER_MS = 50;
+
+// 16-step bright C-major UFO Catcher / Namco Clena synth-pop melody
+const BGM_LEAD_NOTES = [
+  523.25, 659.25, 783.99, 880.00, 783.99, 659.25, 587.33, 659.25,
+  698.46, 880.00, 783.99, 659.25, 587.33, 523.25, 587.33, 783.99
+];
+
+// Light marimba bass in audible mid-range (>= 261Hz)
+const BGM_BASS_NOTES = [
+  261.63, null, 392.00, null, 261.63, null, 329.63, null,
+  349.23, null, 261.63, null, 293.66, null, 392.00, null
+];
+
+// Sparkle off-beat chime pips on odd steps
+const BGM_SPARKLE_NOTES = [
+  null, 1046.50, null, 1318.51, null, 1567.98, null, 1760.00,
+  null, 1567.98, null, 1318.51, null, 1174.66, null, 1567.98
+];
+
+const CLAW_TONE_STEPS = {
+  DROP: [
+    { freq: 987.77, offset: 0.00 },
+    { freq: 880.00, offset: 0.16 },
+    { freq: 783.99, offset: 0.32 },
+    { freq: 659.25, offset: 0.48 },
+    { freq: 587.33, offset: 0.68 },
+    { freq: 523.25, offset: 0.88 },
+    { freq: 440.00, offset: 1.08 },
+    { freq: 392.00, offset: 1.28 }
+  ],
+  LIFT: [
+    { freq: 392.00, offset: 0.00 },
+    { freq: 440.00, offset: 0.18 },
+    { freq: 523.25, offset: 0.36 },
+    { freq: 587.33, offset: 0.56 },
+    { freq: 659.25, offset: 0.78 },
+    { freq: 783.99, offset: 1.00 },
+    { freq: 880.00, offset: 1.24 },
+    { freq: 987.77, offset: 1.48 }
+  ]
 };
 
 function resolveAudioContextClass(options) {
@@ -131,7 +180,7 @@ function rampLoopStop(ctx, loopState) {
 }
 
 /**
- * Creates a procedural Web Audio API sound synthesizer for the claw machine.
+ * Creates a procedural Web Audio API sound synthesizer for the Japanese arcade claw machine.
  * All methods are safe to call before unlock(), when AudioContext is unavailable,
  * when muted, or after dispose().
  */
@@ -143,12 +192,114 @@ export function createAudioEngine(options = {}) {
 
   let ctx = null;
   let masterGain = null;
+  let bgmGain = null;
   let muted = false;
   let activeMotor = null;
   let activeClawTone = null;
+  let bgmDesired = false;
+  let bgmTimer = null;
+  let bgmNextNoteTime = 0;
+  let bgmStep = 0;
+
+  function ensureResumed() {
+    if (ctx && ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+      try {
+        Promise.resolve(ctx.resume()).catch(() => {});
+      } catch {
+        // Ignore synchronous resume errors.
+      }
+    }
+  }
 
   function canPlay() {
-    return Boolean(ctx && masterGain && ctx.state !== 'closed' && !muted);
+    if (!ctx || !masterGain || ctx.state === 'closed') return false;
+    if (muted) return false;
+    ensureResumed();
+    return true;
+  }
+
+  function scheduleBgmStep(stepIndex, time) {
+    if (!bgmGain || !ctx || ctx.state === 'closed') return;
+
+    const leadFreq = BGM_LEAD_NOTES[stepIndex];
+    if (leadFreq) {
+      scheduleTone(ctx, bgmGain, {
+        type: 'square',
+        freq: leadFreq,
+        startTime: time,
+        duration: 0.16,
+        attack: 0.006,
+        peakGain: 0.09,
+        filterType: 'lowpass',
+        filterFreq: 2400
+      });
+    }
+
+    const bassFreq = BGM_BASS_NOTES[stepIndex];
+    if (bassFreq) {
+      scheduleTone(ctx, bgmGain, {
+        type: 'triangle',
+        freq: bassFreq,
+        startTime: time,
+        duration: 0.15,
+        attack: 0.005,
+        peakGain: 0.06
+      });
+    }
+
+    const sparkleFreq = BGM_SPARKLE_NOTES[stepIndex];
+    if (sparkleFreq) {
+      scheduleTone(ctx, bgmGain, {
+        type: 'triangle',
+        freq: sparkleFreq,
+        startTime: time + BGM_STEP_SEC * 0.5,
+        duration: 0.055,
+        attack: 0.002,
+        peakGain: 0.035
+      });
+    }
+  }
+
+  function scheduleBgmLookahead() {
+    if (!bgmDesired || !canPlay()) return;
+    if (bgmNextNoteTime < ctx.currentTime - 0.5) {
+      bgmNextNoteTime = ctx.currentTime + 0.02;
+    }
+    while (bgmNextNoteTime < ctx.currentTime + BGM_LOOKAHEAD_SEC) {
+      scheduleBgmStep(bgmStep, bgmNextNoteTime);
+      bgmNextNoteTime += BGM_STEP_SEC;
+      bgmStep = (bgmStep + 1) % BGM_LEAD_NOTES.length;
+    }
+  }
+
+  function stopBgmScheduler() {
+    if (bgmTimer !== null) {
+      clearInterval(bgmTimer);
+      bgmTimer = null;
+    }
+    if (bgmGain && ctx && ctx.state !== 'closed') {
+      const now = ctx.currentTime;
+      try {
+        bgmGain.gain.cancelScheduledValues(now);
+        bgmGain.gain.setValueAtTime(Math.max(0.0001, bgmGain.gain.value || 0.0001), now);
+        bgmGain.gain.linearRampToValueAtTime(0.0001, now + 0.04);
+      } catch {
+        // Ignore scheduling errors on teardown.
+      }
+    }
+  }
+
+  function startBgmScheduler() {
+    if (bgmTimer !== null || !bgmDesired || !canPlay()) return;
+    const now = ctx.currentTime;
+    if (bgmGain) {
+      bgmGain.gain.cancelScheduledValues(now);
+      bgmGain.gain.setValueAtTime(1.0, now);
+    }
+    bgmNextNoteTime = now + 0.02;
+    bgmStep = 0;
+    scheduleBgmLookahead();
+    bgmTimer = setInterval(scheduleBgmLookahead, BGM_SCHEDULER_MS);
   }
 
   function unlock() {
@@ -160,19 +311,22 @@ export function createAudioEngine(options = {}) {
         masterGain = ctx.createGain();
         masterGain.gain.setValueAtTime(muted ? 0 : masterVolume, ctx.currentTime);
         masterGain.connect(ctx.destination);
+
+        bgmGain = ctx.createGain();
+        bgmGain.gain.setValueAtTime(1.0, ctx.currentTime);
+        bgmGain.connect(masterGain);
       } catch {
         ctx = null;
         masterGain = null;
+        bgmGain = null;
         return;
       }
     }
 
-    if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
-      try {
-        Promise.resolve(ctx.resume()).catch(() => {});
-      } catch {
-        // Ignore synchronous resume errors.
-      }
+    ensureResumed();
+
+    if (bgmDesired && !muted) {
+      startBgmScheduler();
     }
   }
 
@@ -181,14 +335,32 @@ export function createAudioEngine(options = {}) {
     if (muted) {
       stopMotor();
       stopClawTone();
+      stopBgmScheduler();
     }
     if (ctx && masterGain && ctx.state !== 'closed') {
       masterGain.gain.setValueAtTime(muted ? 0 : masterVolume, ctx.currentTime);
+    }
+    if (!muted && bgmDesired) {
+      startBgmScheduler();
     }
   }
 
   function isMuted() {
     return muted;
+  }
+
+  function startBgm() {
+    bgmDesired = true;
+    startBgmScheduler();
+  }
+
+  function stopBgm() {
+    bgmDesired = false;
+    stopBgmScheduler();
+  }
+
+  function isBgmPlaying() {
+    return Boolean(bgmTimer !== null && !muted && ctx && ctx.state !== 'closed');
   }
 
   function startMotor(axis = 'X') {
@@ -208,6 +380,8 @@ export function createAudioEngine(options = {}) {
       activeMotor.filter.frequency.linearRampToValueAtTime(preset.filterFreq, rampEnd);
       activeMotor.lfoOsc.frequency.setValueAtTime(activeMotor.lfoOsc.frequency.value, now);
       activeMotor.lfoOsc.frequency.linearRampToValueAtTime(preset.lfoFreq, rampEnd);
+      activeMotor.gain.gain.setValueAtTime(activeMotor.gain.gain.value, now);
+      activeMotor.gain.gain.linearRampToValueAtTime(preset.gain, rampEnd);
       activeMotor.axis = normalizedAxis;
       return;
     }
@@ -225,16 +399,16 @@ export function createAudioEngine(options = {}) {
     lfoOsc.frequency.setValueAtTime(preset.lfoFreq, now);
 
     const lfoGain = ctx.createGain();
-    lfoGain.gain.setValueAtTime(5.5, now);
+    lfoGain.gain.setValueAtTime(8.5, now);
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(preset.filterFreq, now);
-    filter.Q.setValueAtTime(1.8, now);
+    filter.Q.setValueAtTime(2.0, now);
 
     const motorGain = ctx.createGain();
     motorGain.gain.setValueAtTime(0.0001, now);
-    motorGain.gain.linearRampToValueAtTime(0.14, now + 0.04);
+    motorGain.gain.linearRampToValueAtTime(preset.gain, now + 0.04);
 
     lfoOsc.connect(lfoGain);
     lfoGain.connect(mainOsc.frequency);
@@ -275,39 +449,29 @@ export function createAudioEngine(options = {}) {
     }
 
     const now = ctx.currentTime;
+    const steps = CLAW_TONE_STEPS[normalizedMode];
     const mainOsc = ctx.createOscillator();
     const lfoOsc = ctx.createOscillator();
     const lfoGain = ctx.createGain();
     const filter = ctx.createBiquadFilter();
     const toneGain = ctx.createGain();
 
-    filter.type = 'lowpass';
-    filter.Q.setValueAtTime(1.4, now);
-
-    if (normalizedMode === 'DROP') {
-      mainOsc.type = 'triangle';
-      mainOsc.frequency.setValueAtTime(640, now);
-      mainOsc.frequency.linearRampToValueAtTime(460, now + 0.35);
-      mainOsc.frequency.linearRampToValueAtTime(300, now + 0.75);
-      mainOsc.frequency.linearRampToValueAtTime(165, now + 1.35);
-      filter.frequency.setValueAtTime(1600, now);
-      lfoOsc.type = 'sine';
-      lfoOsc.frequency.setValueAtTime(7.5, now);
-      lfoGain.gain.setValueAtTime(14, now);
-    } else {
-      mainOsc.type = 'triangle';
-      mainOsc.frequency.setValueAtTime(210, now);
-      mainOsc.frequency.linearRampToValueAtTime(310, now + 0.45);
-      mainOsc.frequency.linearRampToValueAtTime(430, now + 0.95);
-      mainOsc.frequency.linearRampToValueAtTime(580, now + 1.55);
-      filter.frequency.setValueAtTime(1900, now);
-      lfoOsc.type = 'sine';
-      lfoOsc.frequency.setValueAtTime(6.5, now);
-      lfoGain.gain.setValueAtTime(9, now);
+    mainOsc.type = 'square';
+    mainOsc.frequency.setValueAtTime(steps[0].freq, now);
+    for (let i = 1; i < steps.length; i += 1) {
+      mainOsc.frequency.linearRampToValueAtTime(steps[i].freq, now + steps[i].offset);
     }
 
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(normalizedMode === 'DROP' ? 2300 : 2500, now);
+    filter.Q.setValueAtTime(1.5, now);
+
+    lfoOsc.type = 'sine';
+    lfoOsc.frequency.setValueAtTime(normalizedMode === 'DROP' ? 14 : 12, now);
+    lfoGain.gain.setValueAtTime(normalizedMode === 'DROP' ? 22 : 18, now);
+
     toneGain.gain.setValueAtTime(0.0001, now);
-    toneGain.gain.linearRampToValueAtTime(0.13, now + 0.04);
+    toneGain.gain.linearRampToValueAtTime(0.24, now + 0.04);
 
     lfoOsc.connect(lfoGain);
     lfoGain.connect(mainOsc.frequency);
@@ -339,21 +503,21 @@ export function createAudioEngine(options = {}) {
 
     scheduleNoiseBurst(ctx, masterGain, {
       startTime: now,
-      duration: 0.04,
-      peakGain: 0.28,
+      duration: 0.042,
+      peakGain: 0.34,
       filterType: 'bandpass',
-      filterFreq: 2100,
+      filterFreq: 2400,
       filterQ: 2.4
     });
 
     scheduleTone(ctx, masterGain, {
       type: 'triangle',
-      freq: 540,
-      endFreq: 230,
+      freq: 620,
+      endFreq: 240,
       startTime: now,
-      duration: 0.065,
+      duration: 0.07,
       attack: 0.002,
-      peakGain: 0.26
+      peakGain: 0.36
     });
   }
 
@@ -361,49 +525,42 @@ export function createAudioEngine(options = {}) {
     if (!canPlay()) return;
     const now = ctx.currentTime;
 
-    // Soft crisp plastic/metal tap (high-mid bandpass ping ~680Hz, 40ms)
     scheduleTone(ctx, masterGain, {
       type: 'triangle',
-      freq: 680,
-      endFreq: 540,
+      freq: 780,
+      endFreq: 560,
       startTime: now,
-      duration: 0.04,
+      duration: 0.045,
       attack: 0.002,
-      peakGain: 0.14,
+      peakGain: 0.20,
       filterType: 'bandpass',
-      filterFreq: 680,
-      filterQ: 2.2
+      filterFreq: 780,
+      filterQ: 2.0
     });
   }
 
   function playNearMiss() {
     if (!canPlay()) return;
     const now = ctx.currentTime;
+    const steps = [
+      { freq: 329.63, endFreq: 311.13, offset: 0.00, dur: 0.10, peakGain: 0.24 }, // E4
+      { freq: 293.66, endFreq: 277.18, offset: 0.10, dur: 0.10, peakGain: 0.23 }, // D4
+      { freq: 261.63, endFreq: 220.00, offset: 0.20, dur: 0.16, peakGain: 0.22 }  // C4
+    ];
 
-    // Playful two-step downward arcade "aww / oshii!" sigh (~440Hz -> 330Hz -> 240Hz, 260ms)
-    scheduleTone(ctx, masterGain, {
-      type: 'triangle',
-      freq: 440,
-      endFreq: 330,
-      startTime: now,
-      duration: 0.12,
-      attack: 0.008,
-      peakGain: 0.15,
-      filterType: 'lowpass',
-      filterFreq: 1600
-    });
-
-    scheduleTone(ctx, masterGain, {
-      type: 'triangle',
-      freq: 330,
-      endFreq: 240,
-      startTime: now + 0.12,
-      duration: 0.14,
-      attack: 0.008,
-      peakGain: 0.14,
-      filterType: 'lowpass',
-      filterFreq: 1300
-    });
+    for (const step of steps) {
+      scheduleTone(ctx, masterGain, {
+        type: 'triangle',
+        freq: step.freq,
+        endFreq: step.endFreq,
+        startTime: now + step.offset,
+        duration: step.dur,
+        attack: 0.008,
+        peakGain: step.peakGain,
+        filterType: 'lowpass',
+        filterFreq: 1800
+      });
+    }
   }
 
   function playChuteThud(intensity = 1) {
@@ -413,27 +570,35 @@ export function createAudioEngine(options = {}) {
 
     scheduleTone(ctx, masterGain, {
       type: 'sine',
-      freq: 130,
-      endFreq: 38,
+      freq: 165,
+      endFreq: 42,
       startTime: now,
-      duration: 0.19,
+      duration: 0.20,
       attack: 0.004,
-      peakGain: Math.min(0.6, 0.36 * clamped)
+      peakGain: Math.min(0.55, 0.38 * clamped)
     });
 
     scheduleNoiseBurst(ctx, masterGain, {
       startTime: now,
-      duration: 0.13,
-      peakGain: Math.min(0.45, 0.24 * clamped),
+      duration: 0.14,
+      peakGain: Math.min(0.45, 0.28 * clamped),
       filterType: 'lowpass',
-      filterFreq: 280,
-      filterQ: 1.0
+      filterFreq: 420,
+      filterQ: 1.2
     });
   }
 
   function playWinJingle() {
     if (!canPlay()) return;
     const now = ctx.currentTime;
+
+    if (bgmGain) {
+      bgmGain.gain.cancelScheduledValues(now);
+      bgmGain.gain.setValueAtTime(bgmGain.gain.value || 1.0, now);
+      bgmGain.gain.linearRampToValueAtTime(0.18, now + 0.04);
+      bgmGain.gain.setValueAtTime(0.18, now + 1.25);
+      bgmGain.gain.linearRampToValueAtTime(1.0, now + 1.65);
+    }
 
     const melody = [
       { freq: 523.25, offset: 0.00, dur: 0.09 },  // C5
@@ -444,7 +609,7 @@ export function createAudioEngine(options = {}) {
       { freq: 1046.50, offset: 0.47, dur: 0.09 }, // C6
       { freq: 1174.66, offset: 0.56, dur: 0.09 }, // D6
       { freq: 1318.51, offset: 0.65, dur: 0.11 }, // E6
-      { freq: 1567.98, offset: 0.77, dur: 0.34 }  // G6
+      { freq: 1567.98, offset: 0.77, dur: 0.38 }  // G6
     ];
 
     for (const note of melody) {
@@ -453,17 +618,17 @@ export function createAudioEngine(options = {}) {
         freq: note.freq,
         startTime: now + note.offset,
         duration: note.dur,
-        attack: 0.006,
-        peakGain: 0.13,
+        attack: 0.005,
+        peakGain: 0.24,
         filterType: 'lowpass',
-        filterFreq: 2900
+        filterFreq: 2800
       });
     }
 
     const chordStabs = [
-      { freqs: [261.63, 329.63, 392.0], offset: 0.24, dur: 0.16 }, // C major
-      { freqs: [392.0, 493.88, 587.33], offset: 0.56, dur: 0.14 }, // G major
-      { freqs: [523.25, 659.25, 783.99], offset: 0.77, dur: 0.34 } // C major high
+      { freqs: [261.63, 329.63, 392.00], offset: 0.24, dur: 0.16 }, // C major
+      { freqs: [392.00, 493.88, 587.33], offset: 0.56, dur: 0.15 }, // G major
+      { freqs: [523.25, 659.25, 783.99], offset: 0.77, dur: 0.38 }  // C major high
     ];
 
     for (const chord of chordStabs) {
@@ -473,50 +638,65 @@ export function createAudioEngine(options = {}) {
           freq,
           startTime: now + chord.offset,
           duration: chord.dur,
-          attack: 0.008,
-          peakGain: 0.09
+          attack: 0.006,
+          peakGain: 0.16
         });
       }
     }
+
+    // High sparkle chime accents
+    scheduleTone(ctx, masterGain, {
+      type: 'triangle',
+      freq: 2093.00,
+      startTime: now + 0.80,
+      duration: 0.22,
+      attack: 0.003,
+      peakGain: 0.14
+    });
+    scheduleTone(ctx, masterGain, {
+      type: 'triangle',
+      freq: 1567.98,
+      startTime: now + 0.94,
+      duration: 0.24,
+      attack: 0.003,
+      peakGain: 0.12
+    });
   }
 
   function playCoinInsert() {
     if (!canPlay()) return;
     const now = ctx.currentTime;
 
-    // Metallic coin clink
+    // Crisp metallic 100-yen coin clink
     scheduleTone(ctx, masterGain, {
       type: 'triangle',
-      freq: 3520,
-      endFreq: 3180,
+      freq: 2637.02,
+      endFreq: 2349.32,
       startTime: now,
-      duration: 0.045,
+      duration: 0.04,
       attack: 0.001,
-      peakGain: 0.14
+      peakGain: 0.22
     });
 
-    // Two-tone arcade credit chime: B5 -> E6
-    scheduleTone(ctx, masterGain, {
-      type: 'square',
-      freq: 987.77,
-      startTime: now + 0.045,
-      duration: 0.09,
-      attack: 0.004,
-      peakGain: 0.14,
-      filterType: 'lowpass',
-      filterFreq: 3200
-    });
+    // Bright Japanese arcade credit chime: B5 -> E6 -> B6
+    const notes = [
+      { freq: 987.77, offset: 0.04, dur: 0.075, peakGain: 0.26 },
+      { freq: 1318.51, offset: 0.11, dur: 0.075, peakGain: 0.27 },
+      { freq: 1975.53, offset: 0.18, dur: 0.19, peakGain: 0.28 }
+    ];
 
-    scheduleTone(ctx, masterGain, {
-      type: 'square',
-      freq: 1318.51,
-      startTime: now + 0.135,
-      duration: 0.18,
-      attack: 0.004,
-      peakGain: 0.16,
-      filterType: 'lowpass',
-      filterFreq: 3400
-    });
+    for (const note of notes) {
+      scheduleTone(ctx, masterGain, {
+        type: 'square',
+        freq: note.freq,
+        startTime: now + note.offset,
+        duration: note.dur,
+        attack: 0.003,
+        peakGain: note.peakGain,
+        filterType: 'lowpass',
+        filterFreq: 2800
+      });
+    }
   }
 
   function playButtonClick() {
@@ -526,20 +706,21 @@ export function createAudioEngine(options = {}) {
     scheduleNoiseBurst(ctx, masterGain, {
       startTime: now,
       duration: 0.018,
-      peakGain: 0.16,
+      peakGain: 0.22,
       filterType: 'bandpass',
       filterFreq: 2600,
       filterQ: 2.0
     });
 
     scheduleTone(ctx, masterGain, {
-      type: 'triangle',
-      freq: 1350,
-      endFreq: 420,
+      type: 'square',
+      freq: 1046.50,
       startTime: now,
-      duration: 0.024,
-      attack: 0.001,
-      peakGain: 0.15
+      duration: 0.045,
+      attack: 0.002,
+      peakGain: 0.28,
+      filterType: 'lowpass',
+      filterFreq: 2800
     });
   }
 
@@ -549,45 +730,51 @@ export function createAudioEngine(options = {}) {
 
     scheduleTone(ctx, masterGain, {
       type: 'sawtooth',
-      freq: 190,
+      freq: 260,
+      endFreq: 235,
       startTime: now,
       duration: 0.09,
-      attack: 0.004,
-      peakGain: 0.15,
+      attack: 0.003,
+      peakGain: 0.28,
       filterType: 'lowpass',
-      filterFreq: 720
+      filterFreq: 1800
     });
 
     scheduleTone(ctx, masterGain, {
       type: 'sawtooth',
-      freq: 150,
+      freq: 195,
+      endFreq: 175,
       startTime: now + 0.11,
-      duration: 0.12,
-      attack: 0.004,
-      peakGain: 0.16,
+      duration: 0.13,
+      attack: 0.003,
+      peakGain: 0.28,
       filterType: 'lowpass',
-      filterFreq: 680
+      filterFreq: 1600
     });
   }
 
   function playStaffReset() {
     if (!canPlay()) return;
     const now = ctx.currentTime;
-    const notes = [523.25, 659.25, 783.99, 1046.50];
+    const notes = [523.25, 659.25, 783.99, 1046.50, 1318.51];
 
     notes.forEach((freq, idx) => {
       scheduleTone(ctx, masterGain, {
-        type: 'triangle',
+        type: 'square',
         freq,
-        startTime: now + idx * 0.055,
+        startTime: now + idx * 0.05,
         duration: 0.11,
-        attack: 0.004,
-        peakGain: 0.16
+        attack: 0.003,
+        peakGain: 0.24,
+        filterType: 'lowpass',
+        filterFreq: 2800
       });
     });
   }
 
   function dispose() {
+    bgmDesired = false;
+    stopBgmScheduler();
     stopMotor();
     stopClawTone();
     if (ctx && ctx.state !== 'closed' && typeof ctx.close === 'function') {
@@ -599,12 +786,16 @@ export function createAudioEngine(options = {}) {
     }
     ctx = null;
     masterGain = null;
+    bgmGain = null;
   }
 
   return {
     unlock,
     setMuted,
     isMuted,
+    startBgm,
+    stopBgm,
+    isBgmPlaying,
     startMotor,
     stopMotor,
     startClawTone,

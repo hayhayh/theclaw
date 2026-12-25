@@ -17,12 +17,48 @@ const STATUS_LABELS = Object.freeze({
   [STATES.RELEASING]: 'RELEASING',
 });
 
-const TYPE_GLYPHS = Object.freeze({
-  box: '◈',
-  plushie: '♥',
-  capsule: '●',
-  golden: '★',
-});
+function renderPlushieSvg(item, won, accent, stroke, fillSoft, fillAccent, dash) {
+  const species = item.species ?? 'bear';
+  const mouth = won
+    ? `<ellipse cx="14" cy="17.2" rx="2.7" ry="1.9" fill="${accent}"/><circle cx="11.2" cy="14.4" r="1.15" fill="#ffffff"/><circle cx="16.8" cy="14.4" r="1.15" fill="#ffffff"/><path d="M12.7 17.1c.7.9 1.9.9 2.6 0" stroke="#1e293b" stroke-width="1.2" stroke-linecap="round"/>`
+    : `<path d="M11 15h1.5m3 0H17" stroke="${stroke}" stroke-width="1.5" stroke-linecap="round"/>`;
+
+  switch (species) {
+    case 'shiba':
+      return `<svg viewBox="0 0 28 28" width="28" height="28" fill="none" aria-hidden="true">
+        <path d="M6.8 11.4L8.1 5.1l4.4 3.4M21.2 11.4l-1.3-6.3-4.4 3.4" fill="${fillAccent}" stroke="${stroke}" stroke-width="1.7" stroke-linejoin="round"${dash}/>
+        <ellipse cx="14" cy="15.8" rx="8.4" ry="7.1" fill="${fillSoft}" stroke="${stroke}" stroke-width="1.8"${dash}/>
+        ${won ? `<path d="M6.4 16.4c2.4-1.2 5-.4 7.6 1 2.6-1.4 5.2-2.2 7.6-1-.5 3.6-3.7 6.3-7.6 6.3s-7.1-2.7-7.6-6.3Z" fill="${accent}" opacity="0.9"/><circle cx="11" cy="14" r="1.15" fill="#ffffff"/><circle cx="17" cy="14" r="1.15" fill="#ffffff"/><circle cx="14" cy="16.3" r="1.1" fill="#1e293b"/><path d="M12.6 18c.7.7 2.1.7 2.8 0" stroke="#1e293b" stroke-width="1.2" stroke-linecap="round"/>` : `<path d="M11 15h1.5m3 0H17" stroke="${stroke}" stroke-width="1.5" stroke-linecap="round"/>`}
+      </svg>`;
+    case 'bunny':
+      return `<svg viewBox="0 0 28 28" width="28" height="28" fill="none" aria-hidden="true">
+        <ellipse cx="10.2" cy="7.2" rx="2.3" ry="4.9" transform="rotate(-10 10.2 7.2)" fill="${fillAccent}" stroke="${stroke}" stroke-width="1.6"${dash}/>
+        <ellipse cx="17.8" cy="7.2" rx="2.3" ry="4.9" transform="rotate(10 17.8 7.2)" fill="${fillAccent}" stroke="${stroke}" stroke-width="1.6"${dash}/>
+        <ellipse cx="14" cy="16.8" rx="7.9" ry="6.6" fill="${fillSoft}" stroke="${stroke}" stroke-width="1.8"${dash}/>
+        ${mouth}
+      </svg>`;
+    case 'frog':
+      return `<svg viewBox="0 0 28 28" width="28" height="28" fill="none" aria-hidden="true">
+        <circle cx="9.2" cy="9.6" r="3.1" fill="${fillAccent}" stroke="${stroke}" stroke-width="1.7"${dash}/>
+        <circle cx="18.8" cy="9.6" r="3.1" fill="${fillAccent}" stroke="${stroke}" stroke-width="1.7"${dash}/>
+        <ellipse cx="14" cy="16.2" rx="8.6" ry="6.6" fill="${fillSoft}" stroke="${stroke}" stroke-width="1.8"${dash}/>
+        ${won ? `<circle cx="9.2" cy="9.6" r="1.25" fill="#1e293b"/><circle cx="18.8" cy="9.6" r="1.25" fill="#1e293b"/><ellipse cx="14" cy="18.2" rx="4.8" ry="2.6" fill="${accent}" opacity="0.88"/><path d="M10.2 15.8c2.2 1.8 5.4 1.8 7.6 0" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round"/>` : `<path d="M10.8 16.4h6.4" stroke="${stroke}" stroke-width="1.5" stroke-linecap="round"/>`}
+      </svg>`;
+    case 'penguin':
+      return `<svg viewBox="0 0 28 28" width="28" height="28" fill="none" aria-hidden="true">
+        <ellipse cx="14" cy="14.5" rx="8.4" ry="8.8" fill="${fillSoft}" stroke="${stroke}" stroke-width="1.8"${dash}/>
+        ${won ? `<ellipse cx="14" cy="16.6" rx="5.8" ry="5.6" fill="${accent}" opacity="0.92"/><circle cx="10.8" cy="12.2" r="1.15" fill="#ffffff"/><circle cx="17.2" cy="12.2" r="1.15" fill="#ffffff"/><path d="M12.2 13.8h3.6L14 16.2l-1.8-2.4Z" fill="#fbbf24" stroke="#ffffff" stroke-width="0.9" stroke-linejoin="round"/>` : `<path d="M11 13.5h1.5m3 0H17" stroke="${stroke}" stroke-width="1.5" stroke-linecap="round"/>`}
+      </svg>`;
+    case 'bear':
+    default:
+      return `<svg viewBox="0 0 28 28" width="28" height="28" fill="none" aria-hidden="true">
+        <circle cx="8.5" cy="8.5" r="3.2" fill="${fillAccent}" stroke="${stroke}" stroke-width="1.7"${dash}/>
+        <circle cx="19.5" cy="8.5" r="3.2" fill="${fillAccent}" stroke="${stroke}" stroke-width="1.7"${dash}/>
+        <ellipse cx="14" cy="15.5" rx="8.2" ry="7.2" fill="${fillSoft}" stroke="${stroke}" stroke-width="1.8"${dash}/>
+        ${mouth}
+      </svg>`;
+  }
+}
 
 function renderPrizeSvg(item, won) {
   const accent = won ? (item.accent ?? '#ffffff') : 'currentColor';
@@ -40,12 +76,7 @@ function renderPrizeSvg(item, won) {
         <path d="M11 6l3-2.5L17 6" stroke="${stroke}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>`;
     case 'plushie':
-      return `<svg viewBox="0 0 28 28" width="28" height="28" fill="none" aria-hidden="true">
-        <circle cx="8.5" cy="8.5" r="3.2" fill="${fillAccent}" stroke="${stroke}" stroke-width="1.7"${dash}/>
-        <circle cx="19.5" cy="8.5" r="3.2" fill="${fillAccent}" stroke="${stroke}" stroke-width="1.7"${dash}/>
-        <ellipse cx="14" cy="15.5" rx="8.2" ry="7.2" fill="${fillSoft}" stroke="${stroke}" stroke-width="1.8"${dash}/>
-        ${won ? `<circle cx="11.2" cy="14.5" r="1.15" fill="#ffffff"/><circle cx="16.8" cy="14.5" r="1.15" fill="#ffffff"/><ellipse cx="14" cy="17.2" rx="2.6" ry="1.8" fill="${accent}"/><path d="M12.8 17c.7.9 1.7.9 2.4 0" stroke="#1e293b" stroke-width="1.2" stroke-linecap="round"/>` : `<path d="M11 15h1.5m3 0H17" stroke="${stroke}" stroke-width="1.5" stroke-linecap="round"/>`}
-      </svg>`;
+      return renderPlushieSvg(item, won, accent, stroke, fillSoft, fillAccent, dash);
     case 'capsule':
       return `<svg viewBox="0 0 28 28" width="28" height="28" fill="none" aria-hidden="true">
         <circle cx="14" cy="14" r="9.2" fill="${fillSoft}" stroke="${stroke}" stroke-width="1.8"${dash}/>
@@ -184,7 +215,7 @@ function bindHoldButton(btn, onDown, onUp) {
  */
 export function createUI(callbacks = {}, options = {}) {
   const doc = options.document ?? globalThis.document;
-  const winBannerDurationMs = options.winBannerDurationMs ?? 3600;
+  const winBannerDurationMs = options.winBannerDurationMs ?? 12000;
   const toastDurationMs = options.toastDurationMs ?? 2400;
 
   const statusPill = doc.getElementById('status-pill');
@@ -205,10 +236,16 @@ export function createUI(callbacks = {}, options = {}) {
   const btnMoveZ = doc.getElementById('btn-move-z');
 
   const winBanner = doc.getElementById('win-banner');
+  const winBannerBackdrop = doc.getElementById('win-banner-backdrop');
   const winBannerName = doc.getElementById('win-banner-name');
   const winBannerJp = doc.getElementById('win-banner-jp');
   const winBannerRarity = doc.getElementById('win-banner-rarity');
   const winBannerEmblem = doc.getElementById('win-banner-emblem');
+  const winBannerStatus = doc.getElementById('win-banner-status');
+  const winBannerProgressFill = doc.getElementById('win-banner-progress-fill');
+  const winBannerProgressText = doc.getElementById('win-banner-progress-text');
+  const btnWinPlayAgain = doc.getElementById('btn-win-play-again');
+  const btnWinOpenShelf = doc.getElementById('btn-win-open-shelf');
 
   const arcadeToast = doc.getElementById('arcade-toast');
 
@@ -234,6 +271,10 @@ export function createUI(callbacks = {}, options = {}) {
   let operatorOpen = false;
   let winBannerTimer = null;
   let toastTimer = null;
+  let lastTotalWins = null;
+  let lastCollectedCount = null;
+  let lastTotalCatalog = null;
+  let lastPrizeCounts = new Map();
 
   const holdX = bindHoldButton(btnMoveX, callbacks.onButton1Down, callbacks.onButton1Up);
   const holdZ = bindHoldButton(btnMoveZ, callbacks.onButton2Down, callbacks.onButton2Up);
@@ -250,12 +291,32 @@ export function createUI(callbacks = {}, options = {}) {
   btnCloseOperator?.addEventListener('click', () => setOperatorOpen(false));
 
   doc.addEventListener?.('keydown', (e) => {
-    if (e.key === 'Escape' && trophyModal && !trophyModal.hidden) {
+    if (e.key !== 'Escape') return;
+    if (trophyModal && !trophyModal.hidden) {
       closeTrophyShelf();
+    } else if (winBanner && !winBanner.hidden) {
+      hideWinBanner();
     }
   });
 
-  winBanner?.addEventListener('click', () => hideWinBanner());
+  winBannerBackdrop?.addEventListener('click', (e) => {
+    e?.stopPropagation?.();
+    hideWinBanner();
+  });
+  winBanner?.addEventListener('click', (e) => {
+    if (!e || e.target === winBanner || e.target === winBannerBackdrop) {
+      hideWinBanner();
+    }
+  });
+  btnWinPlayAgain?.addEventListener('click', (e) => {
+    e?.stopPropagation?.();
+    hideWinBanner();
+  });
+  btnWinOpenShelf?.addEventListener('click', (e) => {
+    e?.stopPropagation?.();
+    hideWinBanner();
+    openTrophyShelf();
+  });
 
   function readSliders() {
     return {
@@ -407,11 +468,20 @@ export function createUI(callbacks = {}, options = {}) {
       if (hudYen) hudYen.textContent = formatYen(economyState.yen);
       if (hudSpent) hudSpent.textContent = formatYen(economyState.totalSpent);
       if (hudWins) hudWins.textContent = String(economyState.totalWins ?? 0);
+      if (Number.isFinite(Number(economyState.totalWins))) {
+        lastTotalWins = Number(economyState.totalWins);
+      }
     }
 
     if (Array.isArray(trophyShelf)) {
       const wonCount = trophyShelf.filter((item) => item.won || (item.count ?? 0) > 0).length;
       const total = trophyShelf.length;
+      lastCollectedCount = wonCount;
+      lastTotalCatalog = total;
+      lastPrizeCounts = new Map(
+        trophyShelf.map((item) => [item.id, item.count ?? (item.won ? 1 : 0)]),
+      );
+
       if (trophyBadge) trophyBadge.textContent = `${wonCount}/${total}`;
       if (trophyProgress) trophyProgress.textContent = `${wonCount} / ${total} Collected`;
       if (trophyGrid) {
@@ -439,31 +509,91 @@ export function createUI(callbacks = {}, options = {}) {
       winBannerTimer = null;
     }
     setVisible(winBanner, false);
+    callbacks.onWinBannerClose?.();
   }
 
-  function showWinBanner(prize) {
+  function showWinBanner(prize, meta = {}) {
     if (!winBanner || !prize) return;
     if (winBannerTimer !== null) {
       clearTimeout(winBannerTimer);
       winBannerTimer = null;
     }
 
+    const rarity = prize.rarity ?? 'Common';
+    winBanner.setAttribute('data-rarity', rarity);
+
     if (winBannerName) winBannerName.textContent = prize.name ?? 'Mystery Prize';
     if (winBannerJp) winBannerJp.textContent = prize.jpName ?? '';
     if (winBannerRarity) {
-      const rarity = prize.rarity ?? 'Common';
       winBannerRarity.textContent = rarity;
       winBannerRarity.setAttribute('data-rarity', rarity);
     }
     if (winBannerEmblem) {
       winBannerEmblem.style.setProperty('--emblem-color', prize.color ?? '#ff3b9a');
-      winBannerEmblem.textContent = TYPE_GLYPHS[prize.type] ?? '★';
+      winBannerEmblem.innerHTML = renderPrizeSvg(prize, true);
+    }
+
+    const resolvedCount =
+      meta.count !== undefined && Number.isFinite(Number(meta.count))
+        ? Number(meta.count)
+        : (lastPrizeCounts.has(prize.id) ? lastPrizeCounts.get(prize.id) : null);
+    const resolvedIsNew =
+      meta.isNew !== undefined ? Boolean(meta.isNew) : resolvedCount === 1;
+    const resolvedCollected =
+      meta.collectedCount !== undefined && Number.isFinite(Number(meta.collectedCount))
+        ? Number(meta.collectedCount)
+        : lastCollectedCount;
+    const resolvedCatalog =
+      meta.totalCatalog !== undefined && Number.isFinite(Number(meta.totalCatalog))
+        ? Number(meta.totalCatalog)
+        : lastTotalCatalog;
+    const resolvedWins =
+      meta.totalWins !== undefined && Number.isFinite(Number(meta.totalWins))
+        ? Number(meta.totalWins)
+        : lastTotalWins;
+
+    if (winBannerStatus) {
+      if (resolvedIsNew) {
+        winBannerStatus.textContent = '★ NEW PRIZE! ★';
+        winBannerStatus.setAttribute('data-status', 'new');
+      } else if (Number.isFinite(resolvedCount) && resolvedCount >= 1) {
+        winBannerStatus.textContent = `×${resolvedCount} IN COLLECTION!`;
+        winBannerStatus.setAttribute('data-status', 'collected');
+      } else {
+        winBannerStatus.textContent = '★ PRIZE GET! ★';
+        winBannerStatus.setAttribute('data-status', 'collected');
+      }
+    }
+
+    if (
+      Number.isFinite(resolvedCollected) &&
+      Number.isFinite(resolvedCatalog) &&
+      resolvedCatalog > 0
+    ) {
+      const pct = Math.max(0, Math.min(100, Math.round((resolvedCollected / resolvedCatalog) * 100)));
+      if (winBannerProgressFill) {
+        winBannerProgressFill.style.width = `${pct}%`;
+        winBannerProgressFill.style.setProperty?.('width', `${pct}%`);
+      }
+      if (winBannerProgressText) {
+        const winsSuffix = Number.isFinite(resolvedWins) ? ` · Total Wins: ${resolvedWins}` : '';
+        winBannerProgressText.textContent = `Collection: ${resolvedCollected} / ${resolvedCatalog} (${pct}%)${winsSuffix}`;
+      }
+    } else {
+      if (winBannerProgressFill) {
+        winBannerProgressFill.style.width = '100%';
+        winBannerProgressFill.style.setProperty?.('width', '100%');
+      }
+      if (winBannerProgressText) {
+        winBannerProgressText.textContent = Number.isFinite(resolvedWins)
+          ? `Total Wins: ${resolvedWins}`
+          : 'Added to Trophy Shelf!';
+      }
     }
 
     setVisible(winBanner, true);
     winBannerTimer = setTimeout(() => {
-      winBannerTimer = null;
-      setVisible(winBanner, false);
+      hideWinBanner();
     }, winBannerDurationMs);
   }
 
@@ -508,9 +638,11 @@ export function createUI(callbacks = {}, options = {}) {
     return operatorOpen;
   }
 
-  function updateTelemetry({ torqueNm, prongAngles, clawPos } = {}) {
+  function updateTelemetry({ torqueNm, gripPhase, prongAngles, clawPos } = {}) {
     if (teleTorque && Number.isFinite(Number(torqueNm))) {
-      teleTorque.textContent = `${Number(torqueNm).toFixed(2)} N·m`;
+      const torqueText = `${Number(torqueNm).toFixed(2)} N·m`;
+      const phaseText = typeof gripPhase === 'string' && gripPhase.trim() ? gripPhase.trim() : '';
+      teleTorque.textContent = phaseText ? `${torqueText} · ${phaseText}` : torqueText;
     }
 
     if (teleAngles && prongAngles) {

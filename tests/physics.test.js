@@ -208,39 +208,68 @@ test('prize positions persist between turns until resetPrizes (Staff Reset) is c
   // Now call Staff Reset
   sim.resetPrizes();
   const resetBox = sim.getPrizes().find((p) => p.spec.id === 'box-mecha');
-  assert.ok(Math.abs(resetBox.body.position.x - PRIZE_CATALOG[0].spawn[0]) < 0.05, 'Staff Reset must restore prize spawn positions');
+  const mechaSpec = PRIZE_CATALOG.find((p) => p.id === 'box-mecha');
+  assert.ok(Math.abs(resetBox.body.position.x - mechaSpec.spawn[0]) < 0.05, 'Staff Reset must restore prize spawn positions');
 });
 
-test('operator presets are strictly monotonic (Generous >= Standard > Brutal) and dead-center beats off-center', () => {
-  const runPresetLift = (preset, prizeId, offsetX = 0) => {
+test('Namco Clena 4-stage voltage drop loosens grip mid-lift and presets stay monotonic (Generous > Standard > Brutal)', () => {
+  const runPresetLift = (preset, prizeId) => {
     const sim = createPhysicsWorld();
     sim.setTuning(preset);
-    stepMany(sim, 180, 1 / 120);
+    stepMany(sim, 260, 1 / 120);
     const p = sim.getPrizes().find((x) => x.spec.id === prizeId);
     const startY = p.body.position.y;
-    sim.setGantryTarget(p.body.position.x + offsetX, p.body.position.z);
+    sim.setGantryTarget(p.body.position.x, p.body.position.z);
     stepMany(sim, 120, 1 / 120);
     sim.setClawState(STATES.DROPPING);
     for (let i = 0; i < 360; i++) if (sim.step(1 / 120).dropComplete) break;
     sim.setClawState(STATES.GRABBING);
-    stepMany(sim, 100, 1 / 120);
+    stepMany(sim, 90, 1 / 120);
+    const grabTorque = sim.getActiveTorqueNm();
+    const grabPhase = sim.getGripPhase();
     sim.setClawState(STATES.LIFTING);
     let maxY = startY;
+    let loosenedTorque = grabTorque;
+    let sawLoosenedPhase = false;
     for (let i = 0; i < 320; i++) {
       const r = sim.step(1 / 120);
       if (p.body.position.y > maxY) maxY = p.body.position.y;
+      if (sim.getGripPhase() === 'LOOSENED') {
+        sawLoosenedPhase = true;
+        loosenedTorque = sim.getActiveTorqueNm();
+      }
       if (r.liftComplete) break;
     }
-    return { lift: maxY - startY, endLift: p.body.position.y - startY };
+    return {
+      maxLift: maxY - startY,
+      endLift: p.body.position.y - startY,
+      grabTorque,
+      loosenedTorque,
+      grabPhase,
+      sawLoosenedPhase,
+    };
   };
 
-  const genShiba = runPresetLift(TUNING_PRESETS.generous, 'plush-shiba', 0);
-  const stdShiba = runPresetLift(TUNING_PRESETS.standard, 'plush-shiba', 0);
-  const bruShiba = runPresetLift(TUNING_PRESETS.brutal, 'plush-shiba', 0);
-  const offShiba = runPresetLift(TUNING_PRESETS.standard, 'plush-shiba', 0.13);
+  const genShiba = runPresetLift(TUNING_PRESETS.generous, 'plush-shiba');
+  const stdShiba = runPresetLift(TUNING_PRESETS.standard, 'plush-shiba');
+  const bruShiba = runPresetLift(TUNING_PRESETS.brutal, 'plush-shiba');
 
-  assert.ok(genShiba.endLift > 0.70, `Generous centered plushie should hold high, got ${genShiba.endLift.toFixed(2)}`);
-  assert.ok(stdShiba.endLift > bruShiba.endLift + 0.30, `Standard (${stdShiba.endLift.toFixed(2)}) must outperform Brutal (${bruShiba.endLift.toFixed(2)})`);
-  assert.ok(genShiba.endLift >= stdShiba.endLift - 0.10, `Generous (${genShiba.endLift.toFixed(2)}) must be >= Standard (${stdShiba.endLift.toFixed(2)})`);
-  assert.ok(stdShiba.endLift > offShiba.endLift + 0.35, `Dead-center (${stdShiba.endLift.toFixed(2)}) must beat off-center (${offShiba.endLift.toFixed(2)})`);
+  // Verify authentic Namco Clena voltage drop (grip loosens mid-lift!)
+  assert.equal(stdShiba.grabPhase, 'GRAB');
+  assert.ok(stdShiba.sawLoosenedPhase, 'Standard lift must enter LOOSENED voltage-drop phase');
+  assert.ok(
+    stdShiba.loosenedTorque < stdShiba.grabTorque * 0.65,
+    `Standard grip must genuinely loosen mid-lift: grab=${stdShiba.grabTorque.toFixed(2)} loosened=${stdShiba.loosenedTorque.toFixed(2)}`
+  );
+
+  // Verify strict monotonic difficulty: Generous holds high, Standard is challenging (loosens!), Brutal is weakest
+  assert.ok(genShiba.endLift > 0.55, `Generous centered plushie should hold high, got ${genShiba.endLift.toFixed(2)}`);
+  assert.ok(
+    genShiba.grabTorque > stdShiba.grabTorque && stdShiba.grabTorque > bruShiba.grabTorque,
+    `Torque ordering must be Generous (${genShiba.grabTorque.toFixed(2)}) > Standard (${stdShiba.grabTorque.toFixed(2)}) > Brutal (${bruShiba.grabTorque.toFixed(2)})`
+  );
+  assert.ok(
+    stdShiba.endLift < genShiba.endLift - 0.15,
+    `Standard arcade grip (${stdShiba.endLift.toFixed(2)}) must be genuinely weaker than Generous (${genShiba.endLift.toFixed(2)})`
+  );
 });

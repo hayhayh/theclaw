@@ -70,14 +70,20 @@ function makePlayfieldFloorTexture() {
   c.height = 512;
   const ctx = c.getContext('2d');
 
-  // Crisp pastel white/ice Japanese arcade deck mat
-  ctx.fillStyle = '#f1f5f9';
-  ctx.fillRect(0, 0, 512, 512);
+  // Authentic Namco Clena high-contrast pastel checker/stripe mat for unmistakable Z-depth perspective!
+  const tile = 64;
+  for (let y = 0; y < 512; y += tile) {
+    for (let x = 0; x < 512; x += tile) {
+      const even = ((x / tile) + (y / tile)) % 2 === 0;
+      ctx.fillStyle = even ? '#e2e8f0' : '#cbd5e1';
+      ctx.fillRect(x, y, tile, tile);
+    }
+  }
 
-  // Subtle pastel grid
-  ctx.strokeStyle = '#cbd5e1';
+  // Crisp perspective guide lines & subtle anti-slip dots
+  ctx.strokeStyle = 'rgba(100, 116, 139, 0.35)';
   ctx.lineWidth = 2;
-  for (let i = 0; i <= 512; i += 32) {
+  for (let i = 0; i <= 512; i += tile) {
     ctx.beginPath();
     ctx.moveTo(i, 0);
     ctx.lineTo(i, 512);
@@ -88,12 +94,11 @@ function makePlayfieldFloorTexture() {
     ctx.stroke();
   }
 
-  // Anti-slip rubber grip dots
-  ctx.fillStyle = '#94a3b8';
-  for (let x = 16; x < 512; x += 32) {
-    for (let y = 16; y < 512; y += 32) {
+  ctx.fillStyle = 'rgba(71, 85, 105, 0.32)';
+  for (let x = 32; x < 512; x += tile) {
+    for (let y = 32; y < 512; y += tile) {
       ctx.beginPath();
-      ctx.arc(x, y, 2.6, 0, Math.PI * 2);
+      ctx.arc(x, y, 3.2, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -101,7 +106,80 @@ function makePlayfieldFloorTexture() {
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(3, 2.25);
+  tex.repeat.set(2.5, 2.0);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeMoundStageTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d');
+
+  // Authentic Namco pastel pink & cream striped plushie pillow-stage fabric
+  ctx.fillStyle = '#fbcfe8';
+  ctx.fillRect(0, 0, 512, 512);
+
+  ctx.fillStyle = '#fdf2f8';
+  for (let x = 0; x < 512; x += 64) {
+    ctx.fillRect(x, 0, 32, 512);
+  }
+
+  // Subtle quilted diamond stitching lines for real depth & tactile plushie mat look
+  ctx.strokeStyle = 'rgba(219, 39, 119, 0.16)';
+  ctx.lineWidth = 2;
+  for (let i = -512; i < 1024; i += 48) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + 512, 512);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(i + 512, 0);
+    ctx.lineTo(i, 512);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeGlassReflectionTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 512, 512);
+
+  // Subtle diagonal arcade glass specular streaks (gives real 3D glass plane depth!)
+  const drawStreak = (x0, w, alpha) => {
+    const g = ctx.createLinearGradient(x0, 0, x0 + w, 0);
+    g.addColorStop(0, 'rgba(255,255,255,0)');
+    g.addColorStop(0.5, `rgba(224,242,254,${alpha})`);
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(x0, 0);
+    ctx.lineTo(x0 + w, 0);
+    ctx.lineTo(x0 + w - 180, 512);
+    ctx.lineTo(x0 - 180, 512);
+    ctx.closePath();
+    ctx.fill();
+  };
+  drawStreak(110, 58, 0.16);
+  drawStreak(205, 24, 0.11);
+  drawStreak(430, 44, 0.10);
+
+  // Faint cyan glass edge tint around perimeter
+  ctx.strokeStyle = 'rgba(186, 230, 253, 0.22)';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(5, 5, 502, 502);
+
+  const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -112,26 +190,27 @@ function makeBackPanelTexture() {
   c.height = 512;
   const ctx = c.getContext('2d');
 
-  // Bright pastel arcade backdrop
+  // Richer soft-lit Japanese arcade backdrop with subtle depth shading (darker than bright floor!)
   const g = ctx.createLinearGradient(0, 0, 0, 512);
-  g.addColorStop(0, '#fdf2f8');
-  g.addColorStop(0.55, '#eff6ff');
-  g.addColorStop(1, '#e0f2fe');
+  g.addColorStop(0, '#c7d2fe');
+  g.addColorStop(0.45, '#e0e7ff');
+  g.addColorStop(0.85, '#dbeafe');
+  g.addColorStop(1, '#94a3b8'); // grounded ambient-occlusion shadow along the floor seam!
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 512, 512);
 
-  // Decorative pastel arcade circles & stars
-  ctx.fillStyle = 'rgba(236, 72, 153, 0.10)';
+  // Decorative pastel Namco arcade circles
+  ctx.fillStyle = 'rgba(236, 72, 153, 0.13)';
   ctx.beginPath();
-  ctx.arc(120, 140, 95, 0, Math.PI * 2);
+  ctx.arc(120, 150, 95, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = 'rgba(6, 182, 212, 0.11)';
+  ctx.fillStyle = 'rgba(6, 182, 212, 0.14)';
   ctx.beginPath();
-  ctx.arc(390, 220, 120, 0, Math.PI * 2);
+  ctx.arc(390, 220, 115, 0, Math.PI * 2);
   ctx.fill();
 
-  // Subtle horizontal alignment guide lines (super helpful for judging depth!)
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+  // Horizontal height alignment bands
+  ctx.strokeStyle = 'rgba(100, 116, 139, 0.24)';
   ctx.lineWidth = 2;
   for (let y = 64; y < 512; y += 64) {
     ctx.beginPath();
@@ -140,11 +219,30 @@ function makeBackPanelTexture() {
     ctx.stroke();
   }
 
+  // Soft interior corner ambient occlusion vignette (makes the 3D box depth pop!)
+  const leftAO = ctx.createLinearGradient(0, 0, 72, 0);
+  leftAO.addColorStop(0, 'rgba(15, 23, 42, 0.32)');
+  leftAO.addColorStop(1, 'rgba(15, 23, 42, 0)');
+  ctx.fillStyle = leftAO;
+  ctx.fillRect(0, 0, 72, 512);
+
+  const rightAO = ctx.createLinearGradient(512, 0, 440, 0);
+  rightAO.addColorStop(0, 'rgba(15, 23, 42, 0.32)');
+  rightAO.addColorStop(1, 'rgba(15, 23, 42, 0)');
+  ctx.fillStyle = rightAO;
+  ctx.fillRect(440, 0, 72, 512);
+
+  const topAO = ctx.createLinearGradient(0, 0, 0, 58);
+  topAO.addColorStop(0, 'rgba(15, 23, 42, 0.28)');
+  topAO.addColorStop(1, 'rgba(15, 23, 42, 0)');
+  ctx.fillStyle = topAO;
+  ctx.fillRect(0, 0, 512, 58);
+
   // Subtle watermark
-  ctx.fillStyle = 'rgba(236, 72, 153, 0.16)';
-  ctx.font = '900 44px system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(219, 39, 119, 0.18)';
+  ctx.font = '900 42px system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('★ PRIZE GET! ★', 256, 120);
+  ctx.fillText('★ NAMCO STYLE ★', 256, 116);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -294,7 +392,7 @@ function makeStudioEnvTexture(renderer) {
   return envRT.texture;
 }
 
-function buildPrizeMesh(spec) {
+export function buildPrizeMesh(spec) {
   const root = new THREE.Group();
 
   if (spec.type === 'box') {
@@ -313,69 +411,156 @@ function buildPrizeMesh(spec) {
     boxMesh.receiveShadow = true;
     root.add(boxMesh);
   } else if (spec.type === 'plushie') {
-    const r = spec.radius || 0.135;
+    // Authentic BIG Japanese Namco Arcade Plushie (plump velvet fabric, stubby arms/feet, sparkle eyes, paper prize tag!)
+    const r = spec.radius || 0.18;
     const bodyMat = new THREE.MeshStandardMaterial({
       color: spec.color,
-      roughness: 0.85,
-      metalness: 0.02,
+      roughness: 0.92,
+      metalness: 0.0,
     });
     const accentMat = new THREE.MeshStandardMaterial({
       color: spec.accent,
-      roughness: 0.88,
+      roughness: 0.94,
       metalness: 0.0,
     });
-    const eyeMat = new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.2 });
-    const blushMat = new THREE.MeshStandardMaterial({ color: '#fb7185', roughness: 0.7 });
+    const eyeMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.12, metalness: 0.1 });
+    const glintMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+    const blushMat = new THREE.MeshStandardMaterial({ color: '#fb7185', roughness: 0.85 });
+    const beakMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.55 });
+    const bowtieMat = new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.6 });
 
-    // Round body
-    const body = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 16), bodyMat);
+    // Plump huggable plush belly body
+    const body = new THREE.Mesh(new THREE.SphereGeometry(r, 22, 18), bodyMat);
+    body.scale.set(1.04, 0.98, 1.02);
     body.position.set(0, -0.02, 0);
     body.castShadow = true;
     body.receiveShadow = true;
     root.add(body);
 
-    // Cream tummy patch
-    const belly = new THREE.Mesh(new THREE.SphereGeometry(r * 0.66, 16, 12), accentMat);
-    belly.position.set(0, -0.02, r * 0.48);
+    // Soft pastel belly patch
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(r * 0.68, 16, 12), accentMat);
+    belly.scale.set(0.95, 0.95, 0.68);
+    belly.position.set(0, -0.02, r * 0.52);
     root.add(belly);
 
-    // Head
+    // Little stubby plush arms & sitting feet (gives unmistakable BIG arcade plush silhouette!)
+    for (const s of [-1, 1]) {
+      const arm = new THREE.Mesh(new THREE.SphereGeometry(r * 0.28, 12, 10), bodyMat);
+      arm.scale.set(spec.species === 'penguin' ? 0.55 : 0.9, 1.15, 0.85);
+      arm.position.set(s * r * 0.88, 0.06, r * 0.22);
+      arm.rotation.z = s * 0.55;
+      arm.castShadow = true;
+      root.add(arm);
+
+      const foot = new THREE.Mesh(
+        new THREE.SphereGeometry(r * 0.30, 12, 10),
+        spec.species === 'penguin' ? beakMat : accentMat
+      );
+      foot.scale.set(0.95, 0.65, 1.25);
+      foot.position.set(s * r * 0.46, -r * 0.72, r * 0.46);
+      foot.castShadow = true;
+      root.add(foot);
+    }
+
+    // Fluffy tail on back
+    const tail = new THREE.Mesh(new THREE.SphereGeometry(r * 0.26, 10, 8), accentMat);
+    tail.position.set(0, -r * 0.35, -r * 0.88);
+    root.add(tail);
+
+    // Oversized kawaii plush head
     const headR = r * 0.78;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(headR, 20, 16), bodyMat);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(headR, 22, 18), bodyMat);
+    head.scale.set(1.06, 0.96, 1.0);
     head.position.set(0, r * 1.12, 0.02);
     head.castShadow = true;
     head.receiveShadow = true;
     root.add(head);
 
-    // Muzzle / face patch
-    const muzzle = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.42, 14, 10), accentMat);
-    muzzle.position.set(0, r * 1.04, 0.02 + headR * 0.75);
-    root.add(muzzle);
+    // Species-specific cute face details
+    if (spec.species === 'penguin') {
+      const beak = new THREE.Mesh(new THREE.ConeGeometry(headR * 0.22, headR * 0.34, 12), beakMat);
+      beak.rotation.x = Math.PI / 2;
+      beak.position.set(0, r * 1.04, 0.02 + headR * 0.96);
+      root.add(beak);
+    } else {
+      const muzzle = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.44, 14, 10), accentMat);
+      muzzle.scale.set(1.1, 0.85, 0.75);
+      muzzle.position.set(0, r * 1.03, 0.02 + headR * 0.78);
+      root.add(muzzle);
 
-    // Cute eyes & blush
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.11, 10, 8), eyeMat);
+      nose.scale.set(1.2, 0.8, 0.8);
+      nose.position.set(0, r * 1.09, 0.02 + headR * 1.06);
+      root.add(nose);
+    }
+
+    if (spec.species === 'bear') {
+      // Cute red arcade plush bowtie on Caramel Kuma!
+      for (const s of [-1, 1]) {
+        const bow = new THREE.Mesh(new THREE.ConeGeometry(r * 0.16, r * 0.26, 8), bowtieMat);
+        bow.rotation.z = s * Math.PI / 2;
+        bow.position.set(s * r * 0.14, r * 0.42, r * 0.68);
+        root.add(bow);
+      }
+    }
+
+    // Glossy button eyes with cute white anime sparkle glints & rosy cheeks
     for (const s of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.13, 10, 8), eyeMat);
-      eye.position.set(s * headR * 0.38, r * 1.19, 0.02 + headR * 0.85);
+      const eyeY = spec.species === 'frog' ? r * 1.54 : r * 1.20;
+      const eyeZ = spec.species === 'frog' ? 0.02 + headR * 0.62 : 0.02 + headR * 0.88;
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.14, 12, 10), eyeMat);
+      eye.position.set(s * headR * 0.40, eyeY, eyeZ);
       root.add(eye);
 
-      const blush = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.12, 10, 8), blushMat);
-      blush.scale.set(1.2, 0.7, 0.5);
-      blush.position.set(s * headR * 0.56, r * 1.07, 0.02 + headR * 0.76);
+      const glint = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.048, 8, 6), glintMat);
+      glint.position.set(s * headR * 0.40 + 0.008, eyeY + 0.01, eyeZ + headR * 0.11);
+      root.add(glint);
+
+      const blush = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.14, 10, 8), blushMat);
+      blush.scale.set(1.3, 0.65, 0.45);
+      blush.position.set(s * headR * 0.58, r * 1.06, 0.02 + headR * 0.78);
       root.add(blush);
     }
 
-    // Ears (species styled)
+    // Species-styled ears
     const earY = spec.species === 'bunny' ? r * 1.92 : r * 1.72;
-    const earR = spec.species === 'bunny' ? r * 0.32 : r * 0.30;
+    const earR = spec.species === 'bunny' ? r * 0.30 : r * 0.28;
     for (const s of [-1, 1]) {
-      const ear = new THREE.Mesh(new THREE.SphereGeometry(earR, 14, 12), bodyMat);
-      if (spec.species === 'bunny') {
-        ear.scale.set(0.75, 1.55, 0.65);
+      if (spec.species === 'shiba') {
+        const ear = new THREE.Mesh(new THREE.ConeGeometry(earR * 0.85, earR * 1.8, 12), bodyMat);
+        ear.position.set(s * r * 0.52, earY, 0.01);
+        ear.rotation.z = -s * 0.24;
+        ear.castShadow = true;
+        root.add(ear);
+      } else if (spec.species !== 'penguin') {
+        const ear = new THREE.Mesh(new THREE.SphereGeometry(earR, 14, 12), bodyMat);
+        if (spec.species === 'bunny') {
+          ear.scale.set(0.68, 1.85, 0.58);
+          ear.rotation.z = -s * 0.18;
+        }
+        ear.position.set(s * r * 0.52, earY, 0.01);
+        ear.castShadow = true;
+        root.add(ear);
       }
-      ear.position.set(s * r * 0.52, earY, 0.01);
-      ear.castShadow = true;
-      root.add(ear);
     }
+
+    // Iconic Japanese Namco / Banpresto dangling white paper arcade prize tag!
+    const tagMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.065, 0.088, 0.008),
+      new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.4 })
+    );
+    tagMesh.position.set(r * 0.74, r * 1.48, 0.05);
+    tagMesh.rotation.z = -0.32;
+    tagMesh.rotation.y = 0.25;
+    root.add(tagMesh);
+    const tagStripe = new THREE.Mesh(
+      new THREE.BoxGeometry(0.055, 0.018, 0.01),
+      new THREE.MeshBasicMaterial({ color: '#ff2e93' })
+    );
+    tagStripe.position.set(r * 0.74, r * 1.505, 0.05);
+    tagStripe.rotation.z = -0.32;
+    tagStripe.rotation.y = 0.25;
+    root.add(tagStripe);
   } else if (spec.type === 'capsule') {
     const r = spec.radius || 0.145;
     // Two-tone Japanese gachapon capsule (glossy colored bottom + frosted clear top + seam ring)
@@ -526,18 +711,19 @@ export function createArcadeScene(canvas) {
   scene.fog = new THREE.Fog('#0c1224', 10.5, 24);
   scene.environment = makeStudioEnvTexture(renderer);
 
-  const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 45);
+  const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 45);
 
   // Locked camera view presets (NO free-orbit controls!)
-  // Framed cleanly so marquee, full playfield, recessed chute, 3D buttons, and pickup door all shine!
+  // Slightly elevated natural player eye-level (~10° downward look) reveals real 3D floor perspective,
+  // stacked plushie depth, recessed drop chute, AND makes prizes appear larger & clearer!
   const cameraPresets = {
     [CAMERA_VIEWS.FRONT]: {
-      pos: new THREE.Vector3(0.0, 1.44, 5.95),
-      lookAt: new THREE.Vector3(0.0, 0.92, 0.0),
+      pos: new THREE.Vector3(0.0, 1.80, 5.55),
+      lookAt: new THREE.Vector3(0.0, 0.90, 0.0),
     },
     [CAMERA_VIEWS.SIDE]: {
-      pos: new THREE.Vector3(6.35, 1.44, 0.0),
-      lookAt: new THREE.Vector3(0.0, 0.94, 0.0),
+      pos: new THREE.Vector3(6.00, 1.72, 0.0),
+      lookAt: new THREE.Vector3(0.0, 0.92, 0.0),
     },
   };
 
@@ -547,39 +733,41 @@ export function createArcadeScene(canvas) {
   camera.position.copy(currentCamPos);
   camera.lookAt(currentLookAt);
 
-  // --- Arcade Room Backdrop & Lighting ---
-  const hemiLight = new THREE.HemisphereLight('#ffffff', '#1e293b', 0.75);
+  // --- High-Contrast Interior Studio Lighting (Rich Contact Shadows & True 3D Depth!) ---
+  // Keep ambient bounce modest so directional shadows ground every plushie solidly onto the stage!
+  const hemiLight = new THREE.HemisphereLight('#f8fafc', '#1e293b', 0.36);
   scene.add(hemiLight);
 
-  // Crisp white interior overhead LED lighting with soft shadows
-  const interiorKeyLight = new THREE.DirectionalLight('#ffffff', 1.85);
-  interiorKeyLight.position.set(0.4, 3.6, 1.2);
+  // Strong overhead interior LED key spotlight casting crisp soft shadows onto floor & stacked plushies
+  const interiorKeyLight = new THREE.DirectionalLight('#ffffff', 2.35);
+  interiorKeyLight.position.set(0.55, 3.4, 1.35);
   interiorKeyLight.castShadow = true;
   interiorKeyLight.shadow.mapSize.set(1024, 1024);
-  interiorKeyLight.shadow.camera.near = 0.5;
-  interiorKeyLight.shadow.camera.far = 7.0;
-  interiorKeyLight.shadow.camera.left = -1.7;
-  interiorKeyLight.shadow.camera.right = 1.7;
-  interiorKeyLight.shadow.camera.top = 1.7;
-  interiorKeyLight.shadow.camera.bottom = -1.7;
-  interiorKeyLight.shadow.bias = -0.0012;
+  interiorKeyLight.shadow.camera.near = 0.6;
+  interiorKeyLight.shadow.camera.far = 6.5;
+  interiorKeyLight.shadow.camera.left = -1.45;
+  interiorKeyLight.shadow.camera.right = 1.45;
+  interiorKeyLight.shadow.camera.top = 1.45;
+  interiorKeyLight.shadow.camera.bottom = -1.45;
+  interiorKeyLight.shadow.bias = -0.0006;
+  interiorKeyLight.shadow.normalBias = 0.015;
   scene.add(interiorKeyLight);
 
-  // Interior LED strip point lights (switch to rainbow flash during win celebration!)
-  const ledLeft = new THREE.PointLight('#ffffff', 1.9, 5.2, 1.4);
-  ledLeft.position.set(-0.85, 2.02, 0.0);
+  // Controlled interior LED strip point lights (switch to vivid rainbow flash on WIN!)
+  const ledLeft = new THREE.PointLight('#fff7ed', 0.85, 4.6, 1.8);
+  ledLeft.position.set(-0.82, 2.00, 0.25);
   scene.add(ledLeft);
 
-  const ledRight = new THREE.PointLight('#ffffff', 1.9, 5.2, 1.4);
-  ledRight.position.set(0.85, 2.02, 0.0);
+  const ledRight = new THREE.PointLight('#e0f2fe', 0.85, 4.6, 1.8);
+  ledRight.position.set(0.82, 2.00, 0.25);
   scene.add(ledRight);
 
-  const ledFrontFill = new THREE.PointLight('#e0f2fe', 1.1, 6.0, 1.5);
-  ledFrontFill.position.set(0.0, 1.65, 2.1);
+  const ledFrontFill = new THREE.PointLight('#e0f2fe', 0.35, 5.0, 2.0);
+  ledFrontFill.position.set(0.0, 1.55, 2.4);
   scene.add(ledFrontFill);
 
-  const ledSideFill = new THREE.PointLight('#fce7f3', 0.85, 6.0, 1.5);
-  ledSideFill.position.set(2.3, 1.55, 0.0);
+  const ledSideFill = new THREE.PointLight('#fce7f3', 0.32, 5.0, 2.0);
+  ledSideFill.position.set(2.5, 1.55, 0.0);
   scene.add(ledSideFill);
 
   // Arcade room backdrop atmosphere (grounded Japanese game center ambiance)
@@ -925,6 +1113,49 @@ export function createArcadeScene(canvas) {
   backTrim.rotation.x = 0.68;
   cabinetGroup.add(backTrim);
 
+  // Namco Clena style gently sloped pastel plushie display stage matching CABINET.mound 1:1!
+  if (CABINET.mound) {
+    const m = CABINET.mound;
+    const moundGroup = new THREE.Group();
+    moundGroup.position.set(m.centerX, m.centerY, m.centerZ);
+    const qx = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), m.tiltX);
+    const qz = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), m.tiltZ);
+    moundGroup.quaternion.copy(qx.multiply(qz));
+
+    const moundDeck = new THREE.Mesh(
+      new THREE.BoxGeometry(m.width, m.height, m.depth),
+      new THREE.MeshStandardMaterial({ map: makeMoundStageTexture(), roughness: 0.78, metalness: 0.02 })
+    );
+    moundDeck.castShadow = true;
+    moundDeck.receiveShadow = true;
+    moundGroup.add(moundDeck);
+
+    // Glossy pink/white Namco stage trim along the front & left edges of the plushie riser
+    const stageTrimMat = new THREE.MeshStandardMaterial({ color: '#ec4899', roughness: 0.28 });
+    const trimFront = new THREE.Mesh(new THREE.BoxGeometry(m.width + 0.01, 0.032, 0.026), stageTrimMat);
+    trimFront.position.set(0, m.height / 2 - 0.012, m.depth / 2);
+    moundGroup.add(trimFront);
+    const trimLeft = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.032, m.depth + 0.01), stageTrimMat);
+    trimLeft.position.set(-m.width / 2, m.height / 2 - 0.012, 0);
+    moundGroup.add(trimLeft);
+
+    cabinetGroup.add(moundGroup);
+  }
+
+  // Interior brushed-aluminum bottom depth guide rails with Z-distance ticks along left & right walls
+  // (gives unmistakable real-world cabinet Z-depth perspective!)
+  const depthRailMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.35, metalness: 0.75 });
+  for (const sx of [-1, 1]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.025, depth - 0.06), depthRailMat);
+    rail.position.set(sx * (halfW - 0.015), 0.014, 0);
+    cabinetGroup.add(rail);
+    for (let z = -0.6; z <= 0.61; z += 0.3) {
+      const tick = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.045, 0.016), pinkAccentMat);
+      tick.position.set(sx * (halfW - 0.016), 0.026, z);
+      cabinetGroup.add(tick);
+    }
+  }
+
   // --- Back Wall, Corner Pillars, Glass Panels, Overhead Marquee & LED Strips ---
   const backPanel = new THREE.Mesh(
     new THREE.BoxGeometry(width + 0.08, height + 0.08, 0.06),
@@ -969,14 +1200,12 @@ export function createArcadeScene(canvas) {
     ledStripMeshes.push(vertBar);
   }
 
-  // Clear Glass Front & Side Panels (subtle glossy reflections without obscuring prizes)
-  const glassMat = new THREE.MeshPhysicalMaterial({
-    color: '#ffffff',
-    roughness: 0.05,
-    metalness: 0.05,
+  // Clear Glass Front & Side Panels with subtle diagonal arcade glass reflection streaks for real 3D glass depth!
+  const glassTex = makeGlassReflectionTexture();
+  const glassMat = new THREE.MeshBasicMaterial({
+    map: glassTex,
     transparent: true,
-    opacity: 0.11,
-    clearcoat: 1.0,
+    opacity: 0.55,
     depthWrite: false,
   });
 
@@ -1187,34 +1416,48 @@ export function createArcadeScene(canvas) {
   }
 
   function buildProngVisual(side) {
+    // Sleek realistic Japanese Namco Clena / SEGA curved stainless-steel C-blade arms + silicone grip tip sleeves!
     const group = new THREE.Group();
-    const metalArmMat = new THREE.MeshStandardMaterial({
-      color: '#e2e8f0',
-      roughness: 0.18,
-      metalness: 0.85,
+    const steelBladeMat = new THREE.MeshStandardMaterial({
+      color: '#f1f5f9',
+      roughness: 0.14,
+      metalness: 0.92,
     });
     const rubberTipMat = new THREE.MeshStandardMaterial({
       color: '#ff2e93',
-      roughness: 0.65,
-      metalness: 0.05,
+      roughness: 0.62,
+      metalness: 0.04,
     });
 
     CLAW_GEOM.segments.forEach((seg, idx) => {
       const isTip = idx === CLAW_GEOM.segments.length - 1;
-      const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(seg.hx * 2, seg.hy * 2, seg.hz * 2),
-        isTip ? rubberTipMat : metalArmMat
-      );
-      mesh.position.set(side * seg.cx, seg.cy, 0);
-      mesh.rotation.z = side * seg.rotZ;
-      mesh.castShadow = true;
-      group.add(mesh);
+      if (isTip) {
+        // Rounded translucent-style silicone rubber grip sleeve on the curved steel tip
+        const tipMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(seg.hx * 2, seg.hy * 1.9, seg.hz * 1.95),
+          rubberTipMat
+        );
+        tipMesh.position.set(side * seg.cx, seg.cy, 0);
+        tipMesh.rotation.z = side * seg.rotZ;
+        tipMesh.castShadow = true;
+        group.add(tipMesh);
+      } else {
+        // Slender gleaming stainless-steel flat curved crane arm blade
+        const blade = new THREE.Mesh(
+          new THREE.BoxGeometry(seg.hx * 1.85, seg.hy * 2.04, seg.hz * 1.8),
+          steelBladeMat
+        );
+        blade.position.set(side * seg.cx, seg.cy, 0);
+        blade.rotation.z = side * seg.rotZ;
+        blade.castShadow = true;
+        group.add(blade);
+      }
     });
 
-    // Joint elbow cap
-    const elbow = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.095, 12), chromeMat);
+    // Sleek curved chrome knuckle pin at arm bend
+    const elbow = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.068, 12), chromeMat);
     elbow.rotation.x = Math.PI / 2;
-    elbow.position.set(side * 0.145, 0.0, 0);
+    elbow.position.set(side * 0.21, 0.01, 0);
     group.add(elbow);
 
     scene.add(group);
@@ -1392,10 +1635,10 @@ export function createArcadeScene(canvas) {
       sensorMat.emissiveIntensity = 3.0;
       ufoRingMat.emissive.setHSL(h1, 1.0, 0.55);
     } else {
-      ledLeft.color.set('#ffffff');
-      ledRight.color.set('#ffffff');
-      ledLeft.intensity = 1.9;
-      ledRight.intensity = 1.9;
+      ledLeft.color.set('#fff7ed');
+      ledRight.color.set('#e0f2fe');
+      ledLeft.intensity = 0.85;
+      ledRight.intensity = 0.85;
       ledBarMat.emissive.set('#ffffff');
       ledBarMat.emissiveIntensity = 1.4;
       sensorMat.emissive.set('#06b6d4');
@@ -1403,7 +1646,97 @@ export function createArcadeScene(canvas) {
       ufoRingMat.emissive.set('#00e5ff');
     }
 
+    // Update live 3D zoomed-in prize showcase on the GET screen when active!
+    if (showcaseState.active && showcaseState.renderer && showcaseState.prizeGroup) {
+      showcaseState.prizeGroup.rotation.y += dt * 1.45;
+      showcaseState.prizeGroup.position.y = Math.sin(elapsed * 3.4) * 0.035;
+      showcaseState.renderer.render(showcaseState.scene, showcaseState.camera);
+    }
+
     renderer.render(scene, camera);
+  }
+
+  // --- Live Zoomed-In 3D Prize Turntable Showcase for the "★ PRIZE GET!! ★" Celebration Screen ---
+  const showcaseState = {
+    active: false,
+    renderer: null,
+    scene: null,
+    camera: null,
+    prizeGroup: null,
+    canvas: null,
+  };
+
+  function mountPrizeShowcase(prizeSpec, hostElement) {
+    if (!prizeSpec || !hostElement) return false;
+    try {
+      if (!showcaseState.renderer) {
+        const scCanvas = document.createElement('canvas');
+        scCanvas.width = 180;
+        scCanvas.height = 180;
+        scCanvas.className = 'win-3d-canvas';
+
+        const scRenderer = new THREE.WebGLRenderer({
+          canvas: scCanvas,
+          alpha: true,
+          antialias: true,
+        });
+        scRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        scRenderer.setSize(180, 180, false);
+
+        const scScene = new THREE.Scene();
+        const scCam = new THREE.PerspectiveCamera(34, 1, 0.1, 10);
+        scCam.position.set(0, 0.22, 1.12);
+        scCam.lookAt(0, 0.04, 0);
+
+        scScene.add(new THREE.HemisphereLight('#ffffff', '#475569', 1.15));
+        const key = new THREE.DirectionalLight('#ffffff', 2.4);
+        key.position.set(1.2, 2.2, 1.8);
+        scScene.add(key);
+        const rim = new THREE.DirectionalLight('#ff77c8', 1.2);
+        rim.position.set(-1.4, 0.8, -1.2);
+        scScene.add(rim);
+
+        showcaseState.renderer = scRenderer;
+        showcaseState.scene = scScene;
+        showcaseState.camera = scCam;
+        showcaseState.canvas = scCanvas;
+      }
+
+      if (showcaseState.prizeGroup) {
+        showcaseState.scene.remove(showcaseState.prizeGroup);
+        showcaseState.prizeGroup = null;
+      }
+
+      const prizeGroup = new THREE.Group();
+      const mesh = buildPrizeMesh(prizeSpec);
+      const box = new THREE.Box3().setFromObject(mesh);
+      const center = box.getCenter(new THREE.Vector3());
+      const size = box.getSize(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z, 0.25);
+      const scale = 0.58 / maxDim;
+      mesh.position.sub(center);
+      const innerPivot = new THREE.Group();
+      innerPivot.add(mesh);
+      innerPivot.scale.setScalar(scale);
+      prizeGroup.add(innerPivot);
+      showcaseState.scene.add(prizeGroup);
+
+      hostElement.replaceChildren(showcaseState.canvas);
+      showcaseState.prizeGroup = prizeGroup;
+      showcaseState.active = true;
+      showcaseState.renderer.render(showcaseState.scene, showcaseState.camera);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function unmountPrizeShowcase() {
+    showcaseState.active = false;
+    if (showcaseState.scene && showcaseState.prizeGroup) {
+      showcaseState.scene.remove(showcaseState.prizeGroup);
+      showcaseState.prizeGroup = null;
+    }
   }
 
   function resize() {
@@ -1426,6 +1759,8 @@ export function createArcadeScene(canvas) {
     getCameraView: () => activeView,
     triggerWinCelebration,
     setButtonVisualState,
+    mountPrizeShowcase,
+    unmountPrizeShowcase,
     isCelebrating: () => celebrationTimer > 0,
   };
 }

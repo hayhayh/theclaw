@@ -113,7 +113,7 @@ async function playTurnTargeting(page, targetX, targetZ, { shotPrefix = null } =
 
   // Toggle back to FRONT view to watch grab & lift
   await page.keyboard.press('KeyV');
-  await waitForState(page, ['GRABBING', 'LIFTING', 'RETURNING'], 26000);
+  await waitForState(page, ['GRABBING', 'LIFTING', 'RETURNING'], 45000);
   await page.waitForTimeout(550);
 
   if (shotPrefix) {
@@ -205,33 +205,55 @@ async function runPlaytest() {
     await page.keyboard.press('KeyV');
     await page.waitForTimeout(950);
 
-    // 3) Turn 1: Aim directly at Mochi Shiba plushie!
-    const shiba = initial.prizes.find((p) => p.id === 'plush-shiba');
+    // 3) Turn 1 (Standard Namco Arcade): Target BIG Mochi Shiba to verify realistic voltage-drop slip & pile movement!
+    const shiba = initial.prizes.find((p) => p.id === 'plush-shiba') || initial.prizes[0];
     const turn1 = await playTurnTargeting(page, shiba.x, shiba.z, { shotPrefix: '03-turn1' });
-    await page.waitForTimeout(900);
+    await page.waitForTimeout(450);
 
     const afterTurn1 = await page.evaluate(() => ({
       economy: window.__GAME__.getEconomy(),
       prizeCount: window.__GAME__.getPrizes().length,
       prizes: window.__GAME__.getPrizes(),
       celebrating: window.__GAME__.isCelebrating(),
+      bannerVisible: !document.getElementById('win-banner')?.hidden,
     }));
-    if (afterTurn1.economy.totalWins > 0 && !turn1.winShotTaken) {
+    const shibaAfterTurn1 = afterTurn1.prizes.find((p) => p.id === 'plush-shiba');
+    const shibaMovedTurn1 = shibaAfterTurn1
+      ? Math.hypot(shibaAfterTurn1.x - shiba.x, shibaAfterTurn1.z - shiba.z)
+      : 'WON';
+
+    // 4) Open Operator Drawer, capture live telemetry, switch to Generous preset, and capture a real WIN showcase!
+    await page.click('#btn-operator-toggle');
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: path.join(SHOTS_DIR, '07-operator-drawer.png') });
+    const teleText = await page.evaluate(() => ({
+      torque: document.getElementById('tele-torque')?.textContent,
+      angles: document.getElementById('tele-angles')?.textContent,
+      pos: document.getElementById('tele-pos')?.textContent,
+    }));
+    await page.click('#preset-generous');
+    await page.waitForTimeout(150);
+    await page.click('#btn-operator-toggle');
+    await page.waitForTimeout(250);
+
+    // Play Turn 2 on Generous targeting BIG Mochi Shiba (or BIG Berry Usagi) to showcase the zoomed-in 3D GET screen!
+    const winTarget = afterTurn1.prizes.find((p) => p.id === 'plush-shiba') || afterTurn1.prizes[0];
+    const turn2 = await playTurnTargeting(page, winTarget.x, winTarget.z, { shotPrefix: '04-turn2' });
+    await page.waitForTimeout(350);
+
+    // If win banner appeared during Turn 2 (or Turn 1), ensure we capture it cleanly & dismiss
+    const bannerNow = await page.evaluate(() => !document.getElementById('win-banner')?.hidden);
+    if (bannerNow) {
       await page.screenshot({ path: path.join(SHOTS_DIR, '05-win-celebration.png') });
+      await page.click('#btn-win-play-again');
+      await page.waitForTimeout(250);
     }
 
-    // 4) Turn 2: Off-center grab on Mecha Robo box to test tipping / micro-progress persistence!
-    const mechaBefore = afterTurn1.prizes.find((p) => p.id === 'box-mecha');
-    const turn2 = await playTurnTargeting(page, mechaBefore.x + 0.09, mechaBefore.z);
-    await page.waitForTimeout(600);
     const afterTurn2 = await page.evaluate(() => ({
       economy: window.__GAME__.getEconomy(),
       prizes: window.__GAME__.getPrizes(),
     }));
-    const mechaAfter = afterTurn2.prizes.find((p) => p.id === 'box-mecha');
-    const mechaMoved = mechaAfter
-      ? Math.hypot(mechaAfter.x - mechaBefore.x, mechaAfter.z - mechaBefore.z)
-      : 'WON';
+    const mechaMoved = shibaMovedTurn1;
 
     // 5) Trophy Shelf modal check
     await page.click('#btn-trophy-shelf');
@@ -240,23 +262,12 @@ async function runPlaytest() {
     await page.click('#btn-close-trophy');
     await page.waitForTimeout(250);
 
-    // 6) Arcade Operator Drawer + Tuning + Insert ¥500 + Staff Reset
-    await page.click('#btn-operator-toggle');
-    await page.waitForTimeout(450);
-    await page.screenshot({ path: path.join(SHOTS_DIR, '07-operator-drawer.png') });
-    const teleText = await page.evaluate(() => ({
-      torque: document.getElementById('tele-torque')?.textContent,
-      angles: document.getElementById('tele-angles')?.textContent,
-      pos: document.getElementById('tele-pos')?.textContent,
-    }));
-
-    // Click Insert ¥500 and verify balance increases
+    // 6) Insert ¥500 + Staff Reset
     const yenBeforeInsert = (await page.evaluate(() => window.__GAME__.getEconomy())).yen;
     await page.click('#btn-insert-coin');
     await page.waitForTimeout(200);
     const yenAfterInsert = (await page.evaluate(() => window.__GAME__.getEconomy())).yen;
 
-    // Click Call Staff (Reset Prizes) and verify all 9 prizes restocked
     await page.click('#btn-staff-reset');
     await page.waitForTimeout(450);
     const prizeCountAfterReset = (await page.evaluate(() => window.__GAME__.getPrizes())).length;

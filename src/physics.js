@@ -9,26 +9,27 @@ export const COLLISION_GROUPS = Object.freeze({
 });
 
 // Prong geometry constants (shared with 3D renderer so visuals match physics 1:1)
-// Authentic Japanese UFO Catcher curved arms + angled silicone-rubber grip pads:
-// prizes are held by genuine capped hinge torque + ContactMaterial friction (never self-locking shelves!).
+// Authentic Japanese Namco Clena / SEGA UFO Catcher slender curved C-blade arms with silicone tip sleeves:
+// long reach (~0.50m) & wide open span (~0.74m) for BIG stacked plushies; gentle -0.22 tip angle so high torque
+// grips cleanly while Namco Clena mid-lift voltage drop causes dramatic, realistic wobbles and slips!
 export const CLAW_GEOM = {
-  headRadius: 0.13,
-  headHeight: 0.12,
-  pivotOffsetX: 0.055,
+  headRadius: 0.135,
+  headHeight: 0.125,
+  pivotOffsetX: 0.052,
   pivotOffsetY: -0.04,
-  prongPivotLocalY: 0.18,
-  prongDepthZ: 0.11,
-  openAngle: 0.56,
-  closedAngle: -0.16,
+  prongPivotLocalY: 0.21,
+  prongDepthZ: 0.09,
+  openAngle: 0.64,
+  closedAngle: -0.14,
   // Segments defined in prong-local coords for side = +1 (right prong); mirror X for left (-1)
-  // Shoulder pivot is at (0, +0.18, 0)
+  // Shoulder pivot is at (0, +0.21, 0)
   segments: [
-    // Upper arm: (0, 0.18) -> (0.175, 0.01)
-    { cx: 0.088, cy: 0.095, hx: 0.021, hy: 0.122, hz: 0.044, rotZ: 0.78 },
-    // Lower arm: (0.175, 0.01) -> (0.120, -0.175)
-    { cx: 0.148, cy: -0.082, hx: 0.020, hy: 0.105, hz: 0.048, rotZ: -0.28 },
-    // Authentic gently curved silicone friction tip (slightly downward-inward, NOT a flat self-locking shelf!)
-    { cx: 0.090, cy: -0.205, hx: 0.036, hy: 0.020, hz: 0.056, rotZ: -0.58 },
+    // Slender curved upper stainless-steel blade: (0, 0.21) -> (0.21, 0.01)
+    { cx: 0.105, cy: 0.11, hx: 0.014, hy: 0.145, hz: 0.032, rotZ: 0.81 },
+    // Slender curved lower stainless-steel blade: (0.21, 0.01) -> (0.14, -0.22)
+    { cx: 0.175, cy: -0.105, hx: 0.014, hy: 0.125, hz: 0.034, rotZ: -0.29 },
+    // Compact silicone-rubber grip tip sleeve (gently curved inward, authentic slip under voltage drop!)
+    { cx: 0.106, cy: -0.242, hx: 0.034, hy: 0.018, hz: 0.048, rotZ: -0.22 },
   ],
 };
 
@@ -239,6 +240,25 @@ export function createPhysicsWorld(options = {}) {
   // Back edge bumper (slopes inward toward +Z)
   addSlopedBumper(halfW, 0.03, 0.10, 0, 0.05, -halfD + 0.05, new CANNON.Vec3(1, 0, 0), 0.68);
 
+  // Namco Clena style gently sloped raised plushie mound on the back-right playfield!
+  // Elevates the stacked BIG plushie pile and rewards nudges/flips down toward the front-left drop chute.
+  if (CABINET.mound) {
+    const m = CABINET.mound;
+    const moundBody = new CANNON.Body({
+      mass: 0,
+      material: floorMat,
+      collisionFilterGroup: COLLISION_GROUPS.STATIC,
+      collisionFilterMask: COLLISION_GROUPS.PRIZE | COLLISION_GROUPS.CLAW_HEAD | COLLISION_GROUPS.CLAW_PRONG,
+    });
+    moundBody.addShape(new CANNON.Box(new CANNON.Vec3(m.width / 2, m.height / 2, m.depth / 2)));
+    moundBody.position.set(m.centerX, m.centerY, m.centerZ);
+    const qx = new CANNON.Quaternion().setFromAxisAngle(new CANNON.Vec3(1, 0, 0), m.tiltX);
+    const qz = new CANNON.Quaternion().setFromAxisAngle(new CANNON.Vec3(0, 0, 1), m.tiltZ);
+    moundBody.quaternion = qx.mult(qz);
+    world.addBody(moundBody);
+    staticBodies.push(moundBody);
+  }
+
   // --- Build Hinged 2-Prong UFO Claw ---
   const gantryTarget = {
     x: CABINET.gantry.homeX,
@@ -350,9 +370,9 @@ export function createPhysicsWorld(options = {}) {
   applyFrictionTuning();
 
   function getMinDropHeadY() {
-    // dropDepth = 1.0 -> 0.495 (closed tips skim ~2.5cm above floor cleanly without jamming)
-    // dropDepth = 0.0 -> 0.78 (shallow brutal drop)
-    return 0.78 - tuning.dropDepth * 0.285;
+    // Longer ~0.50m Namco C-blade arms: dropDepth = 1.0 -> 0.54 (closed tips skim cleanly ~3cm above floor)
+    // dropDepth = 0.0 -> 0.84 (shallow brutal drop)
+    return 0.84 - tuning.dropDepth * 0.30;
   }
 
   // --- Prize Spawning ---
@@ -452,14 +472,44 @@ export function createPhysicsWorld(options = {}) {
     };
   }
 
+  let activeGripPhase = 'OPEN';
+  let activeTorqueNm = 0;
+
   function getCloseTorqueNm() {
-    // True torque in N*m per prong (converted to cannon-es impulse via * dt in updateProngMotors):
-    // Balanced against an authentic outward return spring (0.56 N*m):
-    // - slider floor (0.02): ~0.25 N*m -> limp, yields immediately
-    // - brutal (0.22): ~0.68 N*m closing, drops to ~0.44 N*m holding -> lifts partway then slips/nudges!
-    // - standard (0.58): ~1.75 N*m closing, ~1.40 N*m holding -> wins centered plushies/boxes, slips off-center/heavy!
-    // - generous (0.90): ~4.10 N*m closing, ~3.90 N*m holding -> firm forgiving arcade grip
-    return 0.24 + Math.pow(tuning.gripStrength, 1.85) * 4.7;
+    // Base initial bite torque (C1 GRAB voltage) in N*m per prong:
+    // Strong enough to cleanly close and bite into BIG plushies before the Namco Clena lift voltage drop!
+    return 0.78 + Math.pow(tuning.gripStrength, 1.55) * 4.2;
+  }
+
+  function getActiveTorqueAndPhase() {
+    if (desiredOpen) {
+      return { torqueNm: 0, phase: 'OPEN' };
+    }
+    const grabTorqueNm = getCloseTorqueNm();
+    // Authentic Japanese Namco Clena / SEGA C1-C4 Multi-Stage Voltage Drop ("Grip Loosening")!
+    // 1) GRABBING (C1): Full bite voltage so slender curved arms wrap cleanly around BIG plushies.
+    // 2) Early LIFTING (C2, first 0.44s): Strong pickup voltage (0.94x) -> hoists plushie dramatically off the mound!
+    // 3) Mid-to-Top LIFTING (C3, >= 0.44s): Programmed VOLTAGE DROP loosens solenoid grip so heavy BIG plushies
+    //    wobble, slip, and flip/tumble closer to the chute unless hooked by neck/ears or near the lip!
+    // 4) RETURNING (C4): Transit holding voltage (0.82x of loosened hold) -> nail-biting carry!
+    const looseRatio = clamp(0.24 + 0.76 * Math.pow(tuning.gripStrength, 1.35), 0.26, 0.96);
+
+    if (clawState === STATES.GRABBING) {
+      return { torqueNm: grabTorqueNm, phase: 'GRAB' };
+    }
+    if (clawState === STATES.LIFTING) {
+      if (liftElapsed < 0.44) {
+        return { torqueNm: grabTorqueNm * 0.94, phase: 'LIFT' };
+      }
+      // Smoothly ramp voltage down over 0.26s as Namco PCB loosens the solenoid mid-lift!
+      const dropProgress = clamp((liftElapsed - 0.44) / 0.26, 0, 1);
+      const factor = 0.94 - (0.94 - looseRatio) * dropProgress;
+      return { torqueNm: grabTorqueNm * factor, phase: dropProgress > 0.35 ? 'LOOSENED' : 'LIFT' };
+    }
+    if (clawState === STATES.RETURNING) {
+      return { torqueNm: grabTorqueNm * looseRatio * 0.82, phase: 'TRANSIT' };
+    }
+    return { torqueNm: grabTorqueNm, phase: 'GRAB' };
   }
 
   function updateProngMotors(dt) {
@@ -467,19 +517,17 @@ export function createPhysicsWorld(options = {}) {
 
     // CRITICAL cannon-es physics detail: HingeConstraint.setMotorMaxForce() clamps the
     // velocity-level impulse (N*m*s per step), NOT torque (N*m)! Multiply torque by dt!
-    const baseCloseTorqueNm = getCloseTorqueNm();
-    // Authentic Japanese UFO Catcher two-stage solenoid: holding torque during LIFTING/RETURNING
-    // relaxes slightly on lower gripStrength settings so prizes lift partway, wobble, and slip naturally!
-    const isHoldingPhase = clawState === STATES.LIFTING || clawState === STATES.RETURNING;
-    const holdFactor = isHoldingPhase ? clamp(0.46 + 0.56 * tuning.gripStrength, 0.48, 1.0) : 1.0;
-    const closeTorqueNm = baseCloseTorqueNm * holdFactor;
+    const { torqueNm: closeTorqueNm, phase } = getActiveTorqueAndPhase();
+    activeGripPhase = phase;
+    activeTorqueNm = closeTorqueNm;
 
     const closeMaxImpulse = closeTorqueNm * dt;
     const openMaxImpulse = 14.0 * dt;
     const stopMaxImpulse = 16.0 * dt;
 
     // Authentic UFO Catcher outward return spring offsetting the prong arm's self-closing gravity torque
-    const returnSpringTorque = 0.56;
+    // When Namco voltage drop reduces closeTorqueNm near/below 0.68 N*m, prongs visibly loosen & yield!
+    const returnSpringTorque = 0.68;
 
     for (const { body, hinge, side } of prongs) {
       // Apply outward return spring torque around Z (+side*Z opens prong)
@@ -664,6 +712,8 @@ export function createPhysicsWorld(options = {}) {
     setClawDesiredOpen,
     getProngAngles,
     getCloseTorqueNm,
+    getActiveTorqueNm: () => (activeGripPhase === 'OPEN' ? getCloseTorqueNm() : activeTorqueNm),
+    getGripPhase: () => activeGripPhase,
     getMinDropHeadY,
     setTuning,
     getTuning,

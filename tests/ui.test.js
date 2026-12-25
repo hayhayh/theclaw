@@ -172,10 +172,16 @@ function createMockDocument() {
 
   const winBanner = reg('win-banner', 'div', { classes: ['hidden'], attrs: { 'aria-hidden': 'true' } });
   winBanner.hidden = true;
+  reg('win-banner-backdrop', 'div');
   reg('win-banner-name', 'div');
   reg('win-banner-jp', 'div');
   reg('win-banner-rarity', 'span');
   reg('win-banner-emblem', 'div');
+  reg('win-banner-status', 'span');
+  reg('win-banner-progress-fill', 'div');
+  reg('win-banner-progress-text', 'div');
+  reg('btn-win-play-again', 'button');
+  reg('btn-win-open-shelf', 'button');
 
   const toast = reg('arcade-toast', 'div', { classes: ['hidden'], attrs: { 'aria-hidden': 'true' } });
   toast.hidden = true;
@@ -483,6 +489,19 @@ test('createUI manages operator drawer, tuning sliders, and presets', () => {
   assert.equal(doc.getElementById('tele-torque').textContent, '1.42 N·m');
   assert.equal(doc.getElementById('tele-angles').textContent, '31° / 31°');
   assert.equal(doc.getElementById('tele-pos').textContent, '-0.80, 1.58, 0.56');
+
+  // updateTelemetry formats active Namco voltage gripPhase when supplied
+  ui.updateTelemetry({
+    torqueNm: 0.78,
+    gripPhase: 'LOOSENED',
+  });
+  assert.equal(doc.getElementById('tele-torque').textContent, '0.78 N·m · LOOSENED');
+
+  ui.updateTelemetry({
+    torqueNm: 1.64,
+    gripPhase: 'GRAB',
+  });
+  assert.equal(doc.getElementById('tele-torque').textContent, '1.64 N·m · GRAB');
 });
 
 test('createUI handles mute state, win banner auto-dismiss/click dismiss, and toasts', async () => {
@@ -534,4 +553,79 @@ test('createUI handles mute state, win banner auto-dismiss/click dismiss, and to
 
   await new Promise((r) => setTimeout(r, 60));
   assert.equal(toast.hidden, true);
+});
+
+test('win banner showcase renders SVG emblem, NEW/duplicate status, progress bar, and action buttons', () => {
+  const html = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
+  assert.match(html, /★ PRIZE GET!! ★/);
+  assert.match(html, /景品獲得おめでとう!!/);
+  for (const id of [
+    'win-banner-status',
+    'win-banner-progress-fill',
+    'win-banner-progress-text',
+    'btn-win-play-again',
+    'btn-win-open-shelf',
+  ]) {
+    assert.match(html, new RegExp(`id="${id}"`), `index.html missing id="${id}"`);
+  }
+
+  const css = fs.readFileSync(path.join(ROOT_DIR, 'style.css'), 'utf8');
+  assert.match(css, /conic-gradient/);
+  assert.match(css, /#win-banner-emblem\s+svg|win-emblem\s+svg/);
+  assert.match(css, /64px/);
+
+  const doc = createMockDocument();
+  const ui = createUI({}, { document: doc, winBannerDurationMs: 6500 });
+
+  const banner = doc.getElementById('win-banner');
+  const trophyModal = doc.getElementById('trophy-modal');
+  const statusBadge = doc.getElementById('win-banner-status');
+  const progressFill = doc.getElementById('win-banner-progress-fill');
+  const progressText = doc.getElementById('win-banner-progress-text');
+  const emblem = doc.getElementById('win-banner-emblem');
+
+  ui.showWinBanner(PRIZE_CATALOG[0], {
+    isNew: true,
+    count: 1,
+    collectedCount: 1,
+    totalCatalog: 10,
+    totalWins: 1,
+  });
+
+  assert.equal(banner.hidden, false);
+  assert.equal(banner.getAttribute('data-rarity'), PRIZE_CATALOG[0].rarity);
+  assert.match(emblem.innerHTML, /<svg\b/);
+  assert.match(statusBadge.textContent, /NEW/);
+  assert.equal(statusBadge.getAttribute('data-status'), 'new');
+  assert.equal(progressFill.style.getPropertyValue('width'), '10%');
+  assert.match(progressText.textContent, /1\s*\/\s*10/);
+  assert.match(progressText.textContent, /10%/);
+  assert.match(progressText.textContent, /Total Wins:\s*1/);
+
+  // Clicking PLAY AGAIN! dismisses banner cleanly
+  doc.getElementById('btn-win-play-again').dispatchEvent({ type: 'click' });
+  assert.equal(banner.hidden, true);
+  assert.equal(banner.getAttribute('aria-hidden'), 'true');
+
+  // Duplicate prize shows ×2 IN COLLECTION! and VIEW TROPHY SHELF opens Trophy Shelf
+  const ultraRare = PRIZE_CATALOG.find((p) => p.rarity === 'Ultra Rare') ?? PRIZE_CATALOG[0];
+  ui.showWinBanner(ultraRare, {
+    isNew: false,
+    count: 2,
+    collectedCount: 3,
+    totalCatalog: 10,
+    totalWins: 4,
+  });
+
+  assert.equal(banner.hidden, false);
+  assert.equal(banner.getAttribute('data-rarity'), ultraRare.rarity);
+  assert.match(statusBadge.textContent, /×2/);
+  assert.equal(progressFill.style.getPropertyValue('width'), '30%');
+  assert.match(progressText.textContent, /3\s*\/\s*10/);
+  assert.match(progressText.textContent, /Total Wins:\s*4/);
+
+  doc.getElementById('btn-win-open-shelf').dispatchEvent({ type: 'click' });
+  assert.equal(banner.hidden, true);
+  assert.equal(trophyModal.hidden, false);
+  assert.equal(trophyModal.getAttribute('aria-hidden'), 'false');
 });

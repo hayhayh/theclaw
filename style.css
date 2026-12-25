@@ -285,100 +285,500 @@ body {
 }
 
 /* ============================================================
-   "PRIZE GET!!" Celebration Banner
+   "★ PRIZE GET!! ★" Celebration Showcase Modal
    ============================================================ */
 .win-banner {
   position: fixed;
-  top: 72px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 40;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 14px 24px;
-  border-radius: 20px;
-  background: linear-gradient(135deg, rgba(17, 24, 39, 0.94), rgba(49, 16, 66, 0.94));
-  border: 2px solid var(--arcade-gold);
-  box-shadow:
-    0 18px 42px rgba(0, 0, 0, 0.55),
-    0 0 32px rgba(255, 59, 154, 0.45),
-    0 0 18px rgba(251, 191, 36, 0.4);
-  cursor: pointer;
-  animation: bannerBurst 0.35s cubic-bezier(0.22, 1.28, 0.36, 1);
+  inset: 0;
+  z-index: 45;
+  display: grid;
+  place-items: center;
+  padding: 20px;
 }
 
-@keyframes bannerBurst {
+.win-backdrop {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at center,
+    rgba(255, 59, 154, 0.24) 0%,
+    rgba(14, 19, 40, 0.74) 48%,
+    rgba(4, 7, 18, 0.86) 100%
+  );
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  cursor: pointer;
+}
+
+.win-card {
+  position: relative;
+  width: min(460px, 92vw);
+  padding: 24px 24px 18px;
+  border-radius: 26px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+  overflow: hidden;
+  background: linear-gradient(155deg, rgba(20, 26, 52, 0.94), rgba(46, 16, 68, 0.92));
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 2px solid rgba(0, 229, 255, 0.78);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.65),
+    0 0 36px rgba(255, 59, 154, 0.48),
+    0 0 22px rgba(0, 229, 255, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  animation: winCardSpring 0.38s cubic-bezier(0.22, 1.25, 0.36, 1) forwards;
+}
+
+@keyframes winCardSpring {
   0% {
-    opacity: 0;
-    transform: translate(-50%, -18px) scale(0.8);
+    opacity: 0.92;
+    transform: scale(0.84);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.03);
   }
   100% {
     opacity: 1;
-    transform: translate(-50%, 0) scale(1);
+    transform: scale(1);
+  }
+}
+
+/* Rarity-tiered borders & auras */
+.win-banner[data-rarity="Common"] .win-card,
+.win-banner[data-rarity="Uncommon"] .win-card {
+  border-color: rgba(0, 229, 255, 0.78);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.65),
+    0 0 38px rgba(255, 59, 154, 0.5),
+    0 0 26px rgba(0, 229, 255, 0.42),
+    inset 0 0 24px rgba(0, 229, 255, 0.12);
+}
+
+.win-banner[data-rarity="Rare"] .win-card {
+  border-color: #f472b6;
+  animation:
+    winCardSpring 0.48s cubic-bezier(0.22, 1.25, 0.36, 1) forwards,
+    winRainbowGlow 2.4s ease-in-out infinite;
+}
+
+@keyframes winRainbowGlow {
+  0%,
+  100% {
+    border-color: #ff3b9a;
+    box-shadow:
+      0 24px 60px rgba(0, 0, 0, 0.68),
+      0 0 46px rgba(255, 59, 154, 0.7),
+      0 0 28px rgba(0, 229, 255, 0.58),
+      inset 0 0 28px rgba(255, 59, 154, 0.16);
+  }
+  50% {
+    border-color: #00e5ff;
+    box-shadow:
+      0 24px 60px rgba(0, 0, 0, 0.68),
+      0 0 48px rgba(0, 229, 255, 0.75),
+      0 0 30px rgba(168, 85, 247, 0.65),
+      inset 0 0 30px rgba(0, 229, 255, 0.2);
+  }
+}
+
+.win-banner[data-rarity="Ultra Rare"] .win-card {
+  background: linear-gradient(155deg, rgba(36, 24, 14, 0.94), rgba(62, 24, 58, 0.92));
+  border-color: #fde047;
+  animation:
+    winCardSpring 0.48s cubic-bezier(0.22, 1.25, 0.36, 1) forwards,
+    winGoldAura 2s ease-in-out infinite;
+}
+
+@keyframes winGoldAura {
+  0%,
+  100% {
+    box-shadow:
+      0 24px 64px rgba(0, 0, 0, 0.72),
+      0 0 50px rgba(251, 191, 36, 0.72),
+      0 0 26px rgba(255, 59, 154, 0.45),
+      inset 0 0 32px rgba(251, 191, 36, 0.2);
+  }
+  50% {
+    box-shadow:
+      0 24px 68px rgba(0, 0, 0, 0.72),
+      0 0 68px rgba(253, 224, 71, 0.92),
+      0 0 38px rgba(251, 191, 36, 0.68),
+      inset 0 0 40px rgba(253, 224, 71, 0.28);
+  }
+}
+
+/* Rotating anime golden/pink sunburst rays */
+.win-sunburst {
+  position: absolute;
+  top: 38%;
+  left: 50%;
+  width: 440px;
+  height: 440px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 0;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(251, 191, 36, 0.28) 0deg 12deg,
+    transparent 12deg 24deg,
+    rgba(255, 59, 154, 0.22) 24deg 36deg,
+    transparent 36deg 48deg
+  );
+  -webkit-mask-image: radial-gradient(circle, rgba(0, 0, 0, 0.95) 12%, rgba(0, 0, 0, 0) 70%);
+  mask-image: radial-gradient(circle, rgba(0, 0, 0, 0.95) 12%, rgba(0, 0, 0, 0) 70%);
+  animation: winSunburstSpin 14s linear infinite;
+}
+
+.win-banner[data-rarity="Ultra Rare"] .win-sunburst {
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(253, 224, 71, 0.42) 0deg 12deg,
+    transparent 12deg 24deg,
+    rgba(245, 158, 11, 0.28) 24deg 36deg,
+    transparent 36deg 48deg
+  );
+}
+
+@keyframes winSunburstSpin {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+/* Floating animated star sparkles */
+.win-sparkles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.win-sparkle {
+  position: absolute;
+  font-weight: 900;
+  color: #fde047;
+  text-shadow: 0 0 10px rgba(253, 224, 71, 0.9), 0 0 16px rgba(255, 59, 154, 0.65);
+  animation: winSparkleFloat 2.4s ease-in-out infinite;
+}
+
+.win-sparkle-1 { top: 18%; left: 12%; font-size: 18px; animation-delay: 0s; color: #fde047; }
+.win-sparkle-2 { top: 16%; right: 14%; font-size: 20px; animation-delay: 0.4s; color: #00e5ff; }
+.win-sparkle-3 { top: 42%; left: 9%; font-size: 17px; animation-delay: 0.8s; }
+.win-sparkle-4 { top: 40%; right: 10%; font-size: 19px; animation-delay: 1.2s; color: #ff6eb4; }
+.win-sparkle-5 { bottom: 32%; left: 16%; font-size: 15px; animation-delay: 1.5s; color: #00e5ff; }
+.win-sparkle-6 { bottom: 34%; right: 16%; font-size: 16px; animation-delay: 0.6s; }
+
+@keyframes winSparkleFloat {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: translateY(0) scale(0.85) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-8px) scale(1.25) rotate(16deg);
+  }
+}
+
+.win-header-badge {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.win-headline {
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  line-height: 1.1;
+  background: linear-gradient(90deg, #fde047 0%, #ff6eb4 50%, #00e5ff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 10px rgba(255, 59, 154, 0.55));
+}
+
+.win-subheader {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #fde68a;
+  text-shadow: 0 1px 8px rgba(251, 191, 36, 0.45);
+}
+
+.win-emblem-stage {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  margin: 4px 0 2px;
+}
+
+.win-crown {
+  display: none;
+  position: absolute;
+  top: -22px;
+  z-index: 4;
+  font-size: 26px;
+  filter: drop-shadow(0 0 12px rgba(253, 224, 71, 0.95));
+  animation: winCrownBob 1.6s ease-in-out infinite;
+}
+
+.win-banner[data-rarity="Ultra Rare"] .win-crown {
+  display: block;
+}
+
+@keyframes winCrownBob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-6deg) scale(1);
+  }
+  50% {
+    transform: translateY(-5px) rotate(6deg) scale(1.12);
+  }
+}
+
+.win-emblem-aura {
+  position: absolute;
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.34) 0%, rgba(255, 59, 154, 0.25) 45%, transparent 72%);
+  animation: winAuraPulse 1.8s ease-in-out infinite;
+}
+
+@keyframes winAuraPulse {
+  0%,
+  100% {
+    transform: scale(0.95);
+    opacity: 0.75;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 1;
   }
 }
 
 .win-emblem {
-  width: 52px;
-  height: 52px;
-  border-radius: 16px;
+  position: relative;
+  z-index: 3;
+  width: 184px;
+  height: 184px;
+  border-radius: 30px;
   display: grid;
   place-items: center;
-  font-size: 24px;
+  font-size: 40px;
   font-weight: 900;
   color: #ffffff;
-  background: var(--emblem-color, var(--arcade-pink));
-  box-shadow: 0 0 22px var(--emblem-color, var(--arcade-pink-glow));
-  border: 2px solid rgba(255, 255, 255, 0.55);
+  background: radial-gradient(circle at 35% 25%, rgba(255, 255, 255, 0.25), rgba(15, 23, 42, 0.65) 75%);
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.52),
+    0 0 36px var(--emblem-color, var(--arcade-pink-glow));
+  border: 3px solid rgba(255, 255, 255, 0.78);
   flex-shrink: 0;
+  overflow: hidden;
+  animation: winEmblemBounce 2.1s ease-in-out infinite;
+}
+
+.win-3d-canvas {
+  width: 180px;
+  height: 180px;
+  display: block;
+}
+
+#win-banner-emblem svg,
+.win-emblem svg {
+  width: 64px;
+  height: 64px;
+  display: block;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.35));
+}
+
+@keyframes winEmblemBounce {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  45% {
+    transform: translateY(-7px) scale(1.05);
+  }
 }
 
 .win-copy {
+  position: relative;
+  z-index: 2;
+  width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  align-items: center;
+  gap: 7px;
 }
 
-.win-headline {
-  font-size: 20px;
+.win-badges {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.win-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
   font-weight: 900;
-  letter-spacing: 0.08em;
-  background: linear-gradient(90deg, #fde047, #ff6eb4, #00e5ff);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: rgba(0, 229, 255, 0.2);
+  border: 1px solid rgba(0, 229, 255, 0.55);
+  color: #a5f3fc;
+}
+
+.win-status-badge[data-status="new"] {
+  background: linear-gradient(90deg, #f59e0b, #fde047, #f59e0b);
+  border-color: #fef08a;
+  color: #291802;
+  box-shadow: 0 0 18px rgba(253, 224, 71, 0.72);
+  animation: winNewPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes winNewPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 14px rgba(253, 224, 71, 0.65);
+  }
+  50% {
+    transform: scale(1.06);
+    box-shadow: 0 0 24px rgba(253, 224, 71, 0.95);
+  }
 }
 
 .win-titles {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
 }
 
 .win-name {
-  font-size: 16px;
-  font-weight: 800;
+  font-size: 21px;
+  font-weight: 900;
   color: #ffffff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
 }
 
 .win-jp {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 13.5px;
+  font-weight: 700;
   color: #e2e8f0;
 }
 
-.win-meta {
+.win-progress-wrap {
+  width: 100%;
+  margin-top: 4px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(8, 12, 28, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.win-progress-track {
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.win-progress-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--arcade-pink) 0%, #fde047 52%, var(--arcade-cyan) 100%);
+  box-shadow: 0 0 12px rgba(0, 229, 255, 0.65);
+  transition: width 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.win-progress-text {
+  font-size: 11.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #cbd5e1;
+  letter-spacing: 0.03em;
+}
+
+.win-actions {
+  position: relative;
+  z-index: 2;
+  width: 100%;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 10px;
   margin-top: 2px;
 }
 
+.win-btn {
+  appearance: none;
+  flex: 1;
+  padding: 11px 14px;
+  border-radius: 14px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  transition: transform 0.12s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+
+.win-btn:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.06);
+}
+
+.win-btn:active {
+  transform: translateY(1px);
+}
+
+.win-btn-primary {
+  background: linear-gradient(180deg, #ff6bb5 0%, var(--arcade-pink) 65%, #db1f7c 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 0 var(--arcade-pink-dark), 0 8px 20px rgba(255, 59, 154, 0.45);
+}
+
+.win-btn-secondary {
+  background: linear-gradient(180deg, rgba(0, 229, 255, 0.24), rgba(0, 229, 255, 0.1));
+  border-color: rgba(0, 229, 255, 0.6);
+  color: #cffafe;
+  box-shadow: 0 4px 0 rgba(0, 149, 179, 0.55), 0 8px 18px rgba(0, 229, 255, 0.2);
+}
+
 .win-dismiss {
+  position: relative;
+  z-index: 2;
   font-size: 11px;
   color: var(--text-muted);
+  opacity: 0.85;
 }
 
 .rarity-badge {

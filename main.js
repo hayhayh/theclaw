@@ -22,6 +22,19 @@ const heldButtons = { btn1: false, btn2: false };
 let turnWonPrize = false;
 let turnMaxLiftByPrize = new Map();
 
+// Unlock Web Audio API & start cheerful Japanese Namco arcade BGM on the very first user gesture anywhere!
+let bgmStarted = false;
+function unlockAndStartAudio() {
+  audio.unlock();
+  if (!bgmStarted && !audio.isMuted()) {
+    bgmStarted = true;
+    audio.startBgm?.();
+  }
+}
+for (const evt of ['pointerdown', 'mousedown', 'touchstart', 'keydown', 'click']) {
+  window.addEventListener(evt, unlockAndStartAudio, { passive: true });
+}
+
 const physics = createPhysicsWorld({
   catalog: PRIZE_CATALOG,
   onClawContact: () => {
@@ -37,11 +50,25 @@ const physics = createPhysicsWorld({
   },
   onPrizeWon: (prize) => {
     turnWonPrize = true;
-    economy.recordWin(prize);
+    const entry = economy.recordWin(prize);
+    const eco = economy.getState();
+    const shelf = economy.getTrophyShelf();
+    const collectedCount = shelf.filter((item) => item.won || item.count > 0).length;
     audio.playWinJingle();
-    scene.triggerWinCelebration(4.2);
+    scene.triggerWinCelebration(5.2);
     if (ui) {
-      ui.showWinBanner(prize);
+      ui.showWinBanner(prize, {
+        isNew: entry.count === 1,
+        count: entry.count,
+        collectedCount,
+        totalCatalog: shelf.length,
+        totalWins: eco.totalWins,
+      });
+      // Mount live zoomed-in rotating 3D prize turntable inside the GET celebration showcase!
+      const emblemEl = document.getElementById('win-banner-emblem');
+      if (emblemEl) {
+        scene.mountPrizeShowcase(prize, emblemEl);
+      }
     }
   },
 });
@@ -126,7 +153,7 @@ sm = createStateMachine({
 });
 
 function handleButton1Down() {
-  audio.unlock();
+  unlockAndStartAudio();
   if (sm.getState() === STATES.IDLE) {
     const started = sm.pressButton1();
     if (started) {
@@ -145,7 +172,7 @@ function handleButton1Up() {
 }
 
 function handleButton2Down() {
-  audio.unlock();
+  unlockAndStartAudio();
   if (sm.getState() === STATES.WAIT_Z) {
     const started = sm.pressButton2();
     if (started) {
@@ -164,19 +191,19 @@ function handleButton2Up() {
 }
 
 function handleToggleCamera() {
-  audio.unlock();
+  unlockAndStartAudio();
   sm.toggleCameraView();
 }
 
 function handleInsertCoin() {
-  audio.unlock();
+  unlockAndStartAudio();
   economy.insertCoins();
   audio.playCoinInsert();
   ui.showToast('+¥500 INSERTED!', 'success');
 }
 
 function handleStaffReset() {
-  audio.unlock();
+  unlockAndStartAudio();
   physics.resetPrizes();
   audio.playStaffReset();
   ui.showToast('STAFF RESET — PRIZES RESTOCKED!', 'info');
@@ -186,6 +213,10 @@ function handleToggleMute() {
   audio.unlock();
   const nextMuted = !audio.isMuted();
   audio.setMuted(nextMuted);
+  if (!nextMuted && !bgmStarted) {
+    bgmStarted = true;
+    audio.startBgm?.();
+  }
   ui.setMuted(nextMuted);
 }
 
@@ -204,6 +235,7 @@ ui = createUI({
   onStaffReset: handleStaffReset,
   onToggleMute: handleToggleMute,
   onTuningChange: handleTuningChange,
+  onWinBannerClose: () => scene.unmountPrizeShowcase(),
 });
 
 // Subscribe UI to economy updates
@@ -302,7 +334,8 @@ function tick(now) {
   if (ui.isOperatorOpen()) {
     const headPos = physics.getClawBodies().head.position;
     ui.updateTelemetry?.({
-      torqueNm: physics.getCloseTorqueNm(),
+      torqueNm: physics.getActiveTorqueNm(),
+      gripPhase: physics.getGripPhase(),
       prongAngles: physics.getProngAngles(),
       clawPos: { x: headPos.x, y: headPos.y, z: headPos.z },
     });
@@ -344,5 +377,14 @@ window.__GAME__ = {
       z: p.body.position.z,
     })),
   isCelebrating: () => scene.isCelebrating(),
+  getAudioState: () => ({ muted: audio.isMuted(), bgmPlaying: audio.isBgmPlaying() }),
+  dropPrizeIntoChute: (id) => {
+    const p = physics.getPrizes().find((x) => (id ? x.spec.id === id : true));
+    if (p) {
+      p.body.position.set(-0.825, 0.35, 0.525);
+      p.body.velocity.set(0, -1.5, 0);
+      p.body.wakeUp();
+    }
+  },
   defaults: TUNING_DEFAULTS,
 };

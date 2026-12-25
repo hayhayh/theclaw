@@ -205,6 +205,9 @@ describe('audio engine', () => {
       engineNoCtx.playButtonClick();
       engineNoCtx.playNoFunds();
       engineNoCtx.playStaffReset();
+      engineNoCtx.startBgm();
+      assert.equal(engineNoCtx.isBgmPlaying(), false);
+      engineNoCtx.stopBgm();
       engineNoCtx.setMuted(true);
       assert.equal(engineNoCtx.isMuted(), true);
       engineNoCtx.setMuted(false);
@@ -228,12 +231,14 @@ describe('audio engine', () => {
       engineBeforeUnlock.playButtonClick();
       engineBeforeUnlock.playNoFunds();
       engineBeforeUnlock.playStaffReset();
+      engineBeforeUnlock.stopBgm();
+      assert.equal(engineBeforeUnlock.isBgmPlaying(), false);
       engineBeforeUnlock.dispose();
     });
     assert.equal(instances.length, 0);
   });
 
-  it('unlock() creates and resumes AudioContext and sets up master gain', () => {
+  it('unlock() creates and resumes AudioContext, sets default masterVolume 0.85, and auto-resumes suspended context on sound calls', () => {
     const { MockAudioContext, instances } = createMockAudioContextClass({ initialState: 'suspended' });
     const engine = createAudioEngine({ AudioContextClass: MockAudioContext });
 
@@ -244,6 +249,13 @@ describe('audio engine', () => {
     assert.equal(ctx.state, 'running');
     assert.ok(ctx.gains.length >= 1, 'master gain created');
     assert.ok(ctx.gains[0].connections.includes(ctx.destination), 'master gain connects to destination');
+    assert.ok(Math.abs(ctx.gains[0].gain.value - 0.85) < 0.001, `expected default masterVolume 0.85, got ${ctx.gains[0].gain.value}`);
+
+    // If browser suspends the context again later, calling a sound method auto-resumes it
+    ctx.state = 'suspended';
+    engine.playButtonClick();
+    assert.equal(ctx.resumeCalls, 2, 'sound call should resume suspended AudioContext');
+    assert.equal(ctx.state, 'running');
 
     // Calling unlock() again reuses existing context
     engine.unlock();
@@ -315,16 +327,16 @@ describe('audio engine', () => {
     assert.ok(lowpass, 'motor filter should be lowpass');
 
     const oscCountAfterX = ctx.oscillators.length;
-    const mainOsc = ctx.oscillators.find((o) => o.frequency.value >= 70 && o.frequency.value <= 130);
-    assert.ok(mainOsc, 'main motor oscillator should be in ~92Hz range');
+    const mainOsc = ctx.oscillators.find((o) => o.type === 'sawtooth' && o.frequency.value >= 160 && o.frequency.value <= 210);
+    assert.ok(mainOsc, 'main motor oscillator should be in ~185Hz range');
     const xFreq = mainOsc.frequency.value;
-    assert.ok(xFreq >= 80 && xFreq <= 100, `expected X motor freq ~92Hz, got ${xFreq}`);
+    assert.ok(xFreq >= 175 && xFreq <= 195, `expected X motor freq ~185Hz, got ${xFreq}`);
 
     // Switching to Z while running must NOT create/leak oscillators
     engine.startMotor('Z');
     assert.equal(ctx.oscillators.length, oscCountAfterX, 'must not leak oscillators when switching axis');
     const zFreq = mainOsc.frequency.value;
-    assert.ok(zFreq > xFreq && zFreq >= 100 && zFreq <= 125, `expected Z motor freq ~108Hz > X (${xFreq}), got ${zFreq}`);
+    assert.ok(zFreq > xFreq && zFreq >= 215 && zFreq <= 235, `expected Z motor freq ~225Hz > X (${xFreq}), got ${zFreq}`);
 
     // Calling startMotor('Z') repeatedly does not leak
     engine.startMotor('Z');
@@ -352,6 +364,8 @@ describe('audio engine', () => {
     assert.ok(dropFreqEvents.length >= 2, 'DROP tone should schedule descending pitch glide/arpeggio');
     const firstDropFreq = dropFreqEvents[0].value;
     const lastDropFreq = dropFreqEvents[dropFreqEvents.length - 1].value;
+    assert.ok(firstDropFreq >= 350 && firstDropFreq <= 1100, `DROP should start in bright 350-1100Hz range, got ${firstDropFreq}`);
+    assert.ok(lastDropFreq >= 350 && lastDropFreq <= 1100, `DROP should stay in bright 350-1100Hz range, got ${lastDropFreq}`);
     assert.ok(lastDropFreq < firstDropFreq, `DROP should descend (${firstDropFreq} -> ${lastDropFreq})`);
 
     engine.stopClawTone();
@@ -364,6 +378,8 @@ describe('audio engine', () => {
     assert.ok(liftFreqEvents.length >= 2, 'LIFT tone should schedule rising pitch');
     const firstLiftFreq = liftFreqEvents[0].value;
     const lastLiftFreq = liftFreqEvents[liftFreqEvents.length - 1].value;
+    assert.ok(firstLiftFreq >= 350 && firstLiftFreq <= 1100, `LIFT should start in bright 350-1100Hz range, got ${firstLiftFreq}`);
+    assert.ok(lastLiftFreq >= 350 && lastLiftFreq <= 1100, `LIFT should stay in bright 350-1100Hz range, got ${lastLiftFreq}`);
     assert.ok(lastLiftFreq > firstLiftFreq, `LIFT should rise (${firstLiftFreq} -> ${lastLiftFreq})`);
 
     // Switching mode while active stops previous oscillators without leaking
@@ -395,7 +411,7 @@ describe('audio engine', () => {
     assert.notEqual(triOsc.stoppedAt, null);
   });
 
-  it('playChuteThud(intensity) produces dropping sub-bass sine (130Hz -> 38Hz) and lowpass noise thump', () => {
+  it('playChuteThud(intensity) produces punchy sub-bass sine (165Hz -> 42Hz) and 420Hz lowpass rattle', () => {
     const { MockAudioContext, instances } = createMockAudioContextClass({ initialState: 'running' });
     const engine = createAudioEngine({ AudioContextClass: MockAudioContext });
     engine.unlock();
@@ -406,11 +422,11 @@ describe('audio engine', () => {
     const sineOsc = ctx.oscillators.find((o) => o.type === 'sine');
     assert.ok(sineOsc, 'should include low sine sub-bass');
     const freqs = sineOsc.frequency.events.map((e) => e.value);
-    assert.ok(freqs[0] >= 120 && freqs[0] <= 140, `expected start ~130Hz, got ${freqs[0]}`);
-    assert.ok(freqs[freqs.length - 1] <= 45, `expected end ~38Hz, got ${freqs[freqs.length - 1]}`);
+    assert.ok(freqs[0] >= 155 && freqs[0] <= 175, `expected start ~165Hz, got ${freqs[0]}`);
+    assert.ok(freqs[freqs.length - 1] >= 35 && freqs[freqs.length - 1] <= 50, `expected end ~42Hz, got ${freqs[freqs.length - 1]}`);
 
-    const lowpass = ctx.filters.find((f) => f.type === 'lowpass');
-    assert.ok(lowpass, 'should include lowpass noise thump');
+    const lowpass = ctx.filters.find((f) => f.type === 'lowpass' && f.frequency.value >= 380);
+    assert.ok(lowpass, 'should include ~420Hz lowpass noise rattle');
     assert.ok(ctx.bufferSources.length >= 1);
 
     // Works cleanly with custom intensity values
@@ -445,17 +461,20 @@ describe('audio engine', () => {
     engine.unlock();
     const ctx = instances[0];
 
-    // 1. Coin insert: metallic clink + B5 -> E6 two-tone chime
+    // 1. Coin insert: metallic clink + B5 -> E6 -> B6 bright arcade chime
     engine.playCoinInsert();
     const afterCoin = ctx.oscillators.length;
-    assert.ok(afterCoin >= 3, 'coin insert should include metallic clink + two-tone chime');
+    assert.ok(afterCoin >= 4, 'coin insert should include metallic clink + B5 -> E6 -> B6 chime');
     const coinFreqs = ctx.oscillators.map((o) => o.frequency.value);
     assert.ok(coinFreqs.some((f) => Math.abs(f - 987.77) < 5), 'should include B5 (~987.77Hz)');
     assert.ok(coinFreqs.some((f) => Math.abs(f - 1318.51) < 5), 'should include E6 (~1318.51Hz)');
+    assert.ok(coinFreqs.some((f) => Math.abs(f - 1975.53) < 10), 'should include B6 (~1975.53Hz)');
 
-    // 2. Button click: short microswitch click
+    // 2. Button click: microswitch click + ~1046Hz confirmation pip
     engine.playButtonClick();
-    assert.ok(ctx.oscillators.length > afterCoin || ctx.bufferSources.length > 0);
+    const clickOscs = ctx.oscillators.slice(afterCoin);
+    assert.ok(clickOscs.length >= 1 && ctx.bufferSources.length > 0);
+    assert.ok(clickOscs.some((o) => Math.abs(o.frequency.value - 1046.5) < 20), 'button click should include ~1046Hz confirmation pip');
     const afterClickOsc = ctx.oscillators.length;
 
     // 3. No funds: low double-beep
@@ -473,7 +492,7 @@ describe('audio engine', () => {
     assert.ok(resetFreqs[resetFreqs.length - 1] > resetFreqs[0], 'staff reset arpeggio should ascend');
   });
 
-  it('startMotor("RETURN") uses distinct ~118Hz dual-axis tension hum and switches smoothly without leaking oscillators', () => {
+  it('startMotor("RETURN") uses distinct ~260Hz servo pitch and switches smoothly without leaking oscillators', () => {
     const { MockAudioContext, instances } = createMockAudioContextClass({ initialState: 'running' });
     const engine = createAudioEngine({ AudioContextClass: MockAudioContext });
     engine.unlock();
@@ -481,8 +500,8 @@ describe('audio engine', () => {
 
     engine.startMotor('Z');
     const oscCountAfterZ = ctx.oscillators.length;
-    const mainOsc = ctx.oscillators.find((o) => o.frequency.value >= 95 && o.frequency.value <= 120);
-    assert.ok(mainOsc, 'main motor oscillator should be active for Z');
+    const mainOsc = ctx.oscillators.find((o) => o.type === 'sawtooth' && o.frequency.value >= 215 && o.frequency.value <= 235);
+    assert.ok(mainOsc, 'main motor oscillator should be active for Z (~225Hz)');
     const zFreq = mainOsc.frequency.value;
 
     // Switch to RETURN smoothly without creating new oscillators
@@ -490,8 +509,8 @@ describe('audio engine', () => {
     assert.equal(ctx.oscillators.length, oscCountAfterZ, 'switching to RETURN must not leak oscillators');
     const returnFreq = mainOsc.frequency.value;
     assert.ok(
-      returnFreq > zFreq && returnFreq >= 112 && returnFreq <= 126,
-      `expected RETURN motor freq ~118Hz > Z (${zFreq}), got ${returnFreq}`
+      returnFreq > zFreq && returnFreq >= 250 && returnFreq <= 270,
+      `expected RETURN motor freq ~260Hz > Z (${zFreq}), got ${returnFreq}`
     );
 
     // Repeated startMotor('RETURN') is a safe no-op
@@ -502,7 +521,7 @@ describe('audio engine', () => {
     assert.ok(ctx.oscillators.every((o) => o.stoppedAt !== null));
   });
 
-  it('playClawContact() produces a soft short high-mid bandpass ping (~680Hz, ~40ms)', () => {
+  it('playClawContact() produces a crisp high-mid bandpass tap (~780Hz, ~45ms)', () => {
     const { MockAudioContext, instances } = createMockAudioContextClass({ initialState: 'running' });
     const engine = createAudioEngine({ AudioContextClass: MockAudioContext });
     engine.unlock();
@@ -510,19 +529,19 @@ describe('audio engine', () => {
 
     engine.playClawContact();
 
-    const bandpass = ctx.filters.find((f) => f.type === 'bandpass' && Math.abs(f.frequency.value - 680) < 80);
-    assert.ok(bandpass, 'should use a bandpass filter centered near ~680Hz');
+    const bandpass = ctx.filters.find((f) => f.type === 'bandpass' && Math.abs(f.frequency.value - 780) < 80);
+    assert.ok(bandpass, 'should use a bandpass filter centered near ~780Hz');
     assert.ok(ctx.oscillators.length >= 1, 'should schedule contact ping oscillator');
     const pingOsc = ctx.oscillators[0];
     const startFreq = pingOsc.frequency.events[0]?.value ?? pingOsc.frequency.value;
-    assert.ok(startFreq >= 620 && startFreq <= 760, `expected ping near ~680Hz, got ${startFreq}`);
+    assert.ok(startFreq >= 720 && startFreq <= 840, `expected ping near ~780Hz, got ${startFreq}`);
     assert.notEqual(pingOsc.startedAt, null);
     assert.notEqual(pingOsc.stoppedAt, null);
     const dur = pingOsc.stoppedAt - pingOsc.startedAt;
-    assert.ok(dur >= 0.03 && dur <= 0.08, `expected short ~40ms ping (+stop tail), got ${dur}`);
+    assert.ok(dur >= 0.03 && dur <= 0.08, `expected short ~45ms ping (+stop tail), got ${dur}`);
   });
 
-  it('playNearMiss() plays two-step descending triangle glide (~440Hz -> 330Hz -> 240Hz, ~260ms)', () => {
+  it('playNearMiss() plays 3-note descending E4 -> D4 -> C4 glide', () => {
     const { MockAudioContext, instances } = createMockAudioContextClass({ initialState: 'running' });
     const engine = createAudioEngine({ AudioContextClass: MockAudioContext });
     engine.unlock();
@@ -531,20 +550,67 @@ describe('audio engine', () => {
     engine.playNearMiss();
 
     const triOscs = ctx.oscillators.filter((o) => o.type === 'triangle');
-    assert.ok(triOscs.length >= 2, 'should schedule two-step descending triangle glide');
-    const step1 = triOscs[0];
-    const step2 = triOscs[1];
+    assert.ok(triOscs.length >= 3, 'should schedule 3-note descending triangle glide');
+    const [step1, step2, step3] = triOscs;
 
     const step1Freqs = step1.frequency.events.map((e) => e.value);
     const step2Freqs = step2.frequency.events.map((e) => e.value);
-    assert.ok(step1Freqs[0] >= 420 && step1Freqs[0] <= 460, `step 1 should start ~440Hz, got ${step1Freqs[0]}`);
-    assert.ok(step1Freqs[step1Freqs.length - 1] < step1Freqs[0], 'step 1 should descend toward ~330Hz');
-    assert.ok(step2Freqs[0] >= 310 && step2Freqs[0] <= 350, `step 2 should start ~330Hz, got ${step2Freqs[0]}`);
-    assert.ok(step2Freqs[step2Freqs.length - 1] <= 260, `step 2 should end near ~240Hz, got ${step2Freqs[step2Freqs.length - 1]}`);
+    const step3Freqs = step3.frequency.events.map((e) => e.value);
+    assert.ok(step1Freqs[0] >= 320 && step1Freqs[0] <= 340, `step 1 should start ~E4 (329.63Hz), got ${step1Freqs[0]}`);
+    assert.ok(step2Freqs[0] >= 285 && step2Freqs[0] <= 305, `step 2 should start ~D4 (293.66Hz), got ${step2Freqs[0]}`);
+    assert.ok(step3Freqs[0] >= 250 && step3Freqs[0] <= 272, `step 3 should start ~C4 (261.63Hz), got ${step3Freqs[0]}`);
+    assert.ok(step3Freqs[step3Freqs.length - 1] < step3Freqs[0], 'step 3 should glide downward');
 
     assert.ok(step2.startedAt > step1.startedAt, 'step 2 should follow step 1');
-    const totalSpan = step2.stoppedAt - step1.startedAt;
-    assert.ok(totalSpan >= 0.22 && totalSpan <= 0.32, `expected total duration ~260ms, got ${totalSpan}`);
+    assert.ok(step3.startedAt > step2.startedAt, 'step 3 should follow step 2');
+  });
+
+  it('startBgm() / stopBgm() / isBgmPlaying() schedules C-major melody, ducks on win, resumes on unmute, and clears timers on dispose()', () => {
+    const { MockAudioContext, instances } = createMockAudioContextClass({ initialState: 'running' });
+    const engine = createAudioEngine({ AudioContextClass: MockAudioContext });
+
+    // Starting before unlock remembers desired state without spawning AudioContext or timers
+    engine.startBgm();
+    assert.equal(engine.isBgmPlaying(), false);
+    assert.equal(instances.length, 0);
+
+    // Unlock starts BGM automatically since startBgm() was requested
+    engine.unlock();
+    const ctx = instances[0];
+    assert.equal(engine.isBgmPlaying(), true);
+    assert.ok(ctx.oscillators.length >= 2, 'BGM should schedule melody + bass voices immediately');
+
+    // Verify bright C-major melody pitches (>= 220Hz)
+    assert.ok(ctx.oscillators.some((o) => Math.abs(o.frequency.value - 523.25) < 5), 'BGM should start on C5');
+
+    // playWinJingle() should duck the BGM gain bus
+    const bgmGain = ctx.gains.find((g) => g !== ctx.gains[0] && g.connections.includes(ctx.gains[0]));
+    assert.ok(bgmGain, 'BGM should route through dedicated ducking gain node');
+    engine.playWinJingle();
+    assert.ok(
+      bgmGain.gain.events.some((e) => e.type === 'linearRampToValueAtTime' && e.value < 0.5),
+      'playWinJingle should duck BGM gain'
+    );
+
+    // Mute stops BGM; unmute resumes it because startBgm() was active
+    engine.setMuted(true);
+    assert.equal(engine.isBgmPlaying(), false);
+
+    engine.setMuted(false);
+    assert.equal(engine.isBgmPlaying(), true);
+
+    // stopBgm() stops playback and disables auto-resume on unmute
+    engine.stopBgm();
+    assert.equal(engine.isBgmPlaying(), false);
+    engine.setMuted(true);
+    engine.setMuted(false);
+    assert.equal(engine.isBgmPlaying(), false);
+
+    // Restart BGM and dispose() to verify clean timer & context teardown
+    engine.startBgm();
+    assert.equal(engine.isBgmPlaying(), true);
+    engine.dispose();
+    assert.equal(engine.isBgmPlaying(), false);
   });
 
   it('dispose() stops all active loops, closes AudioContext, and leaves engine safe to call', () => {
