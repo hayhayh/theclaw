@@ -655,8 +655,10 @@ export function createPhysicsWorld(options = {}) {
       body.position.set(...pose.p);
       body.quaternion.set(...pose.q);
     } else {
-      body.position.set(...spec.spawn);
-      const qy = new CANNON.Quaternion().setFromAxisAngle(new CANNON.Vec3(0, 1, 0), spec.spawnYaw || 0);
+      // Staff never put a prize down in exactly the same way, so no single aim is learnt by heart
+      const vary = (range = 0) => range * (2 * rng() - 1);
+      body.position.set(spec.spawn[0] + vary(spec.spawnShift), spec.spawn[1], spec.spawn[2] + vary(spec.spawnShift));
+      const qy = new CANNON.Quaternion().setFromAxisAngle(new CANNON.Vec3(0, 1, 0), (spec.spawnYaw || 0) + vary(spec.spawnTurn));
       const qx = new CANNON.Quaternion().setFromAxisAngle(new CANNON.Vec3(1, 0, 0), spec.spawnTiltX || 0);
       const qz = new CANNON.Quaternion().setFromAxisAngle(new CANNON.Vec3(0, 0, 1), spec.spawnTiltZ || 0);
       body.quaternion.copy(qy.mult(qx).mult(qz));

@@ -517,7 +517,7 @@ test('the arms never sink visibly into a prize or its limbs, whatever the aim', 
 test('a plush grabbed by one end sags at the heavy end, and hangs roughly level when held at its middle', () => {
   // Offsets along the long axis from the centre of mass, toward the head. The poses are fixed here, so that
   // moving a spawn point does not change the test. How the three arms fall around the prize matters too.
-  const lying = { spawnTiltX: -0.3, spawnTiltZ: 1.5, spawn: [0.5, 0.38, 0] };
+  const lying = { spawnTiltX: -0.3, spawnTiltZ: 1.5, spawnYaw: 0.3, spawn: [0.5, 0.38, 0] };
   const cases = {
     usagi: { axis: [0, 1, 0], head: [0.3, 0.35, 0.4], middle: null },
     shiba: { axis: [1, 0, 0], head: [-0.3, -0.2], middle: [0], pose: { spawn: [0.59, 0.28, -0.08], spawnYaw: -0.75, mass: 0.7 } },
@@ -916,8 +916,8 @@ test('machine switching restores each machine as it was left, limbs included', (
   pose(sim.getPrizes()[0]).forEach((v, i) => assert.ok(Math.abs(v - left[i]) < 0.005, `Pose component ${i}: ${v} vs ${left[i]}`));
 
   sim.resetPrizes();
-  const spawn = getMachine('usagi').catalog[0].spawn;
-  assert.ok(Math.abs(sim.getPrizes()[0].body.position.x - spawn[0]) < 1e-9, 'Reset puts the current machine back to its spawn');
+  const { spawn, spawnShift } = getMachine('usagi').catalog[0];
+  assert.ok(Math.abs(sim.getPrizes()[0].body.position.x - spawn[0]) <= spawnShift, 'Reset puts the current machine back to its spawn');
 
   // An emptied machine is restocked when the player returns
   sim.getPrizes()[0].body.position.set(CABINET.chute.centerX, 0.65, CABINET.chute.centerZ);
@@ -1143,4 +1143,20 @@ test('a prize at the edge of the reach is stranded after two drops aimed at it t
   };
   assert.deepEqual(run(-0.23), [0, 0, 1]);
   assert.deepEqual(run(0.5), [0, 0, 0], 'Drops aimed elsewhere do not count');
+});
+
+test('featured prizes are put down a little differently each time, within their spawn range', () => {
+  const { spawnShift, spawnTurn, spawn } = getMachine('kuma').catalog[0];
+  let next = 0;
+  const sim = createPhysicsWorld({ machine: getMachine('kuma'), rng: () => next });
+  const place = (v) => {
+    next = v;
+    sim.resetPrizes();
+    const { position, quaternion } = sim.getPrizes()[0].body;
+    return { x: position.x, z: position.z, yaw: 2 * Math.atan2(quaternion.y, quaternion.w) };
+  };
+  const [a, mid, b] = [0, 0.5, 1].map(place);
+  assert.ok(Math.abs(mid.x - spawn[0]) < 1e-9 && Math.abs(mid.z - spawn[2]) < 1e-9);
+  assert.ok(Math.abs(b.x - a.x - 2 * spawnShift) < 1e-9);
+  assert.ok(Math.abs(b.yaw - a.yaw - 2 * spawnTurn) < 1e-6);
 });
