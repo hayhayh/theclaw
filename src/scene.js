@@ -2058,6 +2058,18 @@ export function createArcadeScene(canvas) {
       showcaseState.renderer.render(showcaseState.scene, showcaseState.camera);
     }
 
+    // Update live 3D Trophy Shelf display (group photo or zoomed-in single prize inspect!)
+    if (shelfState.active && shelfState.renderer) {
+      if (shelfState.mode === 'single' && shelfState.focusGroup) {
+        shelfState.focusGroup.rotation.y += dt * 1.15;
+        shelfState.focusGroup.position.y = Math.sin(elapsed * 2.8) * 0.028;
+      } else if (shelfState.mode === 'group' && shelfState.groupRoot) {
+        // Gentle subtle turntable sway so all prizes shimmer alive on the collector's shelf
+        shelfState.groupRoot.rotation.y = Math.sin(elapsed * 0.65) * 0.07;
+      }
+      shelfState.renderer.render(shelfState.scene, shelfState.camera);
+    }
+
     renderer.render(scene, camera);
   }
 
@@ -2144,6 +2156,206 @@ export function createArcadeScene(canvas) {
     }
   }
 
+  // --- Live 3D Trophy Shelf Showcase (Group Photo of ALL Prizes + Click-to-Zoom Large 3D Inspect!) ---
+  const shelfState = {
+    active: false,
+    mode: 'group',
+    renderer: null,
+    scene: null,
+    camera: null,
+    canvas: null,
+    groupRoot: null,
+    focusGroup: null,
+  };
+
+  function makeSilhouettePrizeMesh(spec) {
+    const mesh = buildPrizeMesh(spec);
+    const silMat = new THREE.MeshStandardMaterial({
+      color: '#1e293b',
+      roughness: 0.75,
+      metalness: 0.15,
+      transparent: true,
+      opacity: 0.42,
+    });
+    mesh.traverse((child) => {
+      if (child.isMesh) {
+        child.material = silMat;
+      }
+    });
+    return mesh;
+  }
+
+  function mountShelfShowcase(trophyShelf, hostElement, focusPrizeId = null) {
+    if (!Array.isArray(trophyShelf) || !hostElement) return false;
+    try {
+      if (!shelfState.renderer) {
+        const shCanvas = document.createElement('canvas');
+        shCanvas.width = 740;
+        shCanvas.height = 230;
+        shCanvas.className = 'shelf-3d-canvas';
+
+        const shRenderer = new THREE.WebGLRenderer({
+          canvas: shCanvas,
+          alpha: true,
+          antialias: true,
+        });
+        shRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        shRenderer.setSize(740, 230, false);
+        shRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+        shRenderer.toneMappingExposure = 1.12;
+
+        const shScene = new THREE.Scene();
+        shScene.environment = scene.environment;
+
+        const shCam = new THREE.PerspectiveCamera(32, 740 / 230, 0.1, 20);
+        shScene.add(new THREE.HemisphereLight('#ffffff', '#334155', 0.95));
+        const key = new THREE.DirectionalLight('#fffaf0', 2.35);
+        key.position.set(1.8, 3.2, 2.8);
+        shScene.add(key);
+        const rim = new THREE.DirectionalLight('#38bdf8', 0.95);
+        rim.position.set(-2.2, 1.4, -1.6);
+        shScene.add(rim);
+
+        shelfState.renderer = shRenderer;
+        shelfState.scene = shScene;
+        shelfState.camera = shCam;
+        shelfState.canvas = shCanvas;
+      }
+
+      if (shelfState.groupRoot) {
+        shelfState.scene.remove(shelfState.groupRoot);
+        shelfState.groupRoot = null;
+      }
+      if (shelfState.focusGroup) {
+        shelfState.scene.remove(shelfState.focusGroup);
+        shelfState.focusGroup = null;
+      }
+
+      const focusItem = focusPrizeId
+        ? trophyShelf.find((item) => item.id === focusPrizeId && (item.won || (item.count ?? 0) > 0))
+        : null;
+
+      if (focusItem) {
+        // ZOOMED-IN LARGE 3D INSPECT MODE for a single won prize!
+        shelfState.mode = 'single';
+        shelfState.camera.fov = 30;
+        shelfState.camera.position.set(0, 0.18, 1.48);
+        shelfState.camera.lookAt(0, 0.04, 0);
+        shelfState.camera.updateProjectionMatrix();
+
+        const focusGroup = new THREE.Group();
+        const mesh = buildPrizeMesh(focusItem);
+        const box = new THREE.Box3().setFromObject(mesh);
+        const center = box.getCenter(new THREE.Vector3());
+        const size = box.getSize(new THREE.Vector3());
+        const maxDim = Math.max(size.x, size.y, size.z, 0.25);
+        const scale = 0.68 / maxDim;
+        mesh.position.sub(center);
+        const inner = new THREE.Group();
+        inner.add(mesh);
+        inner.scale.setScalar(scale);
+        focusGroup.add(inner);
+
+        // Glowing golden collector turntable pedestal beneath the zoomed-in prize
+        const disc = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.36, 0.40, 0.05, 32),
+          new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.25, metalness: 0.65 })
+        );
+        disc.position.y = -0.35;
+        focusGroup.add(disc);
+        const discRing = new THREE.Mesh(
+          new THREE.TorusGeometry(0.37, 0.012, 8, 36),
+          new THREE.MeshBasicMaterial({ color: focusItem.rarity === 'Ultra Rare' ? '#fde047' : '#00e5ff' })
+        );
+        discRing.rotation.x = Math.PI / 2;
+        discRing.position.y = -0.325;
+        focusGroup.add(discRing);
+
+        shelfState.scene.add(focusGroup);
+        shelfState.focusGroup = focusGroup;
+      } else {
+        // FULL GROUP SHELF PHOTO MODE — ALL 10 prizes lined up on a 2-tier backlit collector's shelf!
+        shelfState.mode = 'group';
+        shelfState.camera.fov = 28;
+        shelfState.camera.position.set(0, 0.56, 3.65);
+        shelfState.camera.lookAt(0, 0.14, 0);
+        shelfState.camera.updateProjectionMatrix();
+
+        const groupRoot = new THREE.Group();
+        const shelfWoodMat = new THREE.MeshStandardMaterial({
+          color: '#1e293b',
+          roughness: 0.32,
+          metalness: 0.35,
+        });
+        const shelfGlowMat = new THREE.MeshBasicMaterial({ color: '#38bdf8' });
+
+        // Lower front tier & elevated back tier planks
+        const frontPlank = new THREE.Mesh(new THREE.BoxGeometry(3.45, 0.055, 0.68), shelfWoodMat);
+        frontPlank.position.set(0, -0.26, 0.28);
+        groupRoot.add(frontPlank);
+        const frontStrip = new THREE.Mesh(new THREE.BoxGeometry(3.45, 0.014, 0.015), shelfGlowMat);
+        frontStrip.position.set(0, -0.23, 0.62);
+        groupRoot.add(frontStrip);
+
+        const backPlank = new THREE.Mesh(new THREE.BoxGeometry(3.45, 0.055, 0.68), shelfWoodMat);
+        backPlank.position.set(0, 0.12, -0.34);
+        groupRoot.add(backPlank);
+        const backStrip = new THREE.Mesh(new THREE.BoxGeometry(3.45, 0.014, 0.015), new THREE.MeshBasicMaterial({ color: '#ff3b9a' }));
+        backStrip.position.set(0, 0.15, 0.0);
+        groupRoot.add(backStrip);
+
+        // Arrange all prizes across 2 neat rows (5 front, 5 back) so EVERY prize is clearly visible!
+        const halfCount = Math.ceil(trophyShelf.length / 2);
+        trophyShelf.forEach((item, idx) => {
+          const isBack = idx >= halfCount;
+          const rowIdx = isBack ? idx - halfCount : idx;
+          const rowTotal = isBack ? trophyShelf.length - halfCount : halfCount;
+          const spanX = 2.68;
+          const x = rowTotal > 1 ? -spanX / 2 + (rowIdx / (rowTotal - 1)) * spanX : 0;
+          const baseY = isBack ? 0.15 : -0.23;
+          const z = isBack ? -0.32 : 0.28;
+
+          const won = Boolean(item.won || (item.count ?? 0) > 0);
+          const mesh = won ? buildPrizeMesh(item) : makeSilhouettePrizeMesh(item);
+          const box = new THREE.Box3().setFromObject(mesh);
+          const size = box.getSize(new THREE.Vector3());
+          const maxDim = Math.max(size.x, size.y, size.z, 0.25);
+          const scale = 0.50 / maxDim;
+          mesh.scale.setScalar(scale);
+
+          // Rest each prize cleanly on top of its shelf plank!
+          const scaledBox = new THREE.Box3().setFromObject(mesh);
+          const center = scaledBox.getCenter(new THREE.Vector3());
+          mesh.position.set(x - center.x, baseY - scaledBox.min.y, z - center.z);
+          mesh.rotation.y = (idx % 2 === 0 ? 0.14 : -0.14);
+          groupRoot.add(mesh);
+        });
+
+        shelfState.scene.add(groupRoot);
+        shelfState.groupRoot = groupRoot;
+      }
+
+      hostElement.replaceChildren(shelfState.canvas);
+      shelfState.active = true;
+      shelfState.renderer.render(shelfState.scene, shelfState.camera);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function unmountShelfShowcase() {
+    shelfState.active = false;
+    if (shelfState.scene && shelfState.groupRoot) {
+      shelfState.scene.remove(shelfState.groupRoot);
+      shelfState.groupRoot = null;
+    }
+    if (shelfState.scene && shelfState.focusGroup) {
+      shelfState.scene.remove(shelfState.focusGroup);
+      shelfState.focusGroup = null;
+    }
+  }
+
   function resize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
@@ -2166,6 +2378,8 @@ export function createArcadeScene(canvas) {
     setButtonVisualState,
     mountPrizeShowcase,
     unmountPrizeShowcase,
+    mountShelfShowcase,
+    unmountShelfShowcase,
     isCelebrating: () => celebrationTimer > 0,
   };
 }

@@ -238,7 +238,7 @@
         <div class="modal-header">
           <div class="modal-title-group">
             <h2 id="trophy-modal-title" class="modal-title">★ Trophy Shelf</h2>
-            <span id="trophy-progress" class="trophy-progress" data-testid="trophy-progress">0 / 9 Collected</span>
+            <span id="trophy-progress" class="trophy-progress" data-testid="trophy-progress">0 / 10 Collected</span>
           </div>
           <button
             id="btn-close-trophy"
@@ -247,6 +247,19 @@
             type="button"
             aria-label="Close Trophy Shelf"
           >✕</button>
+        </div>
+        <div id="trophy-showcase-wrap" class="trophy-showcase-wrap" data-testid="trophy-showcase-wrap">
+          <div class="trophy-showcase-bar">
+            <span id="trophy-showcase-caption" class="trophy-showcase-caption" data-testid="trophy-showcase-caption">★ Full 3D Shelf View — Click any won prize below to zoom in large!</span>
+            <button
+              id="btn-shelf-group-view"
+              class="shelf-view-btn hidden"
+              data-testid="btn-shelf-group-view"
+              type="button"
+              hidden
+            >← All Prizes (Shelf Photo)</button>
+          </div>
+          <div id="trophy-3d-stage" class="trophy-3d-stage" data-testid="trophy-3d-stage"></div>
         </div>
         <div id="trophy-grid" class="trophy-grid" data-testid="trophy-grid"></div>
       </div>

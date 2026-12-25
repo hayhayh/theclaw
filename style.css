@@ -1073,17 +1073,91 @@ body {
 
 .modal-card {
   position: relative;
-  width: min(820px, 95vw);
-  max-height: 82vh;
+  width: min(840px, 95vw);
+  max-height: 88vh;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 20px 22px;
+  gap: 12px;
+  padding: 18px 20px;
   border-radius: 22px;
   background: var(--glass-bg-strong);
   border: 1px solid rgba(255, 255, 255, 0.2);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
   overflow: hidden;
+}
+
+.trophy-showcase-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: radial-gradient(circle at 50% 35%, rgba(56, 189, 248, 0.16), rgba(15, 23, 42, 0.86) 78%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  flex-shrink: 0;
+}
+
+.trophy-showcase-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 26px;
+}
+
+.trophy-showcase-caption {
+  font-size: 12px;
+  font-weight: 700;
+  color: #e0f2fe;
+}
+
+.shelf-view-btn {
+  appearance: none;
+  border: 1px solid rgba(0, 229, 255, 0.45);
+  background: rgba(0, 229, 255, 0.16);
+  color: #cffafe;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.shelf-view-btn:hover {
+  background: rgba(0, 229, 255, 0.28);
+}
+
+.trophy-3d-stage {
+  width: 100%;
+  height: 215px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.shelf-3d-canvas {
+  width: 100%;
+  max-width: 740px;
+  height: 215px;
+  object-fit: contain;
+  display: block;
+}
+
+.trophy-card.is-won {
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.trophy-card.is-won:hover {
+  transform: translateY(-2px);
+  border-color: rgba(0, 229, 255, 0.65);
+}
+
+.trophy-card.is-selected {
+  border-color: var(--arcade-gold);
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.45);
 }
 
 .modal-header {

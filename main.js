@@ -263,6 +263,21 @@ ui = createUI({
   onToggleMute: handleToggleMute,
   onTuningChange: handleTuningChange,
   onWinBannerClose: () => scene.unmountPrizeShowcase(),
+  onTrophyShelfOpen: (stageEl) => {
+    audio.playButtonClick();
+    if (stageEl) {
+      scene.mountShelfShowcase(economy.getTrophyShelf(), stageEl, null);
+    }
+  },
+  onTrophyShelfClose: () => {
+    scene.unmountShelfShowcase();
+  },
+  onSelectTrophy: (prize, stageEl) => {
+    audio.playCameraSwitch?.();
+    if (stageEl) {
+      scene.mountShelfShowcase(economy.getTrophyShelf(), stageEl, prize ? prize.id : null);
+    }
+  },
 });
 
 // Subscribe UI to economy updates

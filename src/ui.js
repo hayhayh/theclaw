@@ -254,6 +254,9 @@ export function createUI(callbacks = {}, options = {}) {
   const btnCloseTrophy = doc.getElementById('btn-close-trophy');
   const trophyProgress = doc.getElementById('trophy-progress');
   const trophyGrid = doc.getElementById('trophy-grid');
+  const trophy3dStage = doc.getElementById('trophy-3d-stage');
+  const trophyShowcaseCaption = doc.getElementById('trophy-showcase-caption');
+  const btnShelfGroupView = doc.getElementById('btn-shelf-group-view');
 
   const operatorDrawer = doc.getElementById('operator-drawer');
   const btnCloseOperator = doc.getElementById('btn-close-operator');
@@ -275,6 +278,28 @@ export function createUI(callbacks = {}, options = {}) {
   let lastCollectedCount = null;
   let lastTotalCatalog = null;
   let lastPrizeCounts = new Map();
+  let selectedTrophyId = null;
+
+  function updateShelfShowcaseChrome(selectedItem) {
+    if (trophyShowcaseCaption) {
+      trophyShowcaseCaption.textContent = selectedItem
+        ? `★ Large 3D View: ${selectedItem.name} (${selectedItem.jpName || selectedItem.rarity})`
+        : '★ Full 3D Shelf View — Click any won prize below to zoom in large!';
+    }
+    setVisible(btnShelfGroupView, Boolean(selectedItem));
+    if (trophyGrid && trophyGrid.children) {
+      for (const child of Array.from(trophyGrid.children)) {
+        const pid = child.getAttribute?.('data-prize-id');
+        child.classList?.toggle('is-selected', Boolean(selectedItem && pid === selectedItem.id));
+      }
+    }
+  }
+
+  btnShelfGroupView?.addEventListener('click', () => {
+    selectedTrophyId = null;
+    updateShelfShowcaseChrome(null);
+    callbacks.onSelectTrophy?.(null, trophy3dStage);
+  });
 
   const holdX = bindHoldButton(btnMoveX, callbacks.onButton1Down, callbacks.onButton1Up);
   const holdZ = bindHoldButton(btnMoveZ, callbacks.onButton2Down, callbacks.onButton2Up);
@@ -419,6 +444,18 @@ export function createUI(callbacks = {}, options = {}) {
     const card = doc.createElement('div');
     card.classList.add('trophy-card', won ? 'is-won' : 'is-locked');
     card.setAttribute('data-prize-id', item.id);
+    if (won && selectedTrophyId === item.id) {
+      card.classList.add('is-selected');
+    }
+
+    if (won) {
+      card.addEventListener('click', () => {
+        const nextItem = selectedTrophyId === item.id ? null : item;
+        selectedTrophyId = nextItem ? nextItem.id : null;
+        updateShelfShowcaseChrome(nextItem);
+        callbacks.onSelectTrophy?.(nextItem, trophy3dStage);
+      });
+    }
 
     const emblem = doc.createElement('div');
     emblem.classList.add('trophy-emblem');
@@ -615,11 +652,16 @@ export function createUI(callbacks = {}, options = {}) {
   }
 
   function openTrophyShelf() {
+    selectedTrophyId = null;
+    updateShelfShowcaseChrome(null);
     setVisible(trophyModal, true);
+    callbacks.onTrophyShelfOpen?.(trophy3dStage);
   }
 
   function closeTrophyShelf() {
+    selectedTrophyId = null;
     setVisible(trophyModal, false);
+    callbacks.onTrophyShelfClose?.();
   }
 
   function setOperatorOpen(open) {
