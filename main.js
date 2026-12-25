@@ -1,0 +1,348 @@
+import { STATES, TUNING_DEFAULTS, PRIZE_CATALOG } from './src/config.js';
+import { createStateMachine } from './src/stateMachine.js';
+import { createEconomy } from './src/economy.js';
+import { createPhysicsWorld } from './src/physics.js';
+import { createArcadeScene } from './src/scene.js';
+import { createAudioEngine } from './src/audio.js';
+import { createUI } from './src/ui.js';
+
+const canvas = document.getElementById('game-canvas');
+const audio = createAudioEngine();
+const economy = createEconomy();
+const scene = createArcadeScene(canvas);
+
+let ui = null;
+let sm = null;
+let lastContactSoundAt = 0;
+
+// Track physical hold state for 3D arcade button caps on cabinet deck
+const heldButtons = { btn1: false, btn2: false };
+
+// Track whether any prize was lifted meaningfully during this turn for "SO CLOSE!" near-miss drama
+let turnWonPrize = false;
+let turnMaxLiftByPrize = new Map();
+
+const physics = createPhysicsWorld({
+  catalog: PRIZE_CATALOG,
+  onClawContact: () => {
+    const now = performance.now();
+    if (now - lastContactSoundAt > 150) {
+      lastContactSoundAt = now;
+      audio.playClawContact?.();
+    }
+  },
+  onChuteThud: (impact) => {
+    const intensity = Math.min(1.5, Math.max(0.35, impact / 3.5));
+    audio.playChuteThud(intensity);
+  },
+  onPrizeWon: (prize) => {
+    turnWonPrize = true;
+    economy.recordWin(prize);
+    audio.playWinJingle();
+    scene.triggerWinCelebration(4.2);
+    if (ui) {
+      ui.showWinBanner(prize);
+    }
+  },
+});
+
+function syncAudioForState(nextState) {
+  audio.stopMotor();
+  audio.stopClawTone();
+
+  switch (nextState) {
+    case STATES.MOVING_X:
+      audio.startMotor('X');
+      break;
+    case STATES.MOVING_Z:
+      audio.startMotor('Z');
+      break;
+    case STATES.DROPPING:
+      audio.startClawTone('DROP');
+      break;
+    case STATES.GRABBING:
+      audio.playClawClack();
+      break;
+    case STATES.LIFTING:
+      audio.startClawTone('LIFT');
+      break;
+    case STATES.RETURNING:
+      audio.startMotor('RETURN');
+      break;
+    case STATES.RELEASING:
+      audio.playClawClack();
+      break;
+    default:
+      break;
+  }
+}
+
+sm = createStateMachine({
+  canStartPlay: () => economy.canAffordPlay(),
+  onStartPlay: () => {
+    economy.spendForPlay();
+    turnWonPrize = false;
+    turnMaxLiftByPrize = new Map(
+      physics.getPrizes().map((p) => [p.spec.id, { startY: p.body.position.y, maxY: p.body.position.y }])
+    );
+  },
+  onNoFunds: () => {
+    audio.playNoFunds();
+    if (ui) {
+      ui.showToast('INSERT COIN! (¥100 / play)', 'warn');
+    }
+  },
+  onStateChange: (nextState, prevState) => {
+    physics.setClawState(nextState);
+    syncAudioForState(nextState);
+    if (nextState !== STATES.MOVING_X) heldButtons.btn1 = false;
+    if (nextState !== STATES.MOVING_Z) heldButtons.btn2 = false;
+    if (nextState === STATES.IDLE && prevState === STATES.RELEASING && !turnWonPrize) {
+      // Check if a prize was lifted meaningfully and slipped/dropped near the chute lip!
+      let wasClose = false;
+      for (const p of physics.getPrizes()) {
+        const rec = turnMaxLiftByPrize.get(p.spec.id);
+        if (rec && rec.maxY - rec.startY > 0.16) {
+          wasClose = true;
+          break;
+        }
+      }
+      if (wasClose && ui) {
+        audio.playNearMiss?.();
+        ui.showToast('SO CLOSE! おしい！ — Try nudging it in!', 'info');
+      }
+    }
+    if (ui) {
+      ui.updateMachineState(nextState, sm.getCameraView());
+    }
+  },
+  onCameraChange: (view) => {
+    scene.setCameraView(view);
+    audio.playButtonClick();
+    if (ui) {
+      ui.updateMachineState(sm.getState(), view);
+    }
+  },
+});
+
+function handleButton1Down() {
+  audio.unlock();
+  if (sm.getState() === STATES.IDLE) {
+    const started = sm.pressButton1();
+    if (started) {
+      heldButtons.btn1 = true;
+      audio.playButtonClick();
+    }
+  }
+}
+
+function handleButton1Up() {
+  heldButtons.btn1 = false;
+  if (sm.getState() === STATES.MOVING_X) {
+    sm.releaseButton1();
+    audio.playButtonClick();
+  }
+}
+
+function handleButton2Down() {
+  audio.unlock();
+  if (sm.getState() === STATES.WAIT_Z) {
+    const started = sm.pressButton2();
+    if (started) {
+      heldButtons.btn2 = true;
+      audio.playButtonClick();
+    }
+  }
+}
+
+function handleButton2Up() {
+  heldButtons.btn2 = false;
+  if (sm.getState() === STATES.MOVING_Z) {
+    sm.releaseButton2();
+    audio.playButtonClick();
+  }
+}
+
+function handleToggleCamera() {
+  audio.unlock();
+  sm.toggleCameraView();
+}
+
+function handleInsertCoin() {
+  audio.unlock();
+  economy.insertCoins();
+  audio.playCoinInsert();
+  ui.showToast('+¥500 INSERTED!', 'success');
+}
+
+function handleStaffReset() {
+  audio.unlock();
+  physics.resetPrizes();
+  audio.playStaffReset();
+  ui.showToast('STAFF RESET — PRIZES RESTOCKED!', 'info');
+}
+
+function handleToggleMute() {
+  audio.unlock();
+  const nextMuted = !audio.isMuted();
+  audio.setMuted(nextMuted);
+  ui.setMuted(nextMuted);
+}
+
+function handleTuningChange(nextTuning) {
+  physics.setTuning(nextTuning);
+  ui.updateTuning(physics.getTuning());
+}
+
+ui = createUI({
+  onButton1Down: handleButton1Down,
+  onButton1Up: handleButton1Up,
+  onButton2Down: handleButton2Down,
+  onButton2Up: handleButton2Up,
+  onToggleCamera: handleToggleCamera,
+  onInsertCoin: handleInsertCoin,
+  onStaffReset: handleStaffReset,
+  onToggleMute: handleToggleMute,
+  onTuningChange: handleTuningChange,
+});
+
+// Subscribe UI to economy updates
+economy.subscribe((ecoState) => {
+  ui.updateEconomy(ecoState, economy.getTrophyShelf());
+});
+
+// Initial UI sync
+ui.updateEconomy(economy.getState(), economy.getTrophyShelf());
+ui.updateMachineState(sm.getState(), sm.getCameraView());
+ui.updateTuning(physics.getTuning());
+ui.setMuted(audio.isMuted());
+
+// Keyboard controls
+window.addEventListener('keydown', (e) => {
+  if (e.repeat) return;
+  const tag = e.target?.tagName;
+  const isRangeInput = tag === 'INPUT' && e.target.type === 'range';
+
+  if (e.code === 'Escape') {
+    ui.closeTrophyShelf();
+    return;
+  }
+
+  if (e.code === 'Space' || e.code === 'KeyV') {
+    if (tag !== 'INPUT') {
+      e.preventDefault();
+      handleToggleCamera();
+    }
+    return;
+  }
+
+  if (isRangeInput) return;
+
+  if (e.code === 'KeyD' || e.code === 'ArrowRight') {
+    e.preventDefault();
+    handleButton1Down();
+  } else if (e.code === 'KeyW' || e.code === 'ArrowUp') {
+    e.preventDefault();
+    handleButton2Down();
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  if (e.code === 'KeyD' || e.code === 'ArrowRight') {
+    handleButton1Up();
+  } else if (e.code === 'KeyW' || e.code === 'ArrowUp') {
+    handleButton2Up();
+  }
+});
+
+window.addEventListener('blur', () => {
+  if (heldButtons.btn1) handleButton1Up();
+  if (heldButtons.btn2) handleButton2Up();
+});
+
+// Fixed-timestep physics + smooth render loop
+const FIXED_DT = 1 / 120;
+let accumulator = 0;
+let lastTime = performance.now();
+
+function tick(now) {
+  requestAnimationFrame(tick);
+
+  const frameDt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+  accumulator += frameDt;
+
+  // Step state machine & sync gantry target into physics
+  sm.step(frameDt);
+  const target = sm.getGantryTarget();
+  physics.setGantryTarget(target.x, target.z);
+
+  // Fixed substeps for rock-solid cannon-es contact stability
+  while (accumulator >= FIXED_DT) {
+    const res = physics.step(FIXED_DT);
+    if (res.dropComplete && sm.getState() === STATES.DROPPING) {
+      sm.advanceFromDropping();
+    }
+    if (res.liftComplete && sm.getState() === STATES.LIFTING) {
+      sm.advanceFromLifting();
+    }
+    accumulator -= FIXED_DT;
+  }
+
+  // Track lift progress for near-miss detection & update live operator telemetry
+  const st = sm.getState();
+  if (st === STATES.LIFTING || st === STATES.RETURNING) {
+    for (const p of physics.getPrizes()) {
+      const rec = turnMaxLiftByPrize.get(p.spec.id);
+      if (rec && p.body.position.y > rec.maxY) {
+        rec.maxY = p.body.position.y;
+      }
+    }
+  }
+  if (ui.isOperatorOpen()) {
+    const headPos = physics.getClawBodies().head.position;
+    ui.updateTelemetry?.({
+      torqueNm: physics.getCloseTorqueNm(),
+      prongAngles: physics.getProngAngles(),
+      clawPos: { x: headPos.x, y: headPos.y, z: headPos.z },
+    });
+  }
+
+  // Update 3D arcade console buttons & render scene
+  scene.setButtonVisualState({
+    btn1Pressed: heldButtons.btn1,
+    btn2Pressed: heldButtons.btn2,
+    btn1Enabled: sm.isButton1Enabled(),
+    btn2Enabled: sm.isButton2Enabled(),
+  });
+  scene.update(frameDt, physics);
+}
+
+requestAnimationFrame(tick);
+
+// Clean read/inspection bridge for automated playtest harness
+window.__GAME__ = {
+  getState: () => sm.getState(),
+  getCameraView: () => sm.getCameraView(),
+  getGantryTarget: () => sm.getGantryTarget(),
+  getEconomy: () => economy.getState(),
+  getTrophyShelf: () => economy.getTrophyShelf(),
+  getTuning: () => physics.getTuning(),
+  setTuning: (t) => handleTuningChange(t),
+  getClawPos: () => {
+    const p = physics.getClawBodies().head.position;
+    return { x: p.x, y: p.y, z: p.z };
+  },
+  getProngAngles: () => physics.getProngAngles(),
+  getPrizes: () =>
+    physics.getPrizes().map((p) => ({
+      id: p.spec.id,
+      name: p.spec.name,
+      type: p.spec.type,
+      x: p.body.position.x,
+      y: p.body.position.y,
+      z: p.body.position.z,
+    })),
+  isCelebrating: () => scene.isCelebrating(),
+  defaults: TUNING_DEFAULTS,
+};

@@ -1,0 +1,206 @@
+import { CABINET, CAMERA_VIEWS, STATES } from './config.js';
+
+/**
+ * Creates the deterministic UFO catcher turn state machine.
+ * Enforces one-way Japanese arcade controls (X -> Z -> drop -> grab -> lift -> return -> release)
+ * with no undo and rail-limit auto-locking.
+ */
+export function createStateMachine(options = {}) {
+  const {
+    canStartPlay = () => true,
+    onStateChange = () => {},
+    onStartPlay = () => {},
+    onNoFunds = () => {},
+    onCameraChange = () => {},
+    gantryConfig = CABINET.gantry,
+    grabDuration = 0.8,
+    releaseDuration = 0.95,
+  } = options;
+
+  const {
+    homeX,
+    maxX,
+    homeZ,
+    minZ,
+    speedX,
+    speedZ,
+    returnSpeed,
+  } = gantryConfig;
+
+  let state = STATES.IDLE;
+  let gantryX = homeX;
+  let gantryZ = homeZ;
+  let cameraView = CAMERA_VIEWS.FRONT;
+  let stateTimer = 0;
+
+  function transition(nextState) {
+    if (nextState === state) return;
+    const prevState = state;
+    state = nextState;
+    stateTimer = 0;
+    onStateChange(nextState, prevState);
+  }
+
+  function getState() {
+    return state;
+  }
+
+  function getGantryTarget() {
+    return { x: gantryX, z: gantryZ };
+  }
+
+  function getCameraView() {
+    return cameraView;
+  }
+
+  function toggleCameraView() {
+    cameraView = cameraView === CAMERA_VIEWS.FRONT
+      ? CAMERA_VIEWS.SIDE
+      : CAMERA_VIEWS.FRONT;
+    onCameraChange(cameraView);
+    return cameraView;
+  }
+
+  function pressButton1() {
+    if (state !== STATES.IDLE) return false;
+    if (!canStartPlay()) {
+      onNoFunds();
+      return false;
+    }
+    onStartPlay();
+    transition(STATES.MOVING_X);
+    return true;
+  }
+
+  function releaseButton1() {
+    if (state !== STATES.MOVING_X) return false;
+    transition(STATES.WAIT_Z);
+    return true;
+  }
+
+  function pressButton2() {
+    if (state !== STATES.WAIT_Z) return false;
+    transition(STATES.MOVING_Z);
+    return true;
+  }
+
+  function releaseButton2() {
+    if (state !== STATES.MOVING_Z) return false;
+    transition(STATES.DROPPING);
+    return true;
+  }
+
+  function advanceFromDropping() {
+    if (state !== STATES.DROPPING) return false;
+    transition(STATES.GRABBING);
+    return true;
+  }
+
+  function advanceFromLifting() {
+    if (state !== STATES.LIFTING) return false;
+    transition(STATES.RETURNING);
+    return true;
+  }
+
+  function step(dt) {
+    if (typeof dt !== 'number' || !Number.isFinite(dt) || dt <= 0) return;
+
+    switch (state) {
+      case STATES.MOVING_X: {
+        gantryX = Math.min(maxX, gantryX + speedX * dt);
+        if (gantryX >= maxX) {
+          transition(STATES.WAIT_Z);
+        }
+        break;
+      }
+      case STATES.MOVING_Z: {
+        gantryZ = Math.max(minZ, gantryZ - speedZ * dt);
+        if (gantryZ <= minZ) {
+          transition(STATES.DROPPING);
+        }
+        break;
+      }
+      case STATES.GRABBING: {
+        stateTimer += dt;
+        if (stateTimer >= grabDuration) {
+          transition(STATES.LIFTING);
+        }
+        break;
+      }
+      case STATES.RETURNING: {
+        stateTimer += dt;
+        const dx = homeX - gantryX;
+        const dz = homeZ - gantryZ;
+        const dist = Math.hypot(dx, dz);
+        // Smooth ramp-up & gentle ease-out prevents launch-jerk drops while keeping linear path
+        const rampUp = Math.min(1, stateTimer / 0.45);
+        const easeOut = dist < 0.22 ? Math.max(0.35, dist / 0.22) : 1;
+        const effSpeed = returnSpeed * Math.max(0.22, rampUp) * easeOut;
+        const maxStep = effSpeed * dt;
+        if (dist <= maxStep || dist <= 1e-4) {
+          gantryX = homeX;
+          gantryZ = homeZ;
+          transition(STATES.RELEASING);
+        } else {
+          const ratio = maxStep / dist;
+          gantryX += dx * ratio;
+          gantryZ += dz * ratio;
+        }
+        break;
+      }
+      case STATES.RELEASING: {
+        stateTimer += dt;
+        if (stateTimer >= releaseDuration) {
+          transition(STATES.IDLE);
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  function isButton1Enabled() {
+    return state === STATES.IDLE;
+  }
+
+  function isButton2Enabled() {
+    return state === STATES.WAIT_Z;
+  }
+
+  function isTurnActive() {
+    return state !== STATES.IDLE;
+  }
+
+  function getStateTimer() {
+    return stateTimer;
+  }
+
+  function resetToIdle() {
+    gantryX = homeX;
+    gantryZ = homeZ;
+    stateTimer = 0;
+    if (state !== STATES.IDLE) {
+      transition(STATES.IDLE);
+    }
+  }
+
+  return {
+    getState,
+    getGantryTarget,
+    getCameraView,
+    toggleCameraView,
+    pressButton1,
+    releaseButton1,
+    pressButton2,
+    releaseButton2,
+    advanceFromDropping,
+    advanceFromLifting,
+    step,
+    isButton1Enabled,
+    isButton2Enabled,
+    isTurnActive,
+    getStateTimer,
+    resetToIdle,
+  };
+}

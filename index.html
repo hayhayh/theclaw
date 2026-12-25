@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>UFO CATCHER DX — 3D Japanese Claw Machine</title>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://esm.sh/three@0.170.0",
+          "cannon-es": "https://esm.sh/cannon-es@0.20.0"
+        }
+      }
+    </script>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <canvas id="game-canvas" data-testid="game-canvas"></canvas>
+
+    <!-- Top Floating Arcade HUD -->
+    <header id="top-hud" class="hud-bar" data-testid="top-hud">
+      <div class="hud-group hud-brand-group">
+        <div class="brand-badge">
+          <span class="brand-star" aria-hidden="true">★</span>
+          <span class="brand-title">UFO CATCHER DX</span>
+        </div>
+        <span
+          id="status-pill"
+          class="status-pill"
+          data-testid="status-pill"
+          data-state="IDLE"
+          role="status"
+          aria-live="polite"
+        >READY · HOLD ① (D/→)</span>
+      </div>
+
+      <div class="hud-group hud-stats-group">
+        <div class="hud-stat hud-stat-yen">
+          <span class="stat-label">CREDIT</span>
+          <span id="hud-yen" class="stat-value" data-testid="hud-yen">¥1,000</span>
+        </div>
+        <div class="hud-stat">
+          <span class="stat-label">SPENT</span>
+          <span id="hud-spent" class="stat-value" data-testid="hud-spent">¥0</span>
+        </div>
+        <div class="hud-stat hud-stat-wins">
+          <span class="stat-label">WINS</span>
+          <span id="hud-wins" class="stat-value" data-testid="hud-wins">0</span>
+        </div>
+      </div>
+
+      <div class="hud-group hud-actions-group">
+        <button
+          id="btn-insert-coin"
+          class="hud-btn hud-btn-coin"
+          data-testid="btn-insert-coin"
+          type="button"
+        >+ Insert ¥500</button>
+        <button
+          id="btn-staff-reset"
+          class="hud-btn"
+          data-testid="btn-staff-reset"
+          type="button"
+        >Call Staff (Reset)</button>
+        <button
+          id="btn-trophy-shelf"
+          class="hud-btn hud-btn-trophy"
+          data-testid="btn-trophy-shelf"
+          type="button"
+        >
+          <span>Trophy Shelf</span>
+          <span id="trophy-badge" class="trophy-badge" data-testid="trophy-badge">0/9</span>
+        </button>
+        <button
+          id="btn-mute"
+          class="hud-btn hud-btn-icon"
+          data-testid="btn-mute"
+          type="button"
+          aria-label="Toggle Sound"
+          aria-pressed="false"
+        >🔊</button>
+        <button
+          id="btn-operator-toggle"
+          class="hud-btn hud-btn-operator"
+          data-testid="btn-operator-toggle"
+          type="button"
+          aria-expanded="false"
+          aria-controls="operator-drawer"
+        >⚙ Operator</button>
+      </div>
+    </header>
+
+    <!-- Floating Toast Notice -->
+    <div
+      id="arcade-toast"
+      class="arcade-toast hidden"
+      data-testid="arcade-toast"
+      data-variant="info"
+      role="status"
+      aria-live="polite"
+      aria-hidden="true"
+      hidden
+    ></div>
+
+    <!-- PRIZE GET!! Celebration Banner -->
+    <div
+      id="win-banner"
+      class="win-banner hidden"
+      data-testid="win-banner"
+      role="dialog"
+      aria-live="assertive"
+      aria-hidden="true"
+      hidden
+    >
+      <div id="win-banner-emblem" class="win-emblem" data-testid="win-banner-emblem">★</div>
+      <div class="win-copy">
+        <div class="win-headline">PRIZE GET!! ★</div>
+        <div class="win-titles">
+          <span id="win-banner-name" class="win-name" data-testid="win-banner-name"></span>
+          <span id="win-banner-jp" class="win-jp" data-testid="win-banner-jp"></span>
+        </div>
+        <div class="win-meta">
+          <span id="win-banner-rarity" class="rarity-badge" data-testid="win-banner-rarity"></span>
+          <span class="win-dismiss">Click to dismiss</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Arcade Control Deck -->
+    <footer id="control-deck" class="control-deck" data-testid="control-deck">
+      <button
+        id="btn-camera-toggle"
+        class="cam-btn"
+        data-testid="btn-camera-toggle"
+        type="button"
+      >
+        <span class="cam-top">
+          <span class="cam-icon" aria-hidden="true">📷</span>
+          <span id="camera-view-label" class="cam-label">FRONT VIEW</span>
+        </span>
+        <span class="cam-hint">(Space / V)</span>
+      </button>
+
+      <div class="arcade-buttons">
+        <button
+          id="btn-move-x"
+          class="arcade-btn arcade-btn-x is-ready"
+          data-testid="btn-move-x"
+          type="button"
+        >
+          <span class="btn-cap">
+            <span class="btn-num">1</span>
+            <span class="btn-copy">
+              <span class="btn-title">MOVE RIGHT →</span>
+              <span class="btn-hint">Hold D / →</span>
+            </span>
+          </span>
+        </button>
+
+        <button
+          id="btn-move-z"
+          class="arcade-btn arcade-btn-z is-locked"
+          data-testid="btn-move-z"
+          type="button"
+          disabled
+        >
+          <span class="btn-cap">
+            <span class="btn-num">2</span>
+            <span class="btn-copy">
+              <span class="btn-title">MOVE BACK ↑</span>
+              <span class="btn-hint">Hold W / ↑</span>
+            </span>
+          </span>
+        </button>
+      </div>
+    </footer>
+
+    <!-- Trophy Shelf Modal -->
+    <div
+      id="trophy-modal"
+      class="trophy-modal hidden"
+      data-testid="trophy-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="trophy-modal-title"
+      aria-hidden="true"
+      hidden
+    >
+      <div id="trophy-backdrop" class="modal-backdrop"></div>
+      <div class="modal-card">
+        <div class="modal-header">
+          <div class="modal-title-group">
+            <h2 id="trophy-modal-title" class="modal-title">★ Trophy Shelf</h2>
+            <span id="trophy-progress" class="trophy-progress" data-testid="trophy-progress">0 / 9 Collected</span>
+          </div>
+          <button
+            id="btn-close-trophy"
+            class="close-btn"
+            data-testid="btn-close-trophy"
+            type="button"
+            aria-label="Close Trophy Shelf"
+          >✕</button>
+        </div>
+        <div id="trophy-grid" class="trophy-grid" data-testid="trophy-grid"></div>
+      </div>
+    </div>
+
+    <!-- Collapsible Arcade Operator Drawer (CLOSED by default) -->
+    <aside
+      id="operator-drawer"
+      class="operator-drawer closed"
+      data-testid="operator-drawer"
+      aria-hidden="true"
+    >
+      <div class="drawer-header">
+        <div class="drawer-title">
+          <span aria-hidden="true">⚙</span>
+          <span>Arcade Operator</span>
+        </div>
+        <button
+          id="btn-close-operator"
+          class="close-btn"
+          data-testid="btn-close-operator"
+          type="button"
+          aria-label="Close Operator Drawer"
+        >✕</button>
+      </div>
+
+      <p class="drawer-subtitle">Live Cabinet Claw &amp; Motor Calibration</p>
+
+      <div class="slider-list">
+        <label class="slider-row" for="slider-grip">
+          <div class="slider-meta">
+            <span class="slider-label">Claw Grip Strength</span>
+            <span id="value-grip" class="slider-value" data-testid="value-grip">0.58</span>
+          </div>
+          <input
+            id="slider-grip"
+            class="arcade-slider"
+            data-testid="slider-grip"
+            type="range"
+            min="0.02"
+            max="1.0"
+            step="0.01"
+            value="0.58"
+          />
+        </label>
+
+        <label class="slider-row" for="slider-friction">
+          <div class="slider-meta">
+            <span class="slider-label">Claw Friction</span>
+            <span id="value-friction" class="slider-value" data-testid="value-friction">0.68</span>
+          </div>
+          <input
+            id="slider-friction"
+            class="arcade-slider"
+            data-testid="slider-friction"
+            type="range"
+            min="0.15"
+            max="1.50"
+            step="0.01"
+            value="0.68"
+          />
+        </label>
+
+        <label class="slider-row" for="slider-depth">
+          <div class="slider-meta">
+            <span class="slider-label">Drop Depth</span>
+            <span id="value-depth" class="slider-value" data-testid="value-depth">0.78</span>
+          </div>
+          <input
+            id="slider-depth"
+            class="arcade-slider"
+            data-testid="slider-depth"
+            type="range"
+            min="0.0"
+            max="1.0"
+            step="0.01"
+            value="0.78"
+          />
+        </label>
+      </div>
+
+      <div class="preset-section">
+        <div class="preset-heading">Quick Presets</div>
+        <div class="preset-buttons">
+          <button
+            id="preset-generous"
+            class="preset-btn"
+            data-testid="preset-generous"
+            data-preset="generous"
+            type="button"
+          >Generous</button>
+          <button
+            id="preset-standard"
+            class="preset-btn is-active"
+            data-testid="preset-standard"
+            data-preset="standard"
+            type="button"
+          >Standard Arcade</button>
+          <button
+            id="preset-brutal"
+            class="preset-btn"
+            data-testid="preset-brutal"
+            data-preset="brutal"
+            type="button"
+          >Brutal JP Arcade</button>
+        </div>
+      </div>
+
+      <div class="operator-telemetry" data-testid="operator-telemetry">
+        <div class="tele-item">
+          <span class="tele-label">Torque</span>
+          <span id="tele-torque" class="tele-value" data-testid="tele-torque">-- N·m</span>
+        </div>
+        <div class="tele-item">
+          <span class="tele-label">Prongs</span>
+          <span id="tele-angles" class="tele-value" data-testid="tele-angles">--° / --°</span>
+        </div>
+        <div class="tele-item tele-item-wide">
+          <span class="tele-label">Claw Pos (X, Y, Z)</span>
+          <span id="tele-pos" class="tele-value" data-testid="tele-pos">-0.80, 1.58, 0.56</span>
+        </div>
+      </div>
+    </aside>
+
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
