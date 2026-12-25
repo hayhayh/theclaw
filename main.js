@@ -447,6 +447,25 @@ function handleStaffReset() {
   ui.showToast('Prizes restocked.', 'info');
 }
 
+const AIM_MARKER_KEY = 'plush_catcher_aim_marker';
+let aimMarkerOn = false;
+try {
+  aimMarkerOn = localStorage.getItem(AIM_MARKER_KEY) === 'on';
+} catch { /* storage blocked: stays off */ }
+
+function applyAimMarker(on) {
+  aimMarkerOn = on;
+  scene.setAimMarker(on);
+  ui.setAimMarker(on);
+}
+
+function handleToggleAimMarker() {
+  applyAimMarker(!aimMarkerOn);
+  try {
+    localStorage.setItem(AIM_MARKER_KEY, aimMarkerOn ? 'on' : 'off');
+  } catch { /* storage blocked: lasts for this visit */ }
+}
+
 function handleToggleMute() {
   const wasRunning = audio.isRunning?.() ?? false;
   const justUnlockedByThisClick = audioUnlockedAt > 0 && performance.now() - audioUnlockedAt < 450;
@@ -513,6 +532,7 @@ ui = createUI({
   onInsertCoin: handleInsertCoin,
   onStaffReset: handleStaffReset,
   onToggleMute: handleToggleMute,
+  onToggleAimMarker: handleToggleAimMarker,
   onTuningChange: handleTuningChange,
   onMachineSelect: (id) => {
     unlockAndStartAudio();
@@ -572,6 +592,7 @@ ui.updateMachineState(sm.getState(), sm.getCameraView());
 ui.updateTuning(physics.getTuning());
 ui.updateProngCount(physics.getProngCount());
 ui.setMuted(audio.isMuted());
+applyAimMarker(aimMarkerOn);
 ui.updateMachines(MACHINES, machine.id);
 ui.setMachineSwitchEnabled(true);
 updatePayoutStatus();

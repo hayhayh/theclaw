@@ -263,6 +263,7 @@ export function createUI(callbacks = {}, options = {}) {
   const btnTrophyShelf = doc.getElementById('btn-trophy-shelf');
   const trophyBadge = doc.getElementById('trophy-badge');
   const btnMute = doc.getElementById('btn-mute');
+  const btnAimMarker = doc.getElementById('btn-aim-marker');
   const btnOperatorToggle = doc.getElementById('btn-operator-toggle');
 
   const btnCameraToggle = doc.getElementById('btn-camera-toggle');
@@ -417,6 +418,7 @@ export function createUI(callbacks = {}, options = {}) {
   btnInsertCoin?.addEventListener('click', () => callbacks.onInsertCoin?.());
   btnStaffReset?.addEventListener('click', () => callbacks.onStaffReset?.());
   btnMute?.addEventListener('click', () => callbacks.onToggleMute?.());
+  btnAimMarker?.addEventListener('click', () => callbacks.onToggleAimMarker?.());
   btnTrophyShelf?.addEventListener('click', () => openTrophyShelf());
   btnCloseTrophy?.addEventListener('click', () => closeTrophyShelf());
   trophyBackdrop?.addEventListener('click', () => closeTrophyShelf());
@@ -989,6 +991,12 @@ export function createUI(callbacks = {}, options = {}) {
     return rect ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : null;
   }
 
+  function setAimMarker(on) {
+    if (!btnAimMarker) return;
+    btnAimMarker.textContent = on ? 'Aim marker: On' : 'Aim marker: Off';
+    btnAimMarker.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+
   function setMuted(muted) {
     if (!btnMute) return;
     const isMuted = Boolean(muted);
@@ -1211,6 +1219,7 @@ export function createUI(callbacks = {}, options = {}) {
     updateProngCount,
     updateTelemetry,
     setMuted,
+    setAimMarker,
     showWinBanner,
     hideWinBanner,
     setReplayBarState,

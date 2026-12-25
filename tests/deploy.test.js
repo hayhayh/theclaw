@@ -42,3 +42,11 @@ test('module imports are relative, unversioned and mapped', () => {
     }
   }
 });
+
+test('the aim marker is off until the player turns it on', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const read = (p) => readFile(new URL(`../${p}`, import.meta.url), 'utf8');
+  assert.match(await read('src/scene.js'), /let aimMarkerOn = false/);
+  assert.match(await read('main.js'), /getItem\(AIM_MARKER_KEY\) === 'on'/);
+  assert.match(await read('index.html'), /id="btn-aim-marker"[^>]*>Aim marker: Off</);
+});

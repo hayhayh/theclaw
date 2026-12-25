@@ -351,6 +351,7 @@ export function createArcadeScene(canvas) {
   // drop-target ring under the claw
   const markerMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.6, depthWrite: false, depthTest: false });
   const marker = new THREE.Group();
+  let aimMarkerOn = false; // off unless the player turns it on in the menu
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.085, 0.108, 28), markerMat);
   const dot = new THREE.Mesh(new THREE.CircleGeometry(0.022, 14), markerMat);
   marker.add(ring, dot);
@@ -674,7 +675,7 @@ export function createArcadeScene(canvas) {
     cabinet.bridge.position.z = gz;
     cabinet.carriage.position.set(gx, railY - 0.02, gz);
     claw.sync(gx, gz, headPos, headQuat, prongPoses, yaws, clawTips.value);
-    marker.visible = !(headPos.x < chute.maxX && headPos.z > chute.minZ);
+    marker.visible = aimMarkerOn && !(headPos.x < chute.maxX && headPos.z > chute.minZ);
     marker.position.set(headPos.x, 0.11, headPos.z);
     const top = Math.max(0.12, headPos.y - 2 * CLAW_GEOM.headHeight);
     plumb.scale.y = top - 0.1;
@@ -691,6 +692,11 @@ export function createArcadeScene(canvas) {
   let insetRect = null;
   const insetCamera = new THREE.PerspectiveCamera(30, 1, 0.1, 30);
   const insetSize = new THREE.Vector2();
+
+  // Ring under the claw centre, and its plumb line in the side monitor
+  function setAimMarker(on) {
+    aimMarkerOn = Boolean(on);
+  }
 
   function setInsetRect(rect) {
     insetRect = rect && rect.width > 4 && rect.height > 4 ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : null;
@@ -1384,6 +1390,7 @@ export function createArcadeScene(canvas) {
     setMachine,
     setCabinetDisplay,
     setInsetRect,
+    setAimMarker,
     setDeckInset,
     mountPrizeShowcase,
     unmountPrizeShowcase,

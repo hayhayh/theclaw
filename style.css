@@ -695,6 +695,10 @@ body:is([data-panel="open"], [data-panel="operator"]) .arcade-toast {
   font-size: var(--t3);
 }
 
+.key-grid .key:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
 .view-controls {
   display: grid;
   grid-template-columns: 1fr auto;
