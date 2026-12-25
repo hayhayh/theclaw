@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CABINET, CAMERA_VIEWS } from './config.js';
+import { CABINET, CAMERA_VIEWS, STATES } from './config.js';
 import { CLAW_GEOM } from './physics.js';
 
 // Procedural high-DPI canvas texture helpers
@@ -612,8 +612,9 @@ export function buildPrizeMesh(spec) {
     boxMesh.receiveShadow = true;
     root.add(boxMesh);
   } else if (spec.type === 'plushie') {
-    // Authentic Tokyo Arcade Fuzzy Fleece BIG Plushie (textured fleece bumpMap, fluffy neck ruff, stitched paws, paper tag!)
-    const r = spec.radius || 0.18;
+    // Authentic Tokyo Arcade Fuzzy Fleece BIG Plushies — 5 distinct 3D shapes matching physics 1:1!
+    const r = spec.radius || 0.17;
+    const variant = spec.shapeVariant || 'seated-arms';
     const fleeceBump = getFleeceBumpTexture();
     const bodyMat = new THREE.MeshStandardMaterial({
       map: makeFleeceColorTexture(spec.color),
@@ -629,10 +630,8 @@ export function buildPrizeMesh(spec) {
       roughness: 0.96,
       metalness: 0.0,
     });
-    const innerEarMat = new THREE.MeshStandardMaterial({
-      color: '#4a2e20',
-      roughness: 0.92,
-    });
+    const innerEarMat = new THREE.MeshStandardMaterial({ color: '#4a2e20', roughness: 0.92 });
+    const innerPinkMat = new THREE.MeshStandardMaterial({ color: '#f9a8d4', roughness: 0.92 });
     const eyeMat = new THREE.MeshStandardMaterial({ color: '#140c08', roughness: 0.25, metalness: 0.05 });
     const glintMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
     const blushMat = new THREE.MeshStandardMaterial({ color: '#f472b6', roughness: 0.92 });
@@ -640,170 +639,387 @@ export function buildPrizeMesh(spec) {
     const beakMat = new THREE.MeshStandardMaterial({ color: '#f59e0b', roughness: 0.72 });
     const bowtieMat = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.75 });
 
-    // Soft plump pear-shaped plush body
-    const body = new THREE.Mesh(new THREE.SphereGeometry(r, 22, 18), bodyMat);
-    body.scale.set(1.03, 0.96, 1.05);
-    body.position.set(0, -0.02, 0);
-    body.castShadow = true;
-    body.receiveShadow = true;
-    root.add(body);
+    const addArcadeTag = (x, y, z) => {
+      const tagMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.068, 0.092, 0.008),
+        new THREE.MeshStandardMaterial({ color: '#fffdf7', roughness: 0.45 })
+      );
+      tagMesh.position.set(x, y, z);
+      tagMesh.rotation.z = -0.32;
+      tagMesh.rotation.y = 0.25;
+      root.add(tagMesh);
+      const tagStripe = new THREE.Mesh(
+        new THREE.BoxGeometry(0.058, 0.020, 0.01),
+        new THREE.MeshBasicMaterial({ color: '#dc2626' })
+      );
+      tagStripe.position.set(x, y + 0.028, z);
+      tagStripe.rotation.z = -0.32;
+      tagStripe.rotation.y = 0.25;
+      root.add(tagStripe);
+    };
 
-    // Cream tummy patch
-    const belly = new THREE.Mesh(new THREE.SphereGeometry(r * 0.68, 16, 12), accentMat);
-    belly.scale.set(0.95, 0.95, 0.68);
-    belly.position.set(0, -0.02, r * 0.52);
-    root.add(belly);
+    if (variant === 'pillow') {
+      // 1) LONG HORIZONTAL LOUNGING SHIBA BOLSTER PILLOW (matches 3 spine spheres + +X raised head 1:1!)
+      const bolster = new THREE.Mesh(new THREE.CapsuleGeometry(r * 0.98, r * 2.25, 12, 20), bodyMat);
+      bolster.rotation.z = Math.PI / 2;
+      bolster.scale.set(0.95, 1.0, 1.04);
+      bolster.castShadow = true;
+      bolster.receiveShadow = true;
+      root.add(bolster);
 
-    // Fluffy cream neck ruff / plush collar (like the Eevee plushies in ref.jpg!)
-    if (spec.species === 'shiba' || spec.species === 'bear') {
+      // Cream underbelly strip
+      const underBelly = new THREE.Mesh(new THREE.CapsuleGeometry(r * 0.72, r * 1.9, 8, 14), accentMat);
+      underBelly.rotation.z = Math.PI / 2;
+      underBelly.position.set(0, -r * 0.34, 0);
+      root.add(underBelly);
+
+      // Four cute lounging stubby paws tucked at corners
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const paw = new THREE.Mesh(new THREE.SphereGeometry(r * 0.30, 10, 8), accentMat);
+          paw.scale.set(1.25, 0.65, 0.85);
+          paw.position.set(sx * r * 1.15, -r * 0.66, sz * r * 0.76);
+          paw.castShadow = true;
+          root.add(paw);
+        }
+      }
+
+      // Curled fluffy Shiba tail at the -X back end
+      const tail = new THREE.Mesh(new THREE.TorusGeometry(r * 0.34, r * 0.16, 10, 16, Math.PI * 1.45), accentMat);
+      tail.position.set(-r * 1.95, r * 0.38, 0);
+      tail.rotation.y = Math.PI / 2;
+      tail.rotation.x = 0.4;
+      tail.castShadow = true;
+      root.add(tail);
+
+      // Slightly raised Shiba head at +X front end (matches head collider at (+1.65r, +0.55r, 0)!)
+      const headR = r * 0.88;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(headR, 20, 16), bodyMat);
+      head.position.set(r * 1.65, r * 0.55, 0);
+      head.scale.set(1.06, 0.94, 1.04);
+      head.castShadow = true;
+      root.add(head);
+
+      // Cream cheeks & snout facing +X
+      const snout = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.48, 14, 10), accentMat);
+      snout.scale.set(0.95, 0.78, 1.15);
+      snout.position.set(r * 1.65 + headR * 0.72, r * 0.42, 0);
+      root.add(snout);
+
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.12, 10, 8), eyeMat);
+      nose.position.set(r * 1.65 + headR * 1.12, r * 0.48, 0);
+      root.add(nose);
+
+      for (const sz of [-1, 1]) {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.15, 10, 8), eyeMat);
+        eye.position.set(r * 1.65 + headR * 0.76, r * 0.66, sz * headR * 0.42);
+        root.add(eye);
+        const glint = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.055, 8, 6), glintMat);
+        glint.position.set(r * 1.65 + headR * 0.87, r * 0.70, sz * headR * 0.42);
+        root.add(glint);
+        const blush = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.14, 8, 6), blushMat);
+        blush.scale.set(0.5, 0.6, 1.25);
+        blush.position.set(r * 1.65 + headR * 0.68, r * 0.48, sz * headR * 0.62);
+        root.add(blush);
+
+        // Perky triangular Shiba ears matching ear colliders at (+1.52r, +1.32r, ±0.44r)
+        const ear = new THREE.Mesh(new THREE.ConeGeometry(r * 0.28, r * 0.68, 10), bodyMat);
+        ear.position.set(r * 1.52, r * 1.32, sz * r * 0.44);
+        ear.rotation.x = sz * 0.26;
+        ear.castShadow = true;
+        root.add(ear);
+        const inner = new THREE.Mesh(new THREE.ConeGeometry(r * 0.15, r * 0.44, 8), innerEarMat);
+        inner.position.set(r * 1.58, r * 1.29, sz * r * 0.44);
+        inner.rotation.x = sz * 0.26;
+        root.add(inner);
+      }
+      addArcadeTag(r * 0.55, r * 0.92, r * 0.78);
+    } else if (variant === 'mochi') {
+      // 2) WIDE FLAT SQUAT FROG MOCHI CUSHION WITH BIG PROTRUDING TOP EYES!
+      const cushion = new THREE.Mesh(new THREE.SphereGeometry(r * 1.48, 24, 18), bodyMat);
+      cushion.scale.set(1.28, 0.68, 1.18);
+      cushion.position.set(0, -0.01, 0);
+      cushion.castShadow = true;
+      cushion.receiveShadow = true;
+      root.add(cushion);
+
+      // Soft matcha-cream front bib/belly
+      const bib = new THREE.Mesh(new THREE.SphereGeometry(r * 1.18, 18, 14), accentMat);
+      bib.scale.set(1.12, 0.52, 0.85);
+      bib.position.set(0, -r * 0.18, r * 0.56);
+      root.add(bib);
+
+      // Wide happy frog smile arc on front face
+      const smile = new THREE.Mesh(new THREE.TorusGeometry(r * 0.46, r * 0.045, 8, 18, Math.PI), eyeMat);
+      smile.rotation.z = Math.PI;
+      smile.position.set(0, r * 0.12, r * 1.56);
+      root.add(smile);
+
+      // Stubby wide cushion feet tucked on sides
+      for (const s of [-1, 1]) {
+        const foot = new THREE.Mesh(new THREE.SphereGeometry(r * 0.36, 12, 10), bodyMat);
+        foot.scale.set(1.2, 0.55, 1.0);
+        foot.position.set(s * r * 1.38, -r * 0.48, r * 0.42);
+        foot.castShadow = true;
+        root.add(foot);
+
+        const cheek = new THREE.Mesh(new THREE.SphereGeometry(r * 0.22, 10, 8), blushMat);
+        cheek.scale.set(1.25, 0.6, 0.45);
+        cheek.position.set(s * r * 0.98, r * 0.08, r * 1.36);
+        root.add(cheek);
+
+        // HUGE protruding bulbous top frog eyes matching physics eye spheres at (±0.68r, +0.98r, +0.42r)!
+        const eyeDome = new THREE.Mesh(new THREE.SphereGeometry(r * 0.48, 18, 14), bodyMat);
+        eyeDome.position.set(s * r * 0.68, r * 0.96, r * 0.42);
+        eyeDome.castShadow = true;
+        root.add(eyeDome);
+
+        const eyeWhite = new THREE.Mesh(new THREE.SphereGeometry(r * 0.36, 14, 12), accentMat);
+        eyeWhite.position.set(s * r * 0.68, r * 0.96, r * 0.60);
+        root.add(eyeWhite);
+
+        const pupil = new THREE.Mesh(new THREE.SphereGeometry(r * 0.19, 12, 10), eyeMat);
+        pupil.position.set(s * r * 0.68, r * 0.96, r * 0.85);
+        root.add(pupil);
+
+        const glint = new THREE.Mesh(new THREE.SphereGeometry(r * 0.07, 8, 6), glintMat);
+        glint.position.set(s * r * 0.68 + 0.015, r * 1.03, r * 0.99);
+        root.add(glint);
+      }
+      addArcadeTag(r * 1.36, r * 0.48, r * 0.15);
+    } else if (variant === 'tall-ears') {
+      // 3) TALL SLENDER UPRIGHT BUNNY WITH EXTRA-LONG HOOKABLE PROTRUDING EARS!
+      const body = new THREE.Mesh(new THREE.SphereGeometry(r * 0.92, 22, 18), bodyMat);
+      body.scale.set(0.95, 1.05, 0.95);
+      body.position.set(0, -0.04, 0);
+      body.castShadow = true;
+      body.receiveShadow = true;
+      root.add(body);
+
+      const belly = new THREE.Mesh(new THREE.SphereGeometry(r * 0.64, 16, 12), accentMat);
+      belly.scale.set(0.9, 1.0, 0.65);
+      belly.position.set(0, -0.04, r * 0.46);
+      root.add(belly);
+
+      const headR = r * 0.78;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(headR, 22, 18), bodyMat);
+      head.scale.set(1.06, 0.96, 0.98);
+      head.position.set(0, r * 1.15, 0.01);
+      head.castShadow = true;
+      root.add(head);
+
+      const muzzle = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.40, 12, 10), accentMat);
+      muzzle.scale.set(1.15, 0.82, 0.72);
+      muzzle.position.set(0, r * 1.05, 0.01 + headR * 0.78);
+      root.add(muzzle);
+
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.11, 10, 8), blushMat);
+      nose.position.set(0, r * 1.10, 0.01 + headR * 1.04);
+      root.add(nose);
+
+      // Fluffy white cotton-ball bunny tail
+      const tail = new THREE.Mesh(new THREE.SphereGeometry(r * 0.36, 12, 10), accentMat);
+      tail.position.set(0, -r * 0.32, -r * 0.85);
+      tail.castShadow = true;
+      root.add(tail);
+
+      for (const s of [-1, 1]) {
+        const arm = new THREE.Mesh(new THREE.SphereGeometry(r * 0.28, 12, 10), bodyMat);
+        arm.scale.set(0.85, 1.25, 0.85);
+        arm.position.set(s * r * 0.82, r * 0.12, r * 0.24);
+        arm.rotation.z = s * 0.42;
+        arm.castShadow = true;
+        root.add(arm);
+
+        const foot = new THREE.Mesh(new THREE.SphereGeometry(r * 0.30, 12, 10), accentMat);
+        foot.scale.set(0.9, 0.7, 1.25);
+        foot.position.set(s * r * 0.44, -r * 0.72, r * 0.42);
+        root.add(foot);
+
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.16, 12, 10), eyeMat);
+        eye.scale.set(0.82, 1.24, 0.65);
+        eye.position.set(s * headR * 0.42, r * 1.22, 0.01 + headR * 0.88);
+        root.add(eye);
+        const glint = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.055, 8, 6), glintMat);
+        glint.position.set(s * headR * 0.42 + 0.006, r * 1.26, 0.01 + headR * 0.97);
+        root.add(glint);
+        const blush = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.14, 10, 8), blushMat);
+        blush.scale.set(1.3, 0.6, 0.4);
+        blush.position.set(s * headR * 0.60, r * 1.07, 0.01 + headR * 0.78);
+        root.add(blush);
+
+        // Extra-long protruding upright bunny ears matching the 4 ear collider spheres up to y = 2.52r!
+        const ear = new THREE.Mesh(new THREE.CapsuleGeometry(r * 0.25, r * 0.92, 10, 14), bodyMat);
+        ear.position.set(s * r * 0.66, r * 2.24, 0.01);
+        ear.rotation.z = -s * 0.28;
+        ear.scale.set(1.0, 1.0, 0.62);
+        ear.castShadow = true;
+        root.add(ear);
+
+        const inner = new THREE.Mesh(new THREE.CapsuleGeometry(r * 0.13, r * 0.70, 8, 10), innerPinkMat);
+        inner.position.set(s * r * 0.66, r * 2.22, 0.08);
+        inner.rotation.z = -s * 0.28;
+        inner.scale.set(1.0, 1.0, 0.42);
+        root.add(inner);
+      }
+      addArcadeTag(r * 0.74, r * 1.50, 0.05);
+    } else if (variant === 'pear-wings') {
+      // 4) CHUBBY ROUND EGG/PEAR PENGUIN WITH WIDE PROTRUDING FLIPPER WINGS!
+      const body = new THREE.Mesh(new THREE.SphereGeometry(r * 1.02, 22, 18), bodyMat);
+      body.scale.set(1.04, 1.04, 1.02);
+      body.position.set(0, -0.04, 0);
+      body.castShadow = true;
+      body.receiveShadow = true;
+      root.add(body);
+
+      const headR = r * 0.78;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(headR, 22, 18), bodyMat);
+      head.scale.set(1.05, 0.94, 0.98);
+      head.position.set(0, r * 0.96, 0.01);
+      head.castShadow = true;
+      root.add(head);
+
+      // Big oval snow-white penguin tummy & face mask
+      const belly = new THREE.Mesh(new THREE.SphereGeometry(r * 0.84, 18, 14), accentMat);
+      belly.scale.set(0.92, 1.12, 0.68);
+      belly.position.set(0, r * 0.08, r * 0.56);
+      root.add(belly);
+
+      const faceWhite = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.74, 16, 12), accentMat);
+      faceWhite.scale.set(1.04, 0.88, 0.65);
+      faceWhite.position.set(0, r * 0.92, 0.01 + headR * 0.56);
+      root.add(faceWhite);
+
+      const beak = new THREE.Mesh(new THREE.ConeGeometry(headR * 0.24, headR * 0.38, 12), beakMat);
+      beak.rotation.x = Math.PI / 2;
+      beak.position.set(0, r * 0.90, 0.01 + headR * 1.04);
+      root.add(beak);
+
+      for (const s of [-1, 1]) {
+        // Wide protruding flipper wings matching physics wing spheres at (±1.24r, +0.14r, 0.02)!
+        const wing = new THREE.Mesh(new THREE.SphereGeometry(r * 0.48, 14, 12), bodyMat);
+        wing.scale.set(1.28, 0.68, 0.74);
+        wing.position.set(s * r * 1.24, r * 0.14, 0.02);
+        wing.rotation.z = -s * 0.34;
+        wing.castShadow = true;
+        root.add(wing);
+
+        const foot = new THREE.Mesh(new THREE.SphereGeometry(r * 0.30, 12, 10), beakMat);
+        foot.scale.set(1.15, 0.48, 1.35);
+        foot.position.set(s * r * 0.44, -r * 0.84, r * 0.48);
+        foot.castShadow = true;
+        root.add(foot);
+
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.15, 12, 10), eyeMat);
+        eye.scale.set(0.85, 1.18, 0.65);
+        eye.position.set(s * headR * 0.42, r * 1.05, 0.01 + headR * 0.90);
+        root.add(eye);
+        const glint = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.055, 8, 6), glintMat);
+        glint.position.set(s * headR * 0.42 + 0.006, r * 1.09, 0.01 + headR * 0.99);
+        root.add(glint);
+        const blush = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.14, 10, 8), blushMat);
+        blush.scale.set(1.25, 0.55, 0.4);
+        blush.position.set(s * headR * 0.60, r * 0.89, 0.01 + headR * 0.82);
+        root.add(blush);
+      }
+      addArcadeTag(r * 0.78, r * 1.36, 0.05);
+    } else {
+      // 5) 'seated-arms': CLASSIC SEATED TEDDY BEAR WITH OUTSTRETCHED ARMS & FORWARD FEET!
+      const body = new THREE.Mesh(new THREE.SphereGeometry(r * 0.95, 22, 18), bodyMat);
+      body.scale.set(1.02, 0.96, 1.02);
+      body.position.set(0, -0.02, 0);
+      body.castShadow = true;
+      body.receiveShadow = true;
+      root.add(body);
+
+      const belly = new THREE.Mesh(new THREE.SphereGeometry(r * 0.66, 16, 12), accentMat);
+      belly.scale.set(0.95, 0.95, 0.68);
+      belly.position.set(0, -0.02, r * 0.50);
+      root.add(belly);
+
+      // Fluffy cream neck ruff
       for (let i = 0; i < 8; i++) {
         const a = (i / 8) * Math.PI * 2;
-        const puff = new THREE.Mesh(new THREE.SphereGeometry(r * 0.26, 10, 8), accentMat);
-        puff.position.set(Math.cos(a) * r * 0.56, r * 0.48, Math.sin(a) * r * 0.52);
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(r * 0.24, 10, 8), accentMat);
+        puff.position.set(Math.cos(a) * r * 0.54, r * 0.48, Math.sin(a) * r * 0.50);
         puff.scale.set(1.15, 0.85, 1.05);
         puff.castShadow = true;
         root.add(puff);
       }
-    }
 
-    // Plump stubby plush arms & big sitting feet with stitched paw pads
-    for (const s of [-1, 1]) {
-      const arm = new THREE.Mesh(new THREE.SphereGeometry(r * 0.30, 12, 10), bodyMat);
-      arm.scale.set(spec.species === 'penguin' ? 0.58 : 0.92, 1.22, 0.88);
-      arm.position.set(s * r * 0.88, 0.06, r * 0.26);
-      arm.rotation.z = s * 0.52;
-      arm.castShadow = true;
-      root.add(arm);
+      const headR = r * 0.78;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(headR, 22, 18), bodyMat);
+      head.scale.set(1.08, 0.95, 1.0);
+      head.position.set(0, r * 1.12, 0.01);
+      head.castShadow = true;
+      root.add(head);
 
-      const foot = new THREE.Mesh(
-        new THREE.SphereGeometry(r * 0.32, 12, 10),
-        spec.species === 'penguin' ? accentMat : bodyMat
-      );
-      foot.scale.set(0.95, 0.72, 1.25);
-      foot.position.set(s * r * 0.48, -r * 0.70, r * 0.50);
-      foot.castShadow = true;
-      root.add(foot);
-
-      // Cute lighter stitched paw pad on bottom of each sitting foot
-      const pad = new THREE.Mesh(new THREE.SphereGeometry(r * 0.16, 8, 6), pawPadMat);
-      pad.scale.set(1.0, 0.9, 0.4);
-      pad.position.set(s * r * 0.48, -r * 0.70, r * 0.84);
-      root.add(pad);
-    }
-
-    // Fluffy plush tail
-    const tail = new THREE.Mesh(new THREE.SphereGeometry(r * 0.32, 12, 10), accentMat);
-    tail.scale.set(0.9, 1.15, 1.3);
-    tail.position.set(0, -r * 0.25, -r * 0.92);
-    root.add(tail);
-
-    // Oversized kawaii embroidered head
-    const headR = r * 0.78;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(headR, 22, 18), bodyMat);
-    head.scale.set(1.08, 0.95, 1.0);
-    head.position.set(0, r * 1.12, 0.02);
-    head.castShadow = true;
-    head.receiveShadow = true;
-    root.add(head);
-
-    // Species face details
-    if (spec.species === 'penguin') {
-      const beak = new THREE.Mesh(new THREE.ConeGeometry(headR * 0.22, headR * 0.34, 12), beakMat);
-      beak.rotation.x = Math.PI / 2;
-      beak.position.set(0, r * 1.04, 0.02 + headR * 0.96);
-      root.add(beak);
-    } else {
       const muzzle = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.42, 14, 10), accentMat);
       muzzle.scale.set(1.12, 0.82, 0.72);
-      muzzle.position.set(0, r * 1.02, 0.02 + headR * 0.78);
+      muzzle.position.set(0, r * 1.02, 0.01 + headR * 0.78);
       root.add(muzzle);
 
-      const nose = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.10, 10, 8), eyeMat);
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.11, 10, 8), eyeMat);
       nose.scale.set(1.25, 0.78, 0.75);
-      nose.position.set(0, r * 1.08, 0.02 + headR * 1.05);
+      nose.position.set(0, r * 1.08, 0.01 + headR * 1.05);
       root.add(nose);
 
-      // Cute open smiling pink mouth embroidery (like the cheerful plushies in ref.jpg!)
       const mouth = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.12, 10, 8), blushMat);
       mouth.scale.set(1.1, 0.9, 0.45);
-      mouth.position.set(0, r * 0.94, 0.02 + headR * 0.96);
+      mouth.position.set(0, r * 0.94, 0.01 + headR * 0.96);
       root.add(mouth);
-    }
 
-    if (spec.species === 'bear') {
+      // Red teddy bowtie
       for (const s of [-1, 1]) {
         const bow = new THREE.Mesh(new THREE.ConeGeometry(r * 0.15, r * 0.24, 8), bowtieMat);
         bow.rotation.z = s * Math.PI / 2;
-        bow.position.set(s * r * 0.13, r * 0.44, r * 0.72);
+        bow.position.set(s * r * 0.13, r * 0.46, r * 0.72);
         root.add(bow);
-      }
-    }
 
-    // Large expressive embroidered oval eyes with crisp white anime catchlights
-    for (const s of [-1, 1]) {
-      const eyeY = spec.species === 'frog' ? r * 1.54 : r * 1.20;
-      const eyeZ = spec.species === 'frog' ? 0.02 + headR * 0.62 : 0.02 + headR * 0.89;
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.155, 12, 10), eyeMat);
-      eye.scale.set(0.82, 1.22, 0.65);
-      eye.position.set(s * headR * 0.42, eyeY, eyeZ);
-      root.add(eye);
+        // Outstretched teddy arms matching arm colliders at (±1.15r, +0.25r, +0.30r)!
+        const arm = new THREE.Mesh(new THREE.SphereGeometry(r * 0.38, 12, 10), bodyMat);
+        arm.scale.set(1.25, 0.82, 0.86);
+        arm.position.set(s * r * 1.15, r * 0.25, r * 0.30);
+        arm.rotation.z = s * 0.22;
+        arm.castShadow = true;
+        root.add(arm);
 
-      const glint = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.055, 8, 6), glintMat);
-      glint.position.set(s * headR * 0.42 + 0.006, eyeY + 0.014, eyeZ + headR * 0.09);
-      root.add(glint);
+        // Forward seated bear feet with stitched paw pads matching foot colliders at (±0.58r, -0.62r, +0.85r)!
+        const foot = new THREE.Mesh(new THREE.SphereGeometry(r * 0.38, 12, 10), bodyMat);
+        foot.scale.set(0.95, 0.82, 1.25);
+        foot.position.set(s * r * 0.58, -r * 0.62, r * 0.85);
+        foot.castShadow = true;
+        root.add(foot);
 
-      const blush = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.14, 10, 8), blushMat);
-      blush.scale.set(1.3, 0.6, 0.4);
-      blush.position.set(s * headR * 0.60, r * 1.05, 0.02 + headR * 0.78);
-      root.add(blush);
-    }
+        const pad = new THREE.Mesh(new THREE.SphereGeometry(r * 0.19, 8, 6), pawPadMat);
+        pad.scale.set(1.0, 0.95, 0.35);
+        pad.position.set(s * r * 0.58, -r * 0.62, r * 1.28);
+        root.add(pad);
 
-    // Large expressive plush ears (long Eevee/Shiba ears with dark inner ear patch!)
-    const earY = spec.species === 'bunny' || spec.species === 'shiba' ? r * 1.92 : r * 1.72;
-    const earR = spec.species === 'bunny' || spec.species === 'shiba' ? r * 0.30 : r * 0.28;
-    for (const s of [-1, 1]) {
-      if (spec.species === 'shiba') {
-        const ear = new THREE.Mesh(new THREE.ConeGeometry(earR * 0.92, earR * 2.35, 12), bodyMat);
-        ear.position.set(s * r * 0.56, earY, 0.01);
-        ear.rotation.z = -s * 0.34;
-        ear.scale.set(1.0, 1.0, 0.55);
+        // Round teddy bear ears matching ear colliders at (±0.52r, +1.72r, 0)
+        const ear = new THREE.Mesh(new THREE.SphereGeometry(r * 0.28, 14, 12), bodyMat);
+        ear.position.set(s * r * 0.52, r * 1.72, 0);
         ear.castShadow = true;
         root.add(ear);
 
-        const inner = new THREE.Mesh(new THREE.ConeGeometry(earR * 0.52, earR * 1.65, 10), innerEarMat);
-        inner.position.set(s * r * 0.56, earY - 0.01, 0.045);
-        inner.rotation.z = -s * 0.34;
-        inner.scale.set(1.0, 1.0, 0.4);
-        root.add(inner);
-      } else if (spec.species !== 'penguin') {
-        const ear = new THREE.Mesh(new THREE.SphereGeometry(earR, 14, 12), bodyMat);
-        if (spec.species === 'bunny') {
-          ear.scale.set(0.68, 1.9, 0.55);
-          ear.rotation.z = -s * 0.22;
-        }
-        ear.position.set(s * r * 0.52, earY, 0.01);
-        ear.castShadow = true;
-        root.add(ear);
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.155, 12, 10), eyeMat);
+        eye.scale.set(0.82, 1.22, 0.65);
+        eye.position.set(s * headR * 0.42, r * 1.20, 0.01 + headR * 0.89);
+        root.add(eye);
+        const glint = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.055, 8, 6), glintMat);
+        glint.position.set(s * headR * 0.42 + 0.006, r * 1.24, 0.01 + headR * 0.98);
+        root.add(glint);
+        const blush = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.14, 10, 8), blushMat);
+        blush.scale.set(1.3, 0.6, 0.4);
+        blush.position.set(s * headR * 0.60, r * 1.05, 0.01 + headR * 0.78);
+        root.add(blush);
       }
-    }
 
-    // Iconic Japanese Banpresto / SEGA dangling white paper arcade prize tag!
-    const tagMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.068, 0.092, 0.008),
-      new THREE.MeshStandardMaterial({ color: '#fffdf7', roughness: 0.45 })
-    );
-    tagMesh.position.set(r * 0.74, r * 1.48, 0.05);
-    tagMesh.rotation.z = -0.32;
-    tagMesh.rotation.y = 0.25;
-    root.add(tagMesh);
-    const tagStripe = new THREE.Mesh(
-      new THREE.BoxGeometry(0.058, 0.020, 0.01),
-      new THREE.MeshBasicMaterial({ color: '#e11d48' })
-    );
-    tagStripe.position.set(r * 0.74, r * 1.508, 0.05);
-    tagStripe.rotation.z = -0.32;
-    tagStripe.rotation.y = 0.25;
-    root.add(tagStripe);
+      const tail = new THREE.Mesh(new THREE.SphereGeometry(r * 0.30, 12, 10), accentMat);
+      tail.position.set(0, -r * 0.28, -r * 0.92);
+      root.add(tail);
+      addArcadeTag(r * 0.74, r * 1.48, 0.05);
+    }
   } else if (spec.type === 'capsule') {
     const r = spec.radius || 0.145;
     // Two-tone Japanese gachapon capsule (glossy colored bottom + frosted clear top + seam ring)
@@ -1208,17 +1424,17 @@ export function createArcadeScene(canvas) {
   coinSlot.position.set(0.50, 0.095, 0.02);
   consoleDeck.add(coinSlot);
 
-  // 3D Arcade Button 1 (Pink) & Button 2 (Cyan) mounted flush on sloped consoleDeck
+  // 3D Arcade Button 1 (Sanwa Vermilion Red) & Button 2 (Sanwa Cobalt Blue) mounted flush on sloped consoleDeck
   const btn1Base = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.115, 0.035, 20), darkMetalMat);
   btn1Base.position.set(-0.33, 0.09, 0.03);
   consoleDeck.add(btn1Base);
   const btn1Cap = new THREE.Mesh(
     new THREE.CylinderGeometry(0.085, 0.088, 0.048, 20),
     new THREE.MeshStandardMaterial({
-      color: '#ff2e93',
-      emissive: '#ff2e93',
-      emissiveIntensity: 0.55,
-      roughness: 0.2,
+      color: '#dc2626',
+      emissive: '#dc2626',
+      emissiveIntensity: 0.45,
+      roughness: 0.22,
     })
   );
   btn1Cap.position.set(-0.33, 0.122, 0.03);
@@ -1230,10 +1446,10 @@ export function createArcadeScene(canvas) {
   const btn2Cap = new THREE.Mesh(
     new THREE.CylinderGeometry(0.085, 0.088, 0.048, 20),
     new THREE.MeshStandardMaterial({
-      color: '#00d4ff',
-      emissive: '#00d4ff',
-      emissiveIntensity: 0.55,
-      roughness: 0.2,
+      color: '#0284c7',
+      emissive: '#0284c7',
+      emissiveIntensity: 0.45,
+      roughness: 0.22,
     })
   );
   btn2Cap.position.set(0.03, 0.122, 0.03);
@@ -1455,17 +1671,19 @@ export function createArcadeScene(canvas) {
     const shelfHeights = [0.22, 0.78, 1.34];
     const leftShowcaseSpec = {
       type: 'plushie',
-      species: 'shiba',
+      species: 'bear',
+      shapeVariant: 'seated-arms',
       color: '#c68b59',
       accent: '#f5e6cc',
-      radius: 0.155,
+      radius: 0.145,
     };
     const rightShowcaseSpec = {
       type: 'plushie',
       species: 'penguin',
+      shapeVariant: 'pear-wings',
       color: '#5b9bd5',
       accent: '#f0f6fc',
-      radius: 0.155,
+      radius: 0.145,
     };
 
     for (const sy of shelfHeights) {
@@ -1746,12 +1964,30 @@ export function createArcadeScene(canvas) {
   ufoRing.position.y = -0.065;
   clawHeadGroup.add(ufoRing);
 
-  // Shoulder chrome hinge pins
-  for (const s of [-1, 1]) {
-    const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.10, 12), chromeMat);
-    pin.rotation.x = Math.PI / 2;
-    pin.position.set(s * CLAW_GEOM.pivotOffsetX, CLAW_GEOM.pivotOffsetY, 0);
-    clawHeadGroup.add(pin);
+  // Dynamic shoulder chrome hinge pins (rebuilt automatically for 2-prong or 3-prong claw!)
+  const shoulderPinsGroup = new THREE.Group();
+  clawHeadGroup.add(shoulderPinsGroup);
+  let lastPinCount = 0;
+
+  function syncShoulderPins(prongYaws) {
+    if (!Array.isArray(prongYaws) || prongYaws.length === lastPinCount) return;
+    lastPinCount = prongYaws.length;
+    while (shoulderPinsGroup.children.length > 0) {
+      shoulderPinsGroup.remove(shoulderPinsGroup.children[0]);
+    }
+    for (const yaw of prongYaws) {
+      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.020, 0.095, 12), chromeMat);
+      pin.rotation.x = Math.PI / 2;
+      const holder = new THREE.Group();
+      holder.position.set(
+        Math.cos(yaw) * CLAW_GEOM.pivotOffsetX,
+        CLAW_GEOM.pivotOffsetY,
+        -Math.sin(yaw) * CLAW_GEOM.pivotOffsetX
+      );
+      holder.rotation.y = yaw;
+      holder.add(pin);
+      shoulderPinsGroup.add(holder);
+    }
   }
 
   // Crisp overhead LED floor drop-target spot directly under the claw (helps depth perception!)
@@ -1814,9 +2050,9 @@ export function createArcadeScene(canvas) {
     }
   }
 
-  function buildProngVisual(side) {
-    // Authentic Tokyo UFO Catcher polished stainless-steel TUBULAR curved pipe arms (TubeGeometry!)
-    // matching ref.jpg's gleaming silver tubular crane prongs + frosted clear/pink silicone tip sleeves!
+  function buildProngVisual() {
+    // Authentic Tokyo UFO Catcher polished stainless-steel TUBULAR curved pipe arm (TubeGeometry!)
+    // Built in unified local (+X outward, +Y up) prong frame so it aligns 1:1 with both 2-prong and 3-prong bodies!
     const group = new THREE.Group();
     const steelPipeMat = new THREE.MeshStandardMaterial({
       color: '#f8fafc',
@@ -1831,7 +2067,7 @@ export function createArcadeScene(canvas) {
       opacity: 0.88,
     });
     const tipCapMat = new THREE.MeshStandardMaterial({
-      color: '#ff3b9a',
+      color: '#dc2626',
       roughness: 0.55,
       metalness: 0.05,
     });
@@ -1839,11 +2075,11 @@ export function createArcadeScene(canvas) {
     // Smooth curved stainless-steel tube following CLAW_GEOM BIG-plushie physics segments 1:1!
     const armCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0, CLAW_GEOM.prongPivotLocalY, 0),
-      new THREE.Vector3(side * 0.138, 0.130, 0),
-      new THREE.Vector3(side * 0.240, 0.015, 0),
-      new THREE.Vector3(side * 0.210, -0.135, 0),
-      new THREE.Vector3(side * 0.155, -0.235, 0),
-      new THREE.Vector3(side * 0.098, -0.260, 0),
+      new THREE.Vector3(0.138, 0.130, 0),
+      new THREE.Vector3(0.240, 0.015, 0),
+      new THREE.Vector3(0.210, -0.135, 0),
+      new THREE.Vector3(0.155, -0.235, 0),
+      new THREE.Vector3(0.098, -0.260, 0),
     ]);
     const tubeGeo = new THREE.TubeGeometry(armCurve, 22, 0.014, 10, false);
     const tubeMesh = new THREE.Mesh(tubeGeo, steelPipeMat);
@@ -1852,25 +2088,40 @@ export function createArcadeScene(canvas) {
 
     // Clear frosted silicone grip tubing sleeve on the curved tip
     const tipCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(side * 0.168, -0.218, 0),
-      new THREE.Vector3(side * 0.128, -0.248, 0),
-      new THREE.Vector3(side * 0.088, -0.262, 0),
+      new THREE.Vector3(0.168, -0.218, 0),
+      new THREE.Vector3(0.128, -0.248, 0),
+      new THREE.Vector3(0.088, -0.262, 0),
     ]);
     const tipTube = new THREE.Mesh(new THREE.TubeGeometry(tipCurve, 10, 0.020, 10, false), tipSleeveMat);
     tipTube.castShadow = true;
     group.add(tipTube);
 
-    // Small rounded pink silicone end bumper tip
+    // Small rounded red silicone end bumper tip
     const tipEnd = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), tipCapMat);
-    tipEnd.position.set(side * 0.088, -0.262, 0);
+    tipEnd.position.set(0.088, -0.262, 0);
     group.add(tipEnd);
 
     scene.add(group);
     return group;
   }
 
-  const leftProngMesh = buildProngVisual(-1);
-  const rightProngMesh = buildProngVisual(+1);
+  const prongMeshes = [];
+  function syncProngMeshes(prongBodies, prongYaws) {
+    while (prongMeshes.length < prongBodies.length) {
+      prongMeshes.push(buildProngVisual());
+    }
+    while (prongMeshes.length > prongBodies.length) {
+      const removed = prongMeshes.pop();
+      scene.remove(removed);
+    }
+    syncShoulderPins(prongYaws);
+    for (let i = 0; i < prongBodies.length; i++) {
+      const body = prongBodies[i];
+      const mesh = prongMeshes[i];
+      mesh.position.set(body.position.x, body.position.y, body.position.z);
+      mesh.quaternion.set(body.quaternion.x, body.quaternion.y, body.quaternion.z, body.quaternion.w);
+    }
+  }
 
   // --- Prize Mesh Registry ---
   const prizeMeshes = new Map();
@@ -1930,20 +2181,43 @@ export function createArcadeScene(canvas) {
     btn2Cap.material.emissiveIntensity = btn2Pressed ? 1.5 : btn2Enabled ? 0.65 : 0.12;
   }
 
-  function update(dt, physics) {
+  const desiredCamPos = new THREE.Vector3();
+  const desiredLookAt = new THREE.Vector3();
+
+  function update(dt, physics, machineState = STATES.IDLE) {
     elapsed += dt;
 
-    // Smoothly interpolate locked camera between Front View and Side View
-    const targetPreset = cameraPresets[activeView];
-    const camLerp = 1 - Math.exp(-8.5 * dt);
-    currentCamPos.lerp(targetPreset.pos, camLerp);
-    currentLookAt.lerp(targetPreset.lookAt, camLerp);
+    // Sync claw & overhead gantry visuals 1:1 from physics
+    const { head, prongs: prongBodies, prongYaws } = physics.getClawBodies();
+    const gantryTarget = physics.getGantryTarget();
+
+    // Locked Front/Side camera with dramatic smooth close-up & tracking during GRABBING / LIFTING / RETURNING!
+    const isActionZoom =
+      machineState === STATES.GRABBING ||
+      machineState === STATES.LIFTING ||
+      machineState === STATES.RETURNING;
+
+    if (isActionZoom) {
+      const fx = THREE.MathUtils.clamp(head.position.x, -0.90, 0.90);
+      const fy = THREE.MathUtils.clamp(head.position.y - 0.18, 0.30, 1.38);
+      const fz = THREE.MathUtils.clamp(head.position.z, -0.68, 0.68);
+      desiredLookAt.set(fx, fy, fz);
+      if (activeView === CAMERA_VIEWS.SIDE) {
+        desiredCamPos.set(fx + 2.85, fy + 0.44, fz * 0.72);
+      } else {
+        desiredCamPos.set(fx * 0.74, fy + 0.48, fz + 2.65);
+      }
+    } else {
+      const targetPreset = cameraPresets[activeView];
+      desiredCamPos.copy(targetPreset.pos);
+      desiredLookAt.copy(targetPreset.lookAt);
+    }
+
+    const camLerp = 1 - Math.exp((isActionZoom ? -5.6 : -7.5) * dt);
+    currentCamPos.lerp(desiredCamPos, camLerp);
+    currentLookAt.lerp(desiredLookAt, camLerp);
     camera.position.copy(currentCamPos);
     camera.lookAt(currentLookAt);
-
-    // Sync claw & overhead gantry visuals 1:1 from physics
-    const { head, leftProng, rightProng } = physics.getClawBodies();
-    const gantryTarget = physics.getGantryTarget();
 
     // Bridge tracks claw Z smoothly; carriage tracks claw X smoothly
     const gx = THREE.MathUtils.lerp(carriageGroup.position.x, gantryTarget.x, 1 - Math.exp(-16 * dt));
@@ -1951,25 +2225,10 @@ export function createArcadeScene(canvas) {
     gantryBridge.position.z = gz;
     carriageGroup.position.set(gx, railY - 0.02, gz);
 
-    // Sync claw head & hinged prongs 1:1 with physics bodies
+    // Sync claw head & dynamic 2-prong or 3-prong arms 1:1 with physics bodies
     clawHeadGroup.position.set(head.position.x, head.position.y, head.position.z);
     clawHeadGroup.quaternion.set(head.quaternion.x, head.quaternion.y, head.quaternion.z, head.quaternion.w);
-
-    leftProngMesh.position.set(leftProng.position.x, leftProng.position.y, leftProng.position.z);
-    leftProngMesh.quaternion.set(
-      leftProng.quaternion.x,
-      leftProng.quaternion.y,
-      leftProng.quaternion.z,
-      leftProng.quaternion.w
-    );
-
-    rightProngMesh.position.set(rightProng.position.x, rightProng.position.y, rightProng.position.z);
-    rightProngMesh.quaternion.set(
-      rightProng.quaternion.x,
-      rightProng.quaternion.y,
-      rightProng.quaternion.z,
-      rightProng.quaternion.w
-    );
+    syncProngMeshes(prongBodies, prongYaws);
 
     // Stretch retractable cable from carriage spool down to top of claw head
     const topAnchor = new THREE.Vector3(gx, railY - 0.06, gz);

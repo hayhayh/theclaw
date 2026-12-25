@@ -79,9 +79,17 @@ export function createStateMachine(options = {}) {
   }
 
   function pressButton2() {
-    if (state !== STATES.WAIT_Z) return false;
-    transition(STATES.MOVING_Z);
-    return true;
+    if (state === STATES.WAIT_Z) {
+      transition(STATES.MOVING_Z);
+      return true;
+    }
+    // Authentic Japanese crane game early-grab stop (kakou teishi / 下降停止):
+    // tapping Button 2 a second time while descending stops the claw and grabs immediately!
+    if (state === STATES.DROPPING) {
+      transition(STATES.GRABBING);
+      return true;
+    }
+    return false;
   }
 
   function releaseButton2() {
@@ -165,7 +173,7 @@ export function createStateMachine(options = {}) {
   }
 
   function isButton2Enabled() {
-    return state === STATES.WAIT_Z;
+    return state === STATES.WAIT_Z || state === STATES.DROPPING;
   }
 
   function isTurnActive() {

@@ -273,3 +273,101 @@ test('Namco Clena 4-stage voltage drop loosens grip mid-lift and presets stay mo
     `Standard arcade grip (${stdShiba.endLift.toFixed(2)}) must be genuinely weaker than Generous (${genShiba.endLift.toFixed(2)})`
   );
 });
+
+test('claw supports live switching between 2-prong and 3-prong HingeConstraint configurations', () => {
+  const sim = createPhysicsWorld();
+  assert.equal(sim.getProngCount(), 2, 'Default prong count should be 2');
+  assert.equal(sim.getClawBodies().prongs.length, 2);
+  assert.equal(sim.getClawBodies().hinges.length, 2);
+
+  // Switch live to 3-prong claw
+  sim.setProngCount(3);
+  assert.equal(sim.getProngCount(), 3);
+  assert.equal(sim.getTuning().prongCount, 3);
+  const claw3 = sim.getClawBodies();
+  assert.equal(claw3.prongs.length, 3, 'Must create 3 dynamic prong bodies');
+  assert.equal(claw3.hinges.length, 3, 'Must create 3 HingeConstraints');
+  assert.equal(sim.world.constraints.length, 3, 'World must have exactly 3 HingeConstraints');
+
+  // Open all 3 prongs cleanly and verify symmetry
+  sim.setClawDesiredOpen(true);
+  stepMany(sim, 120, 1 / 120);
+  const open3 = sim.getProngAngles();
+  assert.equal(open3.angles.length, 3);
+  for (let i = 0; i < 3; i++) {
+    assert.ok(open3.angles[i] > 0.28, `3-prong[${i}] should open outward, got ${open3.angles[i]}`);
+    assert.ok(Number.isFinite(claw3.prongs[i].position.y), `3-prong[${i}] position must be finite`);
+  }
+
+  // Close all 3 prongs cleanly
+  sim.setClawDesiredOpen(false);
+  stepMany(sim, 140, 1 / 120);
+  const closed3 = sim.getProngAngles();
+  for (let i = 0; i < 3; i++) {
+    assert.ok(
+      closed3.angles[i] < open3.angles[i] - 0.2,
+      `3-prong[${i}] should close inward: open=${open3.angles[i].toFixed(3)} closed=${closed3.angles[i].toFixed(3)}`
+    );
+  }
+
+  // Switch back to 2-prong and ensure old 3rd prong & constraint are cleanly removed
+  sim.setProngCount(2);
+  assert.equal(sim.getProngCount(), 2);
+  assert.equal(sim.getClawBodies().prongs.length, 2);
+  assert.equal(sim.world.constraints.length, 2, 'Old 3rd hinge constraint must be removed');
+});
+
+test('plushies land with soft cotton-stuffed damping instead of rubber-ball bounce', () => {
+  const shibaSpec = PRIZE_CATALOG.find((p) => p.id === 'plush-shiba');
+  const sim = createPhysicsWorld({ catalog: [shibaSpec] });
+  const shiba = sim.getPrizes()[0];
+  // Drop shiba cleanly from height 0.95m onto flat playfield floor
+  shiba.body.position.set(0.2, 0.95, 0.1);
+  shiba.body.velocity.set(0, 0, 0);
+  shiba.body.angularVelocity.set(0, 0, 0);
+  shiba.body.quaternion.set(0, 0, 0, 1);
+
+  let hitFloor = false;
+  let maxReboundVy = 0;
+  for (let i = 0; i < 240; i++) {
+    sim.step(1 / 120);
+    const y = shiba.body.position.y;
+    const vy = shiba.body.velocity.y;
+    if (!hitFloor && y < 0.24) {
+      hitFloor = true;
+    }
+    if (hitFloor && vy > maxReboundVy) {
+      maxReboundVy = vy;
+    }
+  }
+
+  assert.ok(hitFloor, 'Plushie should reach the floor');
+  assert.ok(
+    maxReboundVy < 0.45,
+    `Cotton-stuffed plushie should absorb impact softly without rubbery rebound, got maxReboundVy=${maxReboundVy.toFixed(3)}`
+  );
+});
+
+test('each plushie has a distinct physical shapeVariant and collider footprint', () => {
+  const sim = createPhysicsWorld();
+  const plushies = sim.getPrizes().filter((p) => p.spec.type === 'plushie');
+  assert.equal(plushies.length, 5, 'Should have 5 distinct plushies');
+
+  const variants = new Set(plushies.map((p) => p.spec.shapeVariant));
+  assert.equal(variants.size, 5, `All 5 plushies should have distinct shapeVariants, got ${[...variants].join(', ')}`);
+
+  // Verify compound collider footprints actually differ meaningfully across species
+  const signatures = new Set(
+    plushies.map((p) => {
+      const xs = p.body.shapeOffsets.map((o) => o.x);
+      const ys = p.body.shapeOffsets.map((o) => o.y);
+      const spanX = (Math.max(...xs) - Math.min(...xs)).toFixed(2);
+      const spanY = (Math.max(...ys) - Math.min(...ys)).toFixed(2);
+      return `${p.body.shapes.length}:${spanX}:${spanY}`;
+    })
+  );
+  assert.ok(
+    signatures.size >= 4,
+    `Plushie collider geometries should differ materially across species, got signatures: ${[...signatures].join(' | ')}`
+  );
+});

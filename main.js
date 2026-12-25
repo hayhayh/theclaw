@@ -206,11 +206,18 @@ function handleButton1Up() {
 
 function handleButton2Down() {
   unlockAndStartAudio();
-  if (sm.getState() === STATES.WAIT_Z) {
+  const state = sm.getState();
+  if (state === STATES.WAIT_Z) {
     const started = sm.pressButton2();
     if (started) {
       heldButtons.btn2 = true;
       audio.playButtonClick();
+    }
+  } else if (state === STATES.DROPPING) {
+    // Authentic Japanese arcade early-grab stop (kakou teishi / 下降停止)!
+    const stopped = sm.pressButton2();
+    if (stopped) {
+      audio.playAxisLock?.('Z');
     }
   }
 }
@@ -273,6 +280,14 @@ function handleTuningChange(nextTuning) {
   ui.updateTuning(physics.getTuning());
 }
 
+function handleProngCountChange(count) {
+  unlockAndStartAudio();
+  const resolved = physics.setProngCount(count);
+  ui.updateProngCount(resolved);
+  audio.playButtonClick();
+  ui.showToast(`${resolved}-PRONG CLAW ACTIVE`, 'info');
+}
+
 ui = createUI({
   onButton1Down: handleButton1Down,
   onButton1Up: handleButton1Up,
@@ -283,6 +298,7 @@ ui = createUI({
   onStaffReset: handleStaffReset,
   onToggleMute: handleToggleMute,
   onTuningChange: handleTuningChange,
+  onProngCountChange: handleProngCountChange,
   onWinBannerClose: () => scene.unmountPrizeShowcase(),
   onTrophyShelfOpen: (stageEl) => {
     audio.playButtonClick();
@@ -310,6 +326,7 @@ economy.subscribe((ecoState) => {
 ui.updateEconomy(economy.getState(), economy.getTrophyShelf());
 ui.updateMachineState(sm.getState(), sm.getCameraView());
 ui.updateTuning(physics.getTuning());
+ui.updateProngCount(physics.getProngCount());
 ui.setMuted(audio.isMuted());
 
 // Keyboard controls
@@ -404,14 +421,14 @@ function tick(now) {
     });
   }
 
-  // Update 3D arcade console buttons & render scene
+  // Update 3D arcade console buttons & render scene (passes state for grab/lift/return close-up tracking camera!)
   scene.setButtonVisualState({
     btn1Pressed: heldButtons.btn1,
     btn2Pressed: heldButtons.btn2,
     btn1Enabled: sm.isButton1Enabled(),
     btn2Enabled: sm.isButton2Enabled(),
   });
-  scene.update(frameDt, physics);
+  scene.update(frameDt, physics, st);
 }
 
 requestAnimationFrame(tick);
@@ -425,6 +442,8 @@ window.__GAME__ = {
   getTrophyShelf: () => economy.getTrophyShelf(),
   getTuning: () => physics.getTuning(),
   setTuning: (t) => handleTuningChange(t),
+  getProngCount: () => physics.getProngCount(),
+  setProngCount: (n) => handleProngCountChange(n),
   getClawPos: () => {
     const p = physics.getClawBodies().head.position;
     return { x: p.x, y: p.y, z: p.z };

@@ -169,6 +169,8 @@ function createMockDocument() {
   reg('camera-view-label', 'span');
   reg('btn-move-x', 'button');
   reg('btn-move-z', 'button');
+  reg('btn-move-z-title', 'span');
+  reg('btn-move-z-hint', 'span');
 
   const winBanner = reg('win-banner', 'div', { classes: ['hidden'], attrs: { 'aria-hidden': 'true' } });
   winBanner.hidden = true;
@@ -207,6 +209,9 @@ function createMockDocument() {
   const pGen = reg('preset-generous', 'button', { attrs: { 'data-preset': 'generous' } });
   const pStd = reg('preset-standard', 'button', { attrs: { 'data-preset': 'standard' } });
   const pBru = reg('preset-brutal', 'button', { attrs: { 'data-preset': 'brutal' } });
+
+  reg('btn-prongs-2', 'button', { attrs: { 'data-prongs': '2' } });
+  reg('btn-prongs-3', 'button', { attrs: { 'data-prongs': '3' } });
 
   const presetButtons = [pGen, pStd, pBru];
 
@@ -276,6 +281,8 @@ test('index.html contains required title, importmap, canvas, script, and all HUD
     'preset-generous',
     'preset-standard',
     'preset-brutal',
+    'btn-prongs-2',
+    'btn-prongs-3',
     'tele-torque',
     'tele-angles',
     'tele-pos',
@@ -297,13 +304,15 @@ test('index.html contains required title, importmap, canvas, script, and all HUD
   assert.match(html, /id="slider-friction"[^>]*max="1\.50"/);
 });
 
-test('style.css exists and defines Japanese arcade palette, layout, and state styles', () => {
+test('style.css exists and defines clean Japanese hardware palette, layout, and state styles', () => {
   const cssPath = path.join(ROOT_DIR, 'style.css');
   assert.ok(fs.existsSync(cssPath), 'style.css must exist');
   const css = fs.readFileSync(cssPath, 'utf8');
 
-  assert.match(css, /#ff3b9a/i);
-  assert.match(css, /#00e5ff/i);
+  assert.match(css, /#dc2626/i, 'Should use Sanwa vermilion red for Button 1');
+  assert.match(css, /#0284c7/i, 'Should use arcade cobalt blue for Button 2');
+  assert.doesNotMatch(css, /#ff3b9a/i, 'Should remove vibe-coded neon magenta from UI');
+  assert.doesNotMatch(css, /#00e5ff/i, 'Should remove vibe-coded neon cyan from UI');
   assert.match(css, /tabular-nums/);
   assert.match(css, /#game-canvas/);
   assert.match(css, /#operator-drawer\.closed/);
@@ -346,8 +355,16 @@ test('createUI updates machine state, button readiness/locks, and camera label a
   assert.equal(btn2.disabled, false);
   assert.ok(btn2.classList.contains('is-active'));
 
+  // DROPPING allows Button 2 early-grab stop (kakou teishi)!
+  ui.updateMachineState(STATES.DROPPING, CAMERA_VIEWS.FRONT);
+  assert.match(statusPill.textContent, /DROPPING/i);
+  assert.equal(btn1.disabled, true);
+  assert.equal(btn2.disabled, false);
+  assert.ok(btn2.classList.contains('is-ready'));
+  assert.ok(btn2.classList.contains('is-early-stop'));
+  assert.match(doc.getElementById('btn-move-z-title').textContent, /STOP/i);
+
   for (const [state, expected] of [
-    [STATES.DROPPING, 'DROPPING!'],
     [STATES.GRABBING, 'GRABBING!'],
     [STATES.LIFTING, 'LIFTING!'],
     [STATES.RETURNING, 'RETURNING'],
@@ -357,6 +374,7 @@ test('createUI updates machine state, button readiness/locks, and camera label a
     assert.equal(statusPill.textContent, expected);
     assert.equal(btn1.disabled, true);
     assert.equal(btn2.disabled, true);
+    assert.ok(!btn2.classList.contains('is-early-stop'));
   }
 });
 
@@ -503,6 +521,23 @@ test('createUI manages operator drawer, tuning sliders, and presets', () => {
     gripPhase: 'GRAB',
   });
   assert.equal(doc.getElementById('tele-torque').textContent, '1.64 N·m · GRAB');
+
+  // 3-prong telemetry formatting
+  ui.updateTelemetry({
+    prongAngles: { angles: [(35 * Math.PI) / 180, (36 * Math.PI) / 180, (34 * Math.PI) / 180] },
+  });
+  assert.equal(doc.getElementById('tele-angles').textContent, '35° / 36° / 34°');
+
+  // Prong selector buttons (2-Prong / 3-Prong)
+  const prongCalls = [];
+  const ui2 = createUI({ onProngCountChange: (n) => prongCalls.push(n) }, { document: doc });
+  doc.getElementById('btn-prongs-3').dispatchEvent({ type: 'click' });
+  assert.deepEqual(prongCalls, [3]);
+  assert.ok(doc.getElementById('btn-prongs-3').classList.contains('is-active'));
+  assert.ok(!doc.getElementById('btn-prongs-2').classList.contains('is-active'));
+  ui2.updateProngCount(2);
+  assert.ok(doc.getElementById('btn-prongs-2').classList.contains('is-active'));
+  assert.ok(!doc.getElementById('btn-prongs-3').classList.contains('is-active'));
 });
 
 test('createUI handles mute state, win banner auto-dismiss/click dismiss, and toasts', async () => {

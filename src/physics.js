@@ -19,7 +19,7 @@ export const CLAW_GEOM = {
   pivotOffsetY: -0.04,
   prongPivotLocalY: 0.23,
   prongDepthZ: 0.095,
-  openAngle: 0.65,
+  openAngle: 0.58,
   closedAngle: -0.12,
   // Segments defined in prong-local coords for side = +1 (right prong); mirror X for left (-1)
   // Shoulder pivot is at (0, +0.23, 0) — wide-opening Tokyo BIG-plushie tubular crane arms!
@@ -76,13 +76,13 @@ export function createPhysicsWorld(options = {}) {
     golden: goldenMat,
   };
 
-  // Floor & wall contacts
-  const addCM = (m1, m2, friction, restitution) => {
+  // Floor & wall contacts (soft cotton-stuffed compliance for plushMat, zero rubber-ball bounce!)
+  const addCM = (m1, m2, friction, restitution, opts = {}) => {
     const cm = new CANNON.ContactMaterial(m1, m2, {
       friction,
       restitution,
-      contactEquationStiffness: 1e7,
-      contactEquationRelaxation: 3,
+      contactEquationStiffness: opts.stiffness ?? 1e7,
+      contactEquationRelaxation: opts.relaxation ?? 3,
       frictionEquationStiffness: 1e7,
       frictionEquationRelaxation: 3,
     });
@@ -90,33 +90,36 @@ export function createPhysicsWorld(options = {}) {
     return cm;
   };
 
+  const softPlushContact = { stiffness: 1.8e6, relaxation: 5.0 };
+
   addCM(floorMat, boxMat, 0.48, 0.10);
-  addCM(floorMat, plushMat, 0.72, 0.28);
+  addCM(floorMat, plushMat, 0.78, 0.03, softPlushContact);
   addCM(floorMat, capsuleMat, 0.22, 0.35);
   addCM(floorMat, goldenMat, 0.45, 0.14);
 
   addCM(wallMat, boxMat, 0.20, 0.15);
-  addCM(wallMat, plushMat, 0.30, 0.30);
+  addCM(wallMat, plushMat, 0.34, 0.04, softPlushContact);
   addCM(wallMat, capsuleMat, 0.10, 0.35);
   addCM(wallMat, goldenMat, 0.20, 0.18);
 
   // Prize-to-prize contacts
   addCM(boxMat, boxMat, 0.42, 0.12);
-  addCM(plushMat, plushMat, 0.65, 0.30);
+  addCM(plushMat, plushMat, 0.70, 0.04, softPlushContact);
   addCM(capsuleMat, capsuleMat, 0.14, 0.40);
-  addCM(boxMat, plushMat, 0.50, 0.20);
+  addCM(boxMat, plushMat, 0.52, 0.05, softPlushContact);
   addCM(boxMat, capsuleMat, 0.20, 0.25);
-  addCM(plushMat, capsuleMat, 0.25, 0.30);
+  addCM(plushMat, capsuleMat, 0.28, 0.08, softPlushContact);
   addCM(goldenMat, boxMat, 0.35, 0.15);
-  addCM(goldenMat, plushMat, 0.45, 0.22);
+  addCM(goldenMat, plushMat, 0.48, 0.06, softPlushContact);
   addCM(goldenMat, capsuleMat, 0.18, 0.28);
 
   // Claw-to-prize ContactMaterials (dynamically scaled by Claw Friction slider!)
+  // Prong tips have soft silicone rubber sleeves -> cushioned, high-grip compliant contact on fleece plushies!
   const clawContactMaterials = {
-    box: addCM(clawMat, boxMat, 0.65, 0.05),
-    plushie: addCM(clawMat, plushMat, 0.95, 0.08),
+    box: addCM(clawMat, boxMat, 0.65, 0.04),
+    plushie: addCM(clawMat, plushMat, 0.95, 0.01, { stiffness: 2.2e6, relaxation: 4.5 }),
     capsule: addCM(clawMat, capsuleMat, 0.24, 0.08),
-    golden: addCM(clawMat, goldenMat, 0.62, 0.05),
+    golden: addCM(clawMat, goldenMat, 0.62, 0.04),
   };
   addCM(clawMat, floorMat, 0.18, 0.04);
   addCM(clawMat, wallMat, 0.0, 0.02);
@@ -295,9 +298,23 @@ export function createPhysicsWorld(options = {}) {
     }
   });
 
-  function createProng(side) {
+  const PRONG_MASS = 0.32;
+  let prongs = [];
+
+  function getYawsForProngCount(count) {
+    if (count === 3) {
+      // Authentic SEGA UFO Catcher Triple 3-prong radial symmetry:
+      // front-left (210°), front-right (-30°), and straight back (+90° -> -Z)
+      // Keeps clean wall clearance at home (front-left) and symmetric front view!
+      return [(7 * Math.PI) / 6, -Math.PI / 6, Math.PI / 2];
+    }
+    // Classic 2-prong: index 0 = left (-X, yaw = π), index 1 = right (+X, yaw = 0)
+    return [Math.PI, 0];
+  }
+
+  function createRadialProng(yaw, initialOpenAngle) {
     const body = new CANNON.Body({
-      mass: 0.32,
+      mass: PRONG_MASS,
       material: clawMat,
       linearDamping: 0.22,
       angularDamping: 0.35,
@@ -306,26 +323,43 @@ export function createPhysicsWorld(options = {}) {
       collisionFilterMask: COLLISION_GROUPS.PRIZE | COLLISION_GROUPS.STATIC,
     });
 
+    // Every prong is built identically in its local (+X outward, +Y up, +Z hinge) frame,
+    // then mounted radially around the head at azimuth `yaw` around +Y!
     for (const seg of CLAW_GEOM.segments) {
       const box = new CANNON.Box(new CANNON.Vec3(seg.hx, seg.hy, seg.hz));
-      const offset = new CANNON.Vec3(side * seg.cx, seg.cy, 0);
+      const offset = new CANNON.Vec3(seg.cx, seg.cy, 0);
       const q = new CANNON.Quaternion();
-      q.setFromAxisAngle(new CANNON.Vec3(0, 0, 1), side * seg.rotZ);
+      q.setFromAxisAngle(new CANNON.Vec3(0, 0, 1), seg.rotZ);
       body.addShape(box, offset, q);
     }
 
-    // Position prong so its pivot aligns with head shoulder
-    const pivotWorldX = clawHead.position.x + side * CLAW_GEOM.pivotOffsetX;
-    const pivotWorldY = clawHead.position.y + CLAW_GEOM.pivotOffsetY;
-    body.position.set(pivotWorldX, pivotWorldY - CLAW_GEOM.prongPivotLocalY, clawHead.position.z);
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(yaw);
+    const pivotA = new CANNON.Vec3(
+      cosY * CLAW_GEOM.pivotOffsetX,
+      CLAW_GEOM.pivotOffsetY,
+      -sinY * CLAW_GEOM.pivotOffsetX
+    );
+    const axisA = new CANNON.Vec3(sinY, 0, cosY);
 
-    // Start in open angle
-    body.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 0, 1), side * CLAW_GEOM.openAngle);
+    const qYaw = new CANNON.Quaternion().setFromAxisAngle(new CANNON.Vec3(0, 1, 0), yaw);
+    const qYawInv = qYaw.inverse();
+    const qOpen = new CANNON.Quaternion().setFromAxisAngle(new CANNON.Vec3(0, 0, 1), initialOpenAngle);
+    const qInit = qYaw.mult(qOpen);
+
+    // Place body origin exactly so its pivotB matches head.position + pivotA in world space
+    const localToOrigin = qInit.vmult(new CANNON.Vec3(0, -CLAW_GEOM.prongPivotLocalY, 0));
+    body.position.set(
+      clawHead.position.x + pivotA.x + localToOrigin.x,
+      clawHead.position.y + pivotA.y + localToOrigin.y,
+      clawHead.position.z + pivotA.z + localToOrigin.z
+    );
+    body.quaternion.copy(qInit);
     world.addBody(body);
 
     const hinge = new CANNON.HingeConstraint(clawHead, body, {
-      pivotA: new CANNON.Vec3(side * CLAW_GEOM.pivotOffsetX, CLAW_GEOM.pivotOffsetY, 0),
-      axisA: new CANNON.Vec3(0, 0, 1),
+      pivotA,
+      axisA,
       pivotB: new CANNON.Vec3(0, CLAW_GEOM.prongPivotLocalY, 0),
       axisB: new CANNON.Vec3(0, 0, 1),
       collideConnected: false,
@@ -333,18 +367,42 @@ export function createPhysicsWorld(options = {}) {
     hinge.enableMotor();
     world.addConstraint(hinge);
 
-    return { body, hinge, side };
+    return { body, hinge, yaw, axisA, qYawInv };
   }
 
-  const leftProngObj = createProng(-1);
-  const rightProngObj = createProng(+1);
-  const prongs = [leftProngObj, rightProngObj];
+  function rebuildProngs(count) {
+    const resolved = Number(count) === 3 ? 3 : 2;
+    for (const p of prongs) {
+      world.removeConstraint(p.hinge);
+      world.removeBody(p.body);
+    }
+    prongs = [];
+    const initAngle = desiredOpen ? CLAW_GEOM.openAngle : CLAW_GEOM.closedAngle;
+    const yaws = getYawsForProngCount(resolved);
+    for (const yaw of yaws) {
+      prongs.push(createRadialProng(yaw, initAngle));
+    }
+    return resolved;
+  }
 
   // Tuning parameters
   const tuning = { ...TUNING_DEFAULTS };
+  tuning.prongCount = rebuildProngs(tuning.prongCount ?? 2);
+
+  function setProngCount(count) {
+    const resolved = Number(count) === 3 ? 3 : 2;
+    if (resolved !== prongs.length || tuning.prongCount !== resolved) {
+      tuning.prongCount = rebuildProngs(resolved);
+    }
+    return tuning.prongCount;
+  }
+
+  function getProngCount() {
+    return prongs.length;
+  }
 
   function applyFrictionTuning() {
-    // Scale claw contact friction by clawFriction slider (default ~0.68)
+    // Scale claw contact friction by clawFriction slider (default ~0.52)
     const f = clamp(tuning.clawFriction, 0.05, 1.5);
     clawContactMaterials.plushie.friction = f * 1.38;
     clawContactMaterials.box.friction = f * 0.95;
@@ -362,6 +420,9 @@ export function createPhysicsWorld(options = {}) {
     }
     if (partial.dropDepth !== undefined) {
       tuning.dropDepth = clamp(Number(partial.dropDepth), 0.0, 1.0);
+    }
+    if (partial.prongCount !== undefined) {
+      setProngCount(partial.prongCount);
     }
   }
 
@@ -383,11 +444,14 @@ export function createPhysicsWorld(options = {}) {
 
   function buildPrizeBody(spec) {
     const mat = prizeMaterials[spec.type] || boxMat;
+    // Stuffed cotton plushies have higher linear & angular damping so they settle softly without rubber bounce!
+    const linearDamping = spec.type === 'plushie' ? 0.36 : spec.type === 'capsule' ? 0.08 : 0.18;
+    const angularDamping = spec.type === 'plushie' ? 0.46 : spec.type === 'capsule' ? 0.12 : 0.25;
     const body = new CANNON.Body({
       mass: spec.mass,
       material: mat,
-      linearDamping: spec.type === 'capsule' ? 0.08 : 0.18,
-      angularDamping: spec.type === 'capsule' ? 0.12 : 0.25,
+      linearDamping,
+      angularDamping,
       collisionFilterGroup: COLLISION_GROUPS.PRIZE,
       collisionFilterMask:
         COLLISION_GROUPS.STATIC |
@@ -410,16 +474,54 @@ export function createPhysicsWorld(options = {}) {
         new CANNON.Vec3(0, 0, 0)
       );
     } else if (spec.type === 'plushie') {
-      const r = spec.radius || 0.135;
-      // Round belly body
-      body.addShape(new CANNON.Sphere(r), new CANNON.Vec3(0, -0.02, 0));
-      // Head slightly above
-      body.addShape(new CANNON.Sphere(r * 0.78), new CANNON.Vec3(0, r * 1.12, 0.02));
-      // Left & right ears (gives distinct grip geometry and cute silhouette)
-      const earY = spec.species === 'bunny' ? r * 1.92 : r * 1.72;
-      const earR = spec.species === 'bunny' ? r * 0.32 : r * 0.30;
-      body.addShape(new CANNON.Sphere(earR), new CANNON.Vec3(-r * 0.52, earY, 0.01));
-      body.addShape(new CANNON.Sphere(earR), new CANNON.Vec3(r * 0.52, earY, 0.01));
+      const r = spec.radius || 0.155;
+      const variant = spec.shapeVariant || 'seated-arms';
+
+      if (variant === 'pillow') {
+        // Long horizontal lounging Shiba bolster pillow (hook an end or drag lengthwise!)
+        body.addShape(new CANNON.Sphere(r * 0.96), new CANNON.Vec3(-r * 1.15, -0.01, 0));
+        body.addShape(new CANNON.Sphere(r * 1.04), new CANNON.Vec3(0, 0, 0));
+        body.addShape(new CANNON.Sphere(r * 0.98), new CANNON.Vec3(r * 1.15, -0.01, 0));
+        // Slightly raised snout/head at front (+X) end + perky ears
+        body.addShape(new CANNON.Sphere(r * 0.86), new CANNON.Vec3(r * 1.65, r * 0.55, 0));
+        body.addShape(new CANNON.Sphere(r * 0.28), new CANNON.Vec3(r * 1.52, r * 1.32, -r * 0.44));
+        body.addShape(new CANNON.Sphere(r * 0.28), new CANNON.Vec3(r * 1.52, r * 1.32, r * 0.44));
+      } else if (variant === 'mochi') {
+        // Wide, flat, low-CoM frog mochi cushion with two big protruding top eye bulges!
+        body.addShape(new CANNON.Sphere(r * 0.98), new CANNON.Vec3(0, -0.02, r * 0.62));
+        body.addShape(new CANNON.Sphere(r * 0.98), new CANNON.Vec3(-r * 0.92, -0.02, -r * 0.48));
+        body.addShape(new CANNON.Sphere(r * 0.98), new CANNON.Vec3(r * 0.92, -0.02, -r * 0.48));
+        // Prominent bulging top frog eyes (great snag targets!)
+        body.addShape(new CANNON.Sphere(r * 0.48), new CANNON.Vec3(-r * 0.68, r * 0.98, r * 0.42));
+        body.addShape(new CANNON.Sphere(r * 0.48), new CANNON.Vec3(r * 0.68, r * 0.98, r * 0.42));
+      } else if (variant === 'tall-ears') {
+        // Tall upright slender bunny with extra-long hookable protruding ears!
+        body.addShape(new CANNON.Sphere(r * 0.92), new CANNON.Vec3(0, -0.04, 0));
+        body.addShape(new CANNON.Sphere(r * 0.78), new CANNON.Vec3(0, r * 1.15, 0.01));
+        // Lower & upper long ear segments (players can literally hook between/under the ears!)
+        body.addShape(new CANNON.Sphere(r * 0.28), new CANNON.Vec3(-r * 0.52, r * 1.98, 0));
+        body.addShape(new CANNON.Sphere(r * 0.28), new CANNON.Vec3(r * 0.52, r * 1.98, 0));
+        body.addShape(new CANNON.Sphere(r * 0.26), new CANNON.Vec3(-r * 0.78, r * 2.52, 0.02));
+        body.addShape(new CANNON.Sphere(r * 0.26), new CANNON.Vec3(r * 0.78, r * 2.52, 0.02));
+      } else if (variant === 'pear-wings') {
+        // Plump egg/pear penguin with wide protruding flipper wings (snag a wing or cradle with 3 prongs!)
+        body.addShape(new CANNON.Sphere(r * 1.02), new CANNON.Vec3(0, -0.04, 0));
+        body.addShape(new CANNON.Sphere(r * 0.78), new CANNON.Vec3(0, r * 0.96, 0.01));
+        body.addShape(new CANNON.Sphere(r * 0.44), new CANNON.Vec3(-r * 1.24, r * 0.14, 0.02));
+        body.addShape(new CANNON.Sphere(r * 0.44), new CANNON.Vec3(r * 1.24, r * 0.14, 0.02));
+      } else {
+        // 'seated-arms': Classic seated teddy bear with distinct outstretched arms & forward feet!
+        body.addShape(new CANNON.Sphere(r * 0.95), new CANNON.Vec3(0, -0.02, 0));
+        body.addShape(new CANNON.Sphere(r * 0.78), new CANNON.Vec3(0, r * 1.12, 0.01));
+        body.addShape(new CANNON.Sphere(r * 0.28), new CANNON.Vec3(-r * 0.52, r * 1.72, 0));
+        body.addShape(new CANNON.Sphere(r * 0.28), new CANNON.Vec3(r * 0.52, r * 1.72, 0));
+        // Outstretched arms (armpit hook targets!)
+        body.addShape(new CANNON.Sphere(r * 0.38), new CANNON.Vec3(-r * 1.15, r * 0.25, r * 0.30));
+        body.addShape(new CANNON.Sphere(r * 0.38), new CANNON.Vec3(r * 1.15, r * 0.25, r * 0.30));
+        // Forward seated feet
+        body.addShape(new CANNON.Sphere(r * 0.38), new CANNON.Vec3(-r * 0.58, -r * 0.62, r * 0.85));
+        body.addShape(new CANNON.Sphere(r * 0.38), new CANNON.Vec3(r * 0.58, -r * 0.62, r * 0.85));
+      }
     } else if (spec.type === 'capsule') {
       const r = spec.radius || 0.145;
       body.addShape(new CANNON.Sphere(r));
@@ -470,13 +572,21 @@ export function createPhysicsWorld(options = {}) {
 
   spawnAllPrizes();
 
+  function measureProngOpenAngle(prong) {
+    // Undo head orientation & prong radial azimuth yaw to read signed open angle around local +Z
+    const qHeadInv = clawHead.quaternion.inverse();
+    const qRel = qHeadInv.mult(prong.body.quaternion);
+    const qLocal = prong.qYawInv.mult(qRel);
+    return getZRotation(qLocal);
+  }
+
   function getProngAngles() {
     // Positive = open outward, negative = closed inward
-    const leftZ = getZRotation(leftProngObj.body.quaternion);
-    const rightZ = getZRotation(rightProngObj.body.quaternion);
+    const angles = prongs.map((p) => measureProngOpenAngle(p));
     return {
-      left: -leftZ,
-      right: rightZ,
+      left: angles[0] ?? 0,
+      right: angles[1] ?? 0,
+      angles,
     };
   }
 
@@ -539,14 +649,16 @@ export function createPhysicsWorld(options = {}) {
     const stopMaxImpulse = 16.0 * dt;
 
     // Authentic UFO Catcher outward return spring offsetting the prong arm's self-closing gravity torque
-    // When Namco voltage drop reduces closeTorqueNm near/below 0.68 N*m, prongs visibly loosen & yield!
-    const returnSpringTorque = 0.68;
+    // When Namco voltage drop reduces closeTorqueNm below ~0.88 N*m, prongs visibly loosen & yield!
+    const returnSpringTorque = 0.88;
 
-    for (const { body, hinge, side } of prongs) {
-      // Apply outward return spring torque around Z (+side*Z opens prong)
-      body.torque.z += side * returnSpringTorque;
+    for (const prong of prongs) {
+      const { body, hinge, axisA } = prong;
+      // Apply outward return spring torque around this prong's radial hinge axisA (+axisA opens prong)
+      body.torque.x += axisA.x * returnSpringTorque;
+      body.torque.z += axisA.z * returnSpringTorque;
 
-      const currentOpenAngle = side * getZRotation(body.quaternion);
+      const currentOpenAngle = measureProngOpenAngle(prong);
       const err = targetOpenAngle - currentOpenAngle;
 
       const maxOpen = CLAW_GEOM.openAngle + 0.06;
@@ -568,8 +680,8 @@ export function createPhysicsWorld(options = {}) {
       }
 
       // In cannon-es HingeConstraint, positive motorSpeed drives bodyB with negative angular velocity
-      // around axisB, so negate side * speed to move openAngle toward targetOpenAngle.
-      hinge.setMotorSpeed(-side * speed);
+      // around axisB=(0,0,1), so pass -speed to drive openAngle toward targetOpenAngle!
+      hinge.setMotorSpeed(-speed);
       hinge.setMotorMaxForce(maxImpulse);
     }
   }
@@ -638,9 +750,10 @@ export function createPhysicsWorld(options = {}) {
     const fx = clamp(kpXZ * errX - kdXZ * clawHead.velocity.x, -120, 120);
     const fz = clamp(kpXZ * errZ - kdXZ * clawHead.velocity.z, -120, 120);
 
-    // Gravity compensation (~3.24 kg * 9.82 ≈ 31.8 N) + PD vertical tracking with feedforward
+    // Dynamic gravity compensation scales cleanly between 2-prong and 3-prong assemblies!
     // Cap downward force during DROPPING so the claw rests gently rather than crushing prizes!
-    let fy = 31.8 + kpY * errY + kdY * (targetVy - clawHead.velocity.y);
+    const totalClawWeightN = (clawHead.mass + prongs.length * PRONG_MASS) * 9.82;
+    let fy = totalClawWeightN + kpY * errY + kdY * (targetVy - clawHead.velocity.y);
     if (clawState === STATES.DROPPING) {
       fy = clamp(fy, 4, 140);
     } else {
@@ -693,6 +806,9 @@ export function createPhysicsWorld(options = {}) {
         targetHeadY = clawHead.position.y;
         desiredOpen = true;
       } else if (nextState === STATES.GRABBING) {
+        // Lock current claw head height immediately (supports crisp early-grab stop mid-drop!)
+        targetHeadY = clamp(clawHead.position.y, getMinDropHeadY(), CABINET.gantry.topHeadY);
+        clawHead.velocity.y = Math.max(0, clawHead.velocity.y * 0.15);
         desiredOpen = false;
       } else if (nextState === STATES.RELEASING || nextState === STATES.IDLE) {
         desiredOpen = true;
@@ -731,13 +847,17 @@ export function createPhysicsWorld(options = {}) {
     getMinDropHeadY,
     setTuning,
     getTuning,
+    setProngCount,
+    getProngCount,
     resetPrizes,
     getPrizes: () => prizes,
     getClawBodies: () => ({
       head: clawHead,
-      leftProng: leftProngObj.body,
-      rightProng: rightProngObj.body,
-      hinges: [leftProngObj.hinge, rightProngObj.hinge],
+      prongs: prongs.map((p) => p.body),
+      prongYaws: prongs.map((p) => p.yaw),
+      leftProng: prongs[0]?.body ?? null,
+      rightProng: prongs[1]?.body ?? null,
+      hinges: prongs.map((p) => p.hinge),
     }),
   };
 }

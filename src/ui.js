@@ -10,7 +10,7 @@ const STATUS_LABELS = Object.freeze({
   [STATES.MOVING_X]: 'MOVING X → (RELEASE TO LOCK)',
   [STATES.WAIT_Z]: 'LOCKED X · HOLD ② (W/↑)',
   [STATES.MOVING_Z]: 'MOVING Z ↑ (RELEASE TO DROP)',
-  [STATES.DROPPING]: 'DROPPING!',
+  [STATES.DROPPING]: 'DROPPING · TAP ② TO STOP!',
   [STATES.GRABBING]: 'GRABBING!',
   [STATES.LIFTING]: 'LIFTING!',
   [STATES.RETURNING]: 'RETURNING',
@@ -234,6 +234,8 @@ export function createUI(callbacks = {}, options = {}) {
   const cameraViewLabel = doc.getElementById('camera-view-label');
   const btnMoveX = doc.getElementById('btn-move-x');
   const btnMoveZ = doc.getElementById('btn-move-z');
+  const btnMoveZTitle = doc.getElementById('btn-move-z-title');
+  const btnMoveZHint = doc.getElementById('btn-move-z-hint');
 
   const winBanner = doc.getElementById('win-banner');
   const winBannerBackdrop = doc.getElementById('win-banner-backdrop');
@@ -269,6 +271,8 @@ export function createUI(callbacks = {}, options = {}) {
   const teleTorque = doc.getElementById('tele-torque');
   const teleAngles = doc.getElementById('tele-angles');
   const telePos = doc.getElementById('tele-pos');
+  const btnProngs2 = doc.getElementById('btn-prongs-2');
+  const btnProngs3 = doc.getElementById('btn-prongs-3');
   const presetButtons = [...(doc.querySelectorAll?.('[data-preset]') ?? [])];
 
   let operatorOpen = false;
@@ -365,6 +369,23 @@ export function createUI(callbacks = {}, options = {}) {
     }
   }
 
+  function updateProngCount(count) {
+    const resolved = Number(count) === 3 ? 3 : 2;
+    btnProngs2?.classList?.toggle('is-active', resolved === 2);
+    btnProngs3?.classList?.toggle('is-active', resolved === 3);
+    btnProngs2?.setAttribute?.('aria-pressed', resolved === 2 ? 'true' : 'false');
+    btnProngs3?.setAttribute?.('aria-pressed', resolved === 3 ? 'true' : 'false');
+  }
+
+  btnProngs2?.addEventListener('click', () => {
+    updateProngCount(2);
+    callbacks.onProngCountChange?.(2);
+  });
+  btnProngs3?.addEventListener('click', () => {
+    updateProngCount(3);
+    callbacks.onProngCountChange?.(3);
+  });
+
   function updateTuning(tuning = TUNING_DEFAULTS) {
     const resolved = {
       gripStrength: Number(tuning.gripStrength ?? TUNING_DEFAULTS.gripStrength),
@@ -380,6 +401,10 @@ export function createUI(callbacks = {}, options = {}) {
 
     if (sliderDepth) sliderDepth.value = resolved.dropDepth.toFixed(2);
     if (valueDepth) valueDepth.textContent = resolved.dropDepth.toFixed(2);
+
+    if (tuning.prongCount !== undefined) {
+      updateProngCount(tuning.prongCount);
+    }
 
     syncPresetHighlight(resolved);
   }
@@ -420,7 +445,9 @@ export function createUI(callbacks = {}, options = {}) {
       : state === STATES.MOVING_X
         ? 'active'
         : 'locked';
-    const mode2 = state === STATES.WAIT_Z
+    // Button 2 is enabled both in WAIT_Z (move back) and DROPPING (early-grab stop!)
+    const isEarlyStop = state === STATES.DROPPING;
+    const mode2 = state === STATES.WAIT_Z || isEarlyStop
       ? 'ready'
       : state === STATES.MOVING_Z
         ? 'active'
@@ -431,6 +458,14 @@ export function createUI(callbacks = {}, options = {}) {
 
     applyButtonMode(btnMoveX, mode1);
     applyButtonMode(btnMoveZ, mode2);
+    btnMoveZ?.classList?.toggle('is-early-stop', isEarlyStop);
+
+    if (btnMoveZTitle) {
+      btnMoveZTitle.textContent = isEarlyStop ? 'STOP & GRAB!' : 'MOVE BACK ↑';
+    }
+    if (btnMoveZHint) {
+      btnMoveZHint.textContent = isEarlyStop ? 'Tap W / ↑' : 'Hold W / ↑';
+    }
 
     if (cameraView && cameraViewLabel) {
       cameraViewLabel.textContent = cameraView === CAMERA_VIEWS.SIDE
@@ -460,7 +495,7 @@ export function createUI(callbacks = {}, options = {}) {
     const emblem = doc.createElement('div');
     emblem.classList.add('trophy-emblem');
     if (won) {
-      emblem.style.setProperty('--prize-color', item.color ?? '#ff3b9a');
+      emblem.style.setProperty('--prize-color', item.color ?? '#dc2626');
     }
     emblem.innerHTML = renderPrizeSvg(item, won);
 
@@ -566,7 +601,7 @@ export function createUI(callbacks = {}, options = {}) {
       winBannerRarity.setAttribute('data-rarity', rarity);
     }
     if (winBannerEmblem) {
-      winBannerEmblem.style.setProperty('--emblem-color', prize.color ?? '#ff3b9a');
+      winBannerEmblem.style.setProperty('--emblem-color', prize.color ?? '#dc2626');
       winBannerEmblem.innerHTML = renderPrizeSvg(prize, true);
     }
 
@@ -688,11 +723,15 @@ export function createUI(callbacks = {}, options = {}) {
     }
 
     if (teleAngles && prongAngles) {
-      const leftRad = Array.isArray(prongAngles) ? prongAngles[0] : prongAngles.left;
-      const rightRad = Array.isArray(prongAngles) ? prongAngles[1] : prongAngles.right;
-      if (Number.isFinite(Number(leftRad)) && Number.isFinite(Number(rightRad))) {
-        const toDeg = (rad) => Math.round((Number(rad) * 180) / Math.PI);
-        teleAngles.textContent = `${toDeg(leftRad)}° / ${toDeg(rightRad)}°`;
+      const toDeg = (rad) => Math.round((Number(rad) * 180) / Math.PI);
+      const list = Array.isArray(prongAngles)
+        ? prongAngles
+        : Array.isArray(prongAngles.angles)
+          ? prongAngles.angles
+          : [prongAngles.left, prongAngles.right];
+      const valid = list.filter((n) => Number.isFinite(Number(n)));
+      if (valid.length >= 2) {
+        teleAngles.textContent = valid.map((rad) => `${toDeg(rad)}°`).join(' / ');
       }
     }
 
@@ -708,11 +747,13 @@ export function createUI(callbacks = {}, options = {}) {
   // Initialize closed drawer & default tuning labels cleanly
   setOperatorOpen(false);
   updateTuning(TUNING_DEFAULTS);
+  updateProngCount(TUNING_DEFAULTS.prongCount ?? 2);
 
   return {
     updateMachineState,
     updateEconomy,
     updateTuning,
+    updateProngCount,
     updateTelemetry,
     setMuted,
     showWinBanner,

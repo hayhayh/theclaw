@@ -12,7 +12,7 @@
         }
       }
     </script>
-    <link rel="stylesheet" href="./style.css?v=1.4" />
+    <link rel="stylesheet" href="./style.css?v=1.5" />
   </head>
   <body>
     <canvas id="game-canvas" data-testid="game-canvas"></canvas>
@@ -21,9 +21,9 @@
     <header id="top-hud" class="hud-bar" data-testid="top-hud">
       <div class="hud-group hud-brand-group">
         <div class="brand-badge">
-          <span class="brand-star" aria-hidden="true">★</span>
+          <span class="brand-star" aria-hidden="true">●</span>
           <span class="brand-title">UFO CATCHER DX</span>
-          <span id="app-version" class="brand-version" data-testid="app-version">v1.4</span>
+          <span id="app-version" class="brand-version" data-testid="app-version">v1.5</span>
         </div>
         <span
           id="status-pill"
@@ -70,7 +70,7 @@
           type="button"
         >
           <span>Trophy Shelf</span>
-          <span id="trophy-badge" class="trophy-badge" data-testid="trophy-badge">0/9</span>
+          <span id="trophy-badge" class="trophy-badge" data-testid="trophy-badge">0/10</span>
         </button>
         <button
           id="btn-mute"
@@ -215,8 +215,8 @@
           <span class="btn-cap">
             <span class="btn-num">2</span>
             <span class="btn-copy">
-              <span class="btn-title">MOVE BACK ↑</span>
-              <span class="btn-hint">Hold W / ↑</span>
+              <span id="btn-move-z-title" class="btn-title">MOVE BACK ↑</span>
+              <span id="btn-move-z-hint" class="btn-hint">Hold W / ↑</span>
             </span>
           </span>
         </button>
@@ -288,6 +288,26 @@
       </div>
 
       <p class="drawer-subtitle">Live Cabinet Claw &amp; Motor Calibration</p>
+
+      <div class="prong-section">
+        <div class="preset-heading">Claw Assembly</div>
+        <div class="prong-toggle" role="group" aria-label="Claw Prong Count">
+          <button
+            id="btn-prongs-2"
+            class="prong-btn is-active"
+            data-testid="btn-prongs-2"
+            data-prongs="2"
+            type="button"
+          >2-Prong</button>
+          <button
+            id="btn-prongs-3"
+            class="prong-btn"
+            data-testid="btn-prongs-3"
+            data-prongs="3"
+            type="button"
+          >3-Prong</button>
+        </div>
+      </div>
 
       <div class="slider-list">
         <label class="slider-row" for="slider-grip">
@@ -385,6 +405,6 @@
       </div>
     </aside>
 
-    <script type="module" src="./main.js?v=1.4"></script>
+    <script type="module" src="./main.js?v=1.5"></script>
   </body>
 </html>

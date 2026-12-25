@@ -31,10 +31,10 @@ export const CABINET = {
   // Overhead gantry rails & deliberate, authentic Japanese UFO Catcher claw speeds
   gantry: {
     railY: 1.94,
-    homeX: -0.80,
-    maxX: 0.90,
-    homeZ: 0.56,
-    minZ: -0.68,
+    homeX: -0.74,
+    maxX: 0.86,
+    homeZ: 0.52,
+    minZ: -0.64,
     speedX: 0.56,
     speedZ: 0.54,
     returnSpeed: 0.66,
@@ -70,9 +70,10 @@ export const ECONOMY_DEFAULTS = {
 
 // Operator tuning defaults — calibrated to authentic Japanese Namco Clena voltage-drop grip!
 export const TUNING_DEFAULTS = {
-  gripStrength: 0.31,   // 0.02 (brutal weak) -> 1.0 (generous strong)
+  gripStrength: 0.27,   // 0.02 (brutal weak) -> 1.0 (generous strong)
   clawFriction: 0.52,   // 0.15 (slippery) -> 1.5 (high grip rubber)
   dropDepth: 0.84,      // 0.0 (shallow) -> 1.0 (full floor sweep)
+  prongCount: 2,        // 2 (classic Japanese UFO Catcher) or 3 (UFO Catcher Triple)
 };
 
 export const TUNING_PRESETS = {
@@ -84,7 +85,7 @@ export const TUNING_PRESETS = {
   },
   standard: {
     label: 'Standard Arcade',
-    gripStrength: 0.31,
+    gripStrength: 0.27,
     clawFriction: 0.52,
     dropDepth: 0.84,
   },
@@ -96,94 +97,98 @@ export const TUNING_PRESETS = {
   },
 };
 
-// 10 Tokyo Arcade prizes lounging naturally on the pearl-ball cushion bed (authentic ref.jpg setup!)
+// 10 Tokyo Arcade prizes lounging naturally on the pearl-ball cushion bed
+// Each BIG plushie has a distinct physical shapeVariant & collider footprint for varied crane challenges!
 export const PRIZE_CATALOG = [
-  // --- Front-Center & Chute-Side BIG Lounging Plushies (lying casually on the pearl-ball bed!) ---
+  // --- 5 Distinct-Shape BIG Plushies (soft cotton-stuffed low bounce!) ---
   {
     id: 'plush-shiba',
     name: 'BIG Mochi Shiba',
-    jpName: 'もちしば BIGぬいぐるみ',
+    jpName: 'もちしば 抱き枕BIG',
     type: 'plushie',
     species: 'shiba',
+    shapeVariant: 'pillow', // Long horizontal lounging bolster pillow: hook an end or flip lengthwise!
     rarity: 'Common',
     color: '#c68b59',
     accent: '#f5e6cc',
-    mass: 0.58,
+    mass: 0.68,
     friction: 0.88,
-    restitution: 0.28,
-    radius: 0.21,
-    // Sitting enticingly right beside the acrylic chute lip!
-    spawn: [-0.17, 0.25, 0.36],
-    spawnYaw: 0.25,
+    restitution: 0.04,
+    radius: 0.175,
+    // Lounging horizontally right beside the acrylic chute lip!
+    spawn: [-0.04, 0.24, 0.42],
+    spawnYaw: 0.32,
   },
   {
     id: 'plush-frog',
     name: 'BIG Matcha Keroppi',
-    jpName: 'まっちゃガエル BIG',
+    jpName: 'まっちゃガエル もちクッション',
     type: 'plushie',
     species: 'frog',
+    shapeVariant: 'mochi', // Wide, low, squat flattened mochi cushion with big protruding top eyes!
     rarity: 'Common',
     color: '#4ead6b',
     accent: '#e2f5e6',
-    mass: 0.56,
+    mass: 0.64,
     friction: 0.90,
-    restitution: 0.30,
-    radius: 0.205,
-    spawn: [-0.74, 0.25, -0.22],
-    spawnYaw: -0.25,
-    spawnTiltZ: -0.18,
+    restitution: 0.04,
+    radius: 0.165,
+    spawn: [-0.74, 0.24, -0.26],
+    spawnYaw: -0.22,
   },
   {
     id: 'plush-bunny',
     name: 'BIG Berry Usagi',
-    jpName: 'ベリーうさぎ BIG',
+    jpName: 'ベリーうさぎ ロング耳BIG',
     type: 'plushie',
     species: 'bunny',
+    shapeVariant: 'tall-ears', // Tall slender upright plush with extra-long hookable ears!
     rarity: 'Rare',
     color: '#e88da3',
     accent: '#fff1f4',
-    mass: 0.60,
+    mass: 0.64,
     friction: 0.88,
-    restitution: 0.28,
-    radius: 0.21,
-    spawn: [0.14, 0.26, -0.18],
-    spawnYaw: 0.32,
-    spawnTiltZ: 0.24,
+    restitution: 0.04,
+    radius: 0.175,
+    spawn: [0.06, 0.26, -0.24],
+    spawnYaw: 0.28,
+    spawnTiltZ: 0.06,
   },
   {
     id: 'plush-penguin',
-    name: 'BIG Sky Dragon',
-    jpName: 'スカイドリーム BIG',
+    name: 'BIG Sky Penguin',
+    jpName: 'スカイペンギン まるBIG',
     type: 'plushie',
     species: 'penguin',
+    shapeVariant: 'pear-wings', // Chubby round egg/pear body + wide protruding flipper wings!
     rarity: 'Common',
     color: '#5b9bd5',
     accent: '#eef4fa',
-    mass: 0.58,
+    mass: 0.66,
     friction: 0.88,
-    restitution: 0.28,
-    radius: 0.21,
-    spawn: [0.54, 0.26, 0.22],
-    spawnYaw: -0.55,
-    spawnTiltZ: -0.72, // lounging on the pearl balls like the Lugia plush in ref.jpg!
+    restitution: 0.04,
+    radius: 0.195,
+    spawn: [0.58, 0.26, 0.20],
+    spawnYaw: -0.45,
+    spawnTiltZ: -0.16,
   },
   {
     id: 'plush-bear',
     name: 'BIG Caramel Kuma',
-    jpName: 'キャラメルくま BIG',
+    jpName: 'キャラメルくま おすわりBIG',
     type: 'plushie',
     species: 'bear',
+    shapeVariant: 'seated-arms', // Classic seated teddy bear with outstretched arms & forward feet!
     rarity: 'Rare',
     color: '#b87a4b',
     accent: '#f5e4c8',
-    mass: 0.52,
+    mass: 0.62,
     friction: 0.92,
-    restitution: 0.24,
-    radius: 0.20,
-    // Leaning propped over the center-right plushies!
-    spawn: [0.34, 0.58, 0.02],
-    spawnYaw: 0.18,
-    spawnTiltZ: 0.18,
+    restitution: 0.04,
+    radius: 0.185,
+    spawn: [0.30, 0.62, -0.04],
+    spawnYaw: 0.15,
+    spawnTiltZ: 0.12,
   },
 
   // --- 2 Collector Anime Figure Boxes (off-center CoM propped on the right side) ---

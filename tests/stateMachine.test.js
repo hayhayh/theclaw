@@ -187,11 +187,11 @@ describe('createStateMachine', () => {
     assert.equal(sm.releaseButton2(), true);
     assert.equal(sm.getState(), STATES.DROPPING);
 
-    // DROPPING: cannot pressButton1 or pressButton2 or releaseButton2
+    // DROPPING: cannot pressButton1 or releaseButton2, CAN pressButton2 for early-grab stop!
     assert.equal(sm.pressButton1(), false);
-    assert.equal(sm.pressButton2(), false);
     assert.equal(sm.releaseButton2(), false);
     assert.equal(sm.advanceFromLifting(), false);
+    assert.equal(sm.isButton2Enabled(), true);
     assert.equal(sm.getState(), STATES.DROPPING);
 
     // GRABBING, LIFTING, RETURNING, RELEASING: Button 1 and Button 2 remain disabled
@@ -384,5 +384,33 @@ describe('createStateMachine', () => {
       z: CABINET.gantry.homeZ,
     });
     assert.deepEqual(transitions.at(-1), [STATES.GRABBING, STATES.IDLE]);
+  });
+
+  it('supports early-grab stop (kakou teishi): pressing Button 2 during DROPPING immediately enters GRABBING', () => {
+    const transitions = [];
+    const sm = createStateMachine({
+      onStateChange: (next, prev) => transitions.push([prev, next]),
+    });
+
+    sm.pressButton1();
+    sm.step(0.3);
+    sm.releaseButton1();
+    sm.pressButton2();
+    sm.step(0.2);
+    sm.releaseButton2();
+
+    assert.equal(sm.getState(), STATES.DROPPING);
+    assert.equal(sm.isButton1Enabled(), false);
+    assert.equal(sm.isButton2Enabled(), true);
+
+    // Second tap on Button 2 triggers immediate early grab!
+    assert.equal(sm.pressButton2(), true);
+    assert.equal(sm.getState(), STATES.GRABBING);
+    assert.equal(sm.isButton2Enabled(), false);
+    assert.deepEqual(transitions.at(-1), [STATES.DROPPING, STATES.GRABBING]);
+
+    // Subsequent Button 2 press during GRABBING is ignored
+    assert.equal(sm.pressButton2(), false);
+    assert.equal(sm.getState(), STATES.GRABBING);
   });
 });
