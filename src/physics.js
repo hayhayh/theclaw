@@ -218,13 +218,14 @@ export function createPhysicsWorld(options = {}) {
 
   // Build static cabinet colliders (L-floor, walls, recessed chute pit, acrylic barrier lip)
   const staticBodies = [];
-  function addStaticBox(hx, hy, hz, x, y, z, material = wallMat) {
+  function addStaticBox(hx, hy, hz, x, y, z, material = wallMat, surface = material === floorMat ? 'bed' : 'wall') {
     const body = new CANNON.Body({
       mass: 0,
       material,
       collisionFilterGroup: COLLISION_GROUPS.STATIC,
       collisionFilterMask: COLLISION_GROUPS.PRIZE | COLLISION_GROUPS.CLAW_HEAD | COLLISION_GROUPS.CLAW_PRONG,
     });
+    body.surface = surface; // what the claw reports when it hits it
     body.addShape(new CANNON.Box(new CANNON.Vec3(hx, hy, hz)));
     body.position.set(x, y, z);
     world.addBody(body);
@@ -300,9 +301,9 @@ export function createPhysicsWorld(options = {}) {
   const bH = chute.barrierHeight;
   const bT = chute.barrierThickness;
   // Right acrylic barrier along X = chute.maxX
-  addStaticBox(bT / 2, bH / 2, chuteD / 2 + bT / 2, chute.maxX, bH / 2, chute.centerZ, wallMat);
+  addStaticBox(bT / 2, bH / 2, chuteD / 2 + bT / 2, chute.maxX, bH / 2, chute.centerZ, wallMat, 'panel');
   // Back acrylic barrier along Z = chute.minZ
-  addStaticBox(chuteW / 2 + bT / 2, bH / 2, bT / 2, chute.centerX, bH / 2, chute.minZ, wallMat);
+  addStaticBox(chuteW / 2 + bT / 2, bH / 2, bT / 2, chute.centerX, bH / 2, chute.minZ, wallMat, 'panel');
 
   // 4 outer cabinet walls spanning full vertical height (pit bottom to roof)
   const totalWallH = height + chute.depth + 0.3;
@@ -323,8 +324,9 @@ export function createPhysicsWorld(options = {}) {
       mass: 0,
       material: wallMat,
       collisionFilterGroup: COLLISION_GROUPS.STATIC,
-      collisionFilterMask: COLLISION_GROUPS.PRIZE,
+      collisionFilterMask: COLLISION_GROUPS.PRIZE | COLLISION_GROUPS.CLAW_HEAD | COLLISION_GROUPS.CLAW_PRONG,
     });
+    body.surface = 'wall';
     body.addShape(new CANNON.Box(new CANNON.Vec3(hx, hy, hz)));
     body.position.set(x, y, z);
     body.quaternion.setFromAxisAngle(axis, angle);
@@ -411,9 +413,18 @@ export function createPhysicsWorld(options = {}) {
   clawHead.addEventListener('collide', (ev) => {
     if (ev.body && ev.body.collisionFilterGroup === COLLISION_GROUPS.PRIZE) {
       headHitPrize = true;
-      onClawContact();
+      onClawContact('prize', Math.abs(ev.contact.getImpactVelocityAlongNormal()));
+    } else {
+      reportHardHit(ev);
     }
   });
+  // Arm or head against the cabinet: 'panel' (chute panels), 'wall' (glass, back, ramps, bumpers) or 'bed'
+  const HARD_HIT = 0.2; // m/s, softer touches are silent
+  function reportHardHit(ev) {
+    if (ev.body?.collisionFilterGroup !== COLLISION_GROUPS.STATIC) return;
+    const impact = Math.abs(ev.contact.getImpactVelocityAlongNormal());
+    if (impact > HARD_HIT && clawState !== STATES.RELEASING) onClawContact(ev.body.surface, impact);
+  }
 
   const PRONG_MASS = 0.5;
   let prongs = [];
@@ -472,6 +483,7 @@ export function createPhysicsWorld(options = {}) {
       clawHead.position.z + pivotA.z + localToOrigin.z
     );
     body.quaternion.copy(qInit);
+    body.addEventListener('collide', reportHardHit);
     world.addBody(body);
 
     const hinge = new CANNON.HingeConstraint(clawHead, body, {
@@ -550,7 +562,7 @@ export function createPhysicsWorld(options = {}) {
   applyFrictionTuning();
 
   function getMinDropHeadY() {
-    // dropDepth 1 puts the closed tips just above the bed
+    // dropDepth 1 puts the open tips 8 cm above the bed, well below the top of the chute panels
     return CABINET.gantry.minHeadY + (1 - tuning.dropDepth) * 0.35;
   }
 
@@ -823,7 +835,6 @@ export function createPhysicsWorld(options = {}) {
   const PULSE_DELAY = 0.25;
   let hangTime = 0;
   function getOpenTorqueNm(dt) {
-    if (clawState === STATES.DROPPING) return DROP_TORQUE;
     if (clawState !== STATES.RELEASING && clawState !== STATES.IDLE) {
       hangTime = 0;
       return 26;
@@ -836,6 +847,17 @@ export function createPhysicsWorld(options = {}) {
     hangTime = hanging ? hangTime + dt : Math.max(0, hangTime - dt * 0.25);
     const limp = hangTime > PULSE_DELAY && Math.sin(2 * Math.PI * 2 * (hangTime - PULSE_DELAY)) >= 0;
     return limp ? 0.05 : RELEASE_TORQUE;
+  }
+
+  // Arms standing on top of something hard. They do not give: the arm is at its stop, the cable goes slack and
+  // the whole unit rests there. Only a tip that catches the rim is pushed aside and slides past.
+  function armsLandedOnEdge() {
+    const landed = new Set();
+    for (const c of world.contacts) {
+      const arm = c.bi.surface ? c.bj : c.bj.surface ? c.bi : null;
+      if (arm?.collisionFilterGroup === COLLISION_GROUPS.CLAW_PRONG && Math.abs(c.ni.y) > 0.85) landed.add(arm);
+    }
+    return landed;
   }
 
   function updateProngMotors(dt) {
@@ -856,19 +878,22 @@ export function createPhysicsWorld(options = {}) {
     const openMaxImpulse = (desiredOpen ? getOpenTorqueNm(dt) : 26) * dt;
     const stopMaxImpulse = 28.0 * dt;
 
+    const landed = clawState === STATES.DROPPING ? armsLandedOnEdge() : null;
+
     for (const prong of prongs) {
       const { hinge } = prong;
+      const gives = landed !== null && !landed.has(prong.body);
 
       const currentOpenAngle = measureProngOpenAngle(prong);
       const err = targetOpenAngle - currentOpenAngle;
 
-      const maxOpen = CLAW_GEOM.openAngle + (clawState === STATES.DROPPING ? DROP_GIVE : 0.06);
+      const maxOpen = CLAW_GEOM.openAngle + (gives ? DROP_GIVE : 0.06);
       const minClosed = CLAW_GEOM.closedAngle - 0.04;
 
       // Gentle arcade closing speed so prongs cradle prizes instead of punting them,
       // but let them spring open so that a prize falls between them instead of riding down on them.
       let speed = desiredOpen ? clamp(err * 14, -7, 7) : clamp(err * 5.5, -2.5, 2.5);
-      let maxImpulse = desiredOpen ? openMaxImpulse : closeMaxImpulse;
+      let maxImpulse = gives ? DROP_TORQUE * dt : desiredOpen ? openMaxImpulse : closeMaxImpulse;
 
       if (currentOpenAngle > maxOpen && speed > 0) {
         speed = -1.8;
@@ -908,7 +933,7 @@ export function createPhysicsWorld(options = {}) {
       const lag = clawHead.position.y - targetHeadY;
       const stalled =
         (headHitPrize && clawHead.position.y < topY - 0.35 && Math.abs(clawHead.velocity.y) < 0.25) ||
-        (lag > 0.085 && Math.abs(clawHead.velocity.y) < 0.14 && clawHead.position.y < topY - 0.25);
+        (lag > 0.045 && Math.abs(clawHead.velocity.y) < 0.14 && clawHead.position.y < topY - 0.25);
       if (stalled) {
         dropStallTimer += dt;
       } else {
@@ -937,6 +962,9 @@ export function createPhysicsWorld(options = {}) {
       }
     } else if (clawState === STATES.RETURNING || clawState === STATES.RELEASING || clawState === STATES.IDLE || clawState === STATES.MOVING_X || clawState === STATES.WAIT_Z || clawState === STATES.MOVING_Z) {
       targetHeadY = topY;
+    } else if (clawState === STATES.GRABBING) {
+      // The unit hangs on a cable: arms that close against the bed or a prize push it up, and the winch keeps up
+      targetHeadY = Math.max(targetHeadY, clawHead.position.y);
     }
 
     headHitPrize = false;
@@ -958,6 +986,8 @@ export function createPhysicsWorld(options = {}) {
     let fy = totalClawWeightN + kpY * errY + kdY * (targetVy - clawHead.velocity.y);
     if (clawState === STATES.DROPPING) {
       fy = clamp(fy, 4, 140);
+    } else if (clawState === STATES.GRABBING) {
+      fy = clamp(fy, 0, 200);
     } else {
       fy = clamp(fy, -60, 200);
     }

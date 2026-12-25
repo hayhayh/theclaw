@@ -45,7 +45,7 @@ export const CABINET = {
     speedZ: 0.42,
     returnSpeed: 0.66,
     topHeadY: 1.72,
-    minHeadY: 0.82,     // head height of the deepest drop
+    minHeadY: 0.68,     // head height of the deepest drop
     dropSpeed: 0.62,
     liftSpeed: 0.46,
   },
@@ -173,7 +173,7 @@ export const PRIZE_CATALOG = [
     type: 'plushie',
     species: 'bunny',
     shapeVariant: 'tall-ears', // Tall slender upright plush with extra-long hookable ears!
-    rarity: 'Rare',
+    rarity: 'Super Rare',
     color: '#e88da3',
     accent: '#fff1f4',
     mass: 0.72,
@@ -191,7 +191,7 @@ export const PRIZE_CATALOG = [
     type: 'plushie',
     species: 'penguin',
     shapeVariant: 'pear-wings', // Chubby round egg/pear body + wide protruding flipper wings!
-    rarity: 'Common',
+    rarity: 'Rare',
     color: '#5b9bd5',
     accent: '#eef4fa',
     mass: 0.76,

@@ -2,7 +2,7 @@
 // Usage: node scripts/playtest.mjs [desktop] [se]   (default: both)
 // Env: SHOTS_DIR (default playtest-shots).
 // Game time is driven through window.__GAME__.advance, so slow software rendering does not matter.
-import { getMachine } from '../src/machines.js';
+import { getMachine, DEFAULT_MACHINE_ID } from '../src/machines.js';
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -177,7 +177,9 @@ async function run(kind, browser, url) {
       mode: window.__GAME__.getPayoutStatus().mode,
       yen: window.__GAME__.getEconomy().yen,
     }));
-    check('startsIdleOnKumaArcade', start.state === 'IDLE' && start.machine === 'kuma' && start.mode === 'arcade', start);
+    check('startsIdleOnDefaultArcade', start.state === 'IDLE' && start.machine === DEFAULT_MACHINE_ID && start.mode === 'arcade', start);
+    // the rest of the run plays the bear
+    await game(page, () => window.__GAME__.selectMachine('kuma'));
     await advance(page, 0.1, true);
     await shot(page, '01-idle');
 

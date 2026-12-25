@@ -1,11 +1,16 @@
+import { MACHINES } from './machines.js';
+
 // Arcade payout: after a secret number of plays without a win, the claw holds
 // at full power until a prize drops. Counted separately for every machine.
 
-export const PAYOUT_CEILINGS = {
-  generous: [5, 8],
-  standard: [10, 16],
-  brutal: [20, 30],
-};
+// Each machine has its own range for Standard (payoutRange); the other difficulties scale it.
+const DIFFICULTY_SCALE = { generous: 0.5, standard: 1, brutal: 2 };
+const DEFAULT_RANGE = [10, 16];
+
+export function getCeilingRange(machineId, difficulty) {
+  const range = MACHINES.find((m) => m.id === machineId)?.payoutRange ?? DEFAULT_RANGE;
+  return range.map((n) => Math.round(n * DIFFICULTY_SCALE[difficulty]));
+}
 
 const MODES = ['arcade', 'skill'];
 
@@ -21,7 +26,7 @@ function sanitizeLoadedState(raw) {
   const state = { mode: 'arcade', difficulty: 'standard', machines: new Map() };
   if (!isObject(raw)) return state;
   if (MODES.includes(raw.mode)) state.mode = raw.mode;
-  if (Object.hasOwn(PAYOUT_CEILINGS, raw.difficulty)) state.difficulty = raw.difficulty;
+  if (Object.hasOwn(DIFFICULTY_SCALE, raw.difficulty)) state.difficulty = raw.difficulty;
   if (isObject(raw.machines)) {
     for (const [id, entry] of Object.entries(raw.machines)) {
       if (!isObject(entry)) continue;
@@ -73,13 +78,13 @@ export function createPayout(options = {}) {
     }
   }
 
-  function inRange(ceiling) {
-    const [min, max] = PAYOUT_CEILINGS[state.difficulty];
+  function inRange(machineId, ceiling) {
+    const [min, max] = getCeilingRange(machineId, state.difficulty);
     return ceiling !== null && ceiling >= min && ceiling <= max;
   }
 
-  function drawCeiling() {
-    const [min, max] = PAYOUT_CEILINGS[state.difficulty];
+  function drawCeiling(machineId) {
+    const [min, max] = getCeilingRange(machineId, state.difficulty);
     return min + Math.floor(rng() * (max - min + 1));
   }
 
@@ -90,8 +95,8 @@ export function createPayout(options = {}) {
       entry = { playsSinceWin: 0, ceiling: null };
       state.machines.set(machineId, entry);
     }
-    if (!inRange(entry.ceiling)) {
-      entry.ceiling = drawCeiling();
+    if (!inRange(machineId, entry.ceiling)) {
+      entry.ceiling = drawCeiling(machineId);
       save();
     }
     return entry;
@@ -112,7 +117,7 @@ export function createPayout(options = {}) {
   }
 
   function setDifficulty(difficulty) {
-    if (!Object.hasOwn(PAYOUT_CEILINGS, difficulty)) return;
+    if (!Object.hasOwn(DIFFICULTY_SCALE, difficulty)) return;
     state.difficulty = difficulty;
     for (const id of state.machines.keys()) getEntry(id);
     save();
@@ -128,7 +133,7 @@ export function createPayout(options = {}) {
   function recordWin(machineId) {
     const entry = getEntry(machineId);
     entry.playsSinceWin = 0;
-    entry.ceiling = drawCeiling();
+    entry.ceiling = drawCeiling(machineId);
     save();
   }
 

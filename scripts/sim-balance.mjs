@@ -11,7 +11,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { fileURLToPath } from 'node:url';
 import { CABINET, STATES, TUNING_PRESETS } from '../src/config.js';
 import { MACHINES, getMachine } from '../src/machines.js';
-import { PAYOUT_CEILINGS as CEILINGS } from '../src/payout.js';
+import { getCeilingRange } from '../src/payout.js';
 import { createPhysicsWorld } from '../src/physics.js';
 import { createStateMachine } from '../src/stateMachine.js';
 
@@ -126,7 +126,7 @@ function runCell({ machineId, preset, mode, seeds, trace, maxPlays, player, over
     powerRng = makeRng(seed * 104729 + 7);
     physics.resetPrizes();
     settle(180);
-    const [lo, hi] = CEILINGS[preset];
+    const [lo, hi] = getCeilingRange(machineId, preset);
     const ceiling = lo + Math.floor(rng.uniform() * (hi - lo + 1));
     let plays = 0;
     let won = false;

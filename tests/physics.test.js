@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as CANNON from 'cannon-es';
-import { CABINET, PRIZE_CATALOG, STATES, TUNING_DEFAULTS, TUNING_PRESETS } from '../src/config.js';
+import { CABINET, CLAW_GEOM, PRIZE_CATALOG, STATES, TUNING_DEFAULTS, TUNING_PRESETS } from '../src/config.js';
 import { installCoulombFriction } from '../src/coulombSolver.js';
 import { MACHINES, getMachine } from '../src/machines.js';
 import { getPlushShape } from '../src/plushShapes.js';
+import { createStateMachine } from '../src/stateMachine.js';
 import { COLLISION_GROUPS, GRIP, REFERENCE_GRIP, createPhysicsWorld, holdTorqueFor, machineHoldTorque } from '../src/physics.js';
 
 function stepMany(sim, steps, dt = 1 / 120) {
@@ -827,4 +828,94 @@ test('one prize can be put back to its spawn pose without touching the others', 
   stepMany(single, 300);
   assert.equal(single.getPrizes()[0].parts.length, 2);
   assert.equal(single.getStrandedPrizes().length, 0);
+});
+
+// Plays one empty turn through the real state machine and records what the arms run into
+function dropOnEmptyBed(x, z) {
+  const hits = [];
+  const sim = createPhysicsWorld({ machine: { id: 'empty', catalog: [] }, onClawContact: (kind, impact) => hits.push({ kind, impact, state: sm.getState() }) });
+  const sm = createStateMachine({ onStateChange: (s) => sim.setClawState(s) });
+  const { head, prongs } = sim.getClawBodies();
+  const out = { hits, touched: new Set(), flex: 0, spin: 0, speed: 0, past: -Infinity, seconds: 0, dropEndY: 0 };
+  const step = () => {
+    const t = sm.getGantryTarget();
+    sim.setGantryTarget(t.x, t.z);
+    sm.step(1 / 120);
+    const r = sim.step(1 / 120);
+    if (r.dropComplete) {
+      out.dropEndY = head.position.y;
+      sm.advanceFromDropping();
+    }
+    if (r.liftComplete) sm.advanceFromLifting();
+    if (sm.getState() === STATES.DROPPING) {
+      for (const a of sim.getProngAngles().angles) out.flex = Math.max(out.flex, Math.abs(a - CLAW_GEOM.openAngle));
+    }
+    for (const c of sim.world.contacts) {
+      const other = prongs.includes(c.bi) ? c.bj : prongs.includes(c.bj) ? c.bi : null;
+      if (other?.surface) out.touched.add(other.surface);
+    }
+    for (const b of prongs) {
+      out.spin = Math.max(out.spin, b.angularVelocity.length());
+      out.speed = Math.max(out.speed, b.velocity.length());
+      b.shapeOffsets.forEach((o) => {
+        const w = b.pointToWorldFrame(o);
+        out.past = Math.max(out.past, Math.abs(w.x) - CABINET.halfW, Math.abs(w.z) - CABINET.halfD);
+      });
+    }
+  };
+  sm.pressButton1();
+  while (sm.getState() === STATES.MOVING_X && sm.getGantryTarget().x < x) step();
+  sm.releaseButton1();
+  sm.pressButton2();
+  while (sm.getState() === STATES.MOVING_Z && sm.getGantryTarget().z > z) step();
+  sm.releaseButton2();
+  while (sm.getState() !== STATES.IDLE && out.seconds < 20) {
+    step();
+    out.seconds += 1 / 120;
+  }
+  stepMany(sim, 60);
+  out.endAngles = sim.getProngAngles().angles;
+  out.endHeadY = head.position.y;
+  return out;
+}
+
+test('the arms catch on the chute panels, ramps, walls and bed, and always come free', () => {
+  const clear = dropOnEmptyBed(0.51, 0.02);
+  const spots = {
+    'side panel': [[0.44, 0.02], 'panel'],
+    'back panel': [[-0.4, 0.31], 'panel'],
+    'back ramp': [[0.3, -0.28], 'wall'],
+    'right wall': [[0.62, 0.1], 'wall'],
+    bed: [[0.51, 0.02], 'bed'],
+  };
+  for (const [name, [[x, z], kind]] of Object.entries(spots)) {
+    const r = dropOnEmptyBed(x, z);
+    assert.ok(r.touched.has(kind), `${name}: touched only ${[...r.touched]}`);
+    const hit = r.hits.find((h) => h.kind === kind);
+    assert.ok(hit && hit.impact > 0.1, `${name}: a hard hit must be reported with its kind`);
+    // The bed is only reached when the arms close; the others are met on the way down and push an arm aside
+    if (name !== 'bed') assert.ok(r.flex > 0.03, `${name}: no arm was pushed aside (${r.flex.toFixed(3)} rad)`);
+    if (name === 'side panel' || name === 'back ramp') {
+      assert.ok(r.dropEndY > clear.dropEndY + 0.03, `${name}: the claw must stop high, ${r.dropEndY.toFixed(2)} vs ${clear.dropEndY.toFixed(2)}`);
+    }
+  }
+});
+
+test('no drop position jams the claw, throws it about or pushes an arm through the glass', () => {
+  const g = CABINET.gantry;
+  for (const fx of [0, 0.25, 0.5, 0.75, 0.86, 1]) {
+    for (const fz of [0, 0.35, 0.7, 1]) {
+      const x = g.homeX + fx * (g.maxX - g.homeX);
+      const z = g.homeZ + fz * (g.minZ - g.homeZ);
+      const r = dropOnEmptyBed(x, z);
+      const at = `at ${x.toFixed(2)}, ${z.toFixed(2)}`;
+      assert.ok(r.seconds < 10, `${at}: the turn took ${r.seconds.toFixed(1)} s`);
+      assert.ok(r.spin < 10 && r.speed < 3, `${at}: spin ${r.spin.toFixed(1)}, speed ${r.speed.toFixed(1)}`);
+      assert.ok(r.past < 0, `${at}: an arm went ${r.past.toFixed(2)} m through the glass`);
+      assert.ok(Math.abs(r.endHeadY - g.topHeadY) < 0.02, `${at}: the head must return to the top`);
+      for (const a of r.endAngles) assert.ok(Math.abs(a - CLAW_GEOM.openAngle) < 0.08, `${at}: an arm stayed at ${a.toFixed(2)}`);
+      // Releasing over the chute touches neither the panels nor the bed
+      assert.ok(!r.hits.some((h) => h.state === STATES.RETURNING && h.kind !== 'wall'), `${at}: caught on the way home`);
+    }
+  }
 });

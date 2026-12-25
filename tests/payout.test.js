@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createPayout, PAYOUT_CEILINGS } from '../src/payout.js';
+import { MACHINES } from '../src/machines.js';
+import { createPayout, getCeilingRange } from '../src/payout.js';
 
 function memoryStorage(initial) {
   const data = new Map(initial ? [['claw_payout_v1', initial]] : []);
@@ -15,7 +16,8 @@ const make = (options = {}) => createPayout({ storage: memoryStorage(), rng: () 
 describe('createPayout', () => {
   it('defaults to arcade mode and draws inclusive ceilings per difficulty', () => {
     assert.equal(make().getMode(), 'arcade');
-    for (const [key, [min, max]] of Object.entries(PAYOUT_CEILINGS)) {
+    for (const key of ['generous', 'standard', 'brutal']) {
+      const [min, max] = getCeilingRange('a', key);
       for (const [rng, expected] of [[() => 0, min], [() => 0.999999, max]]) {
         const p = make({ rng });
         p.setDifficulty(key);
@@ -63,6 +65,17 @@ describe('createPayout', () => {
     assert.deepEqual(p.getStatus('a'), { mode: 'arcade', playsSinceWin: 4, ceiling: 10, boosted: false });
   });
 
+  it('gives better prizes a higher ceiling, and scales it with the difficulty', () => {
+    for (const { id, tier } of MACHINES) {
+      const [g, s, b] = ['generous', 'standard', 'brutal'].map((key) => getCeilingRange(id, key));
+      assert.ok(g[0] >= 1 && g[1] < s[1] && s[1] < b[1], id);
+      for (const other of MACHINES) {
+        if (other.tier > tier) assert.ok(getCeilingRange(other.id, 'standard')[0] > s[0], `${other.id} above ${id}`);
+      }
+    }
+    assert.deepEqual(getCeilingRange('no-such-machine', 'standard'), [10, 16]);
+  });
+
   it('persists mode, difficulty, ceiling and count', () => {
     const storage = memoryStorage();
     const first = createPayout({ storage, rng: () => 0.999999 });
@@ -70,7 +83,7 @@ describe('createPayout', () => {
     first.beginPlay('a');
     first.setMode('skill');
     const second = createPayout({ storage, rng: () => 0 });
-    assert.deepEqual(second.getStatus('a'), { mode: 'skill', playsSinceWin: 1, ceiling: 30, boosted: false });
+    assert.deepEqual(second.getStatus('a'), { mode: 'skill', playsSinceWin: 1, ceiling: 32, boosted: false });
   });
 
   it('sanitizes corrupted data and tolerates missing or throwing storage', () => {
