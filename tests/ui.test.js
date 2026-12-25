@@ -167,11 +167,9 @@ function createMockDocument() {
   reg('btn-mute', 'button');
   reg('btn-operator-toggle', 'button');
 
-  reg('btn-camera-toggle', 'button');
-  reg('camera-view-label', 'span');
-  reg('btn-inspect-wide', 'button', { attrs: { 'data-inspect': 'wide' } });
-  reg('btn-inspect-prizes', 'button', { attrs: { 'data-inspect': 'prizes' } });
-  reg('btn-inspect-claw', 'button', { attrs: { 'data-inspect': 'claw' } });
+  reg('btn-view-front', 'button', { attrs: { 'data-view': 'FRONT' } });
+  reg('btn-view-side', 'button', { attrs: { 'data-view': 'SIDE' } });
+  reg('btn-zoom-reset', 'button');
   reg('btn-zoom-in', 'button');
   reg('btn-zoom-out', 'button');
   reg('btn-move-x', 'button');
@@ -282,10 +280,11 @@ test('index.html contains required title, importmap, canvas, script, and all HUD
     'trophy-badge',
     'btn-mute',
     'btn-operator-toggle',
-    'btn-camera-toggle',
-    'btn-inspect-wide',
-    'btn-inspect-prizes',
-    'btn-inspect-claw',
+    'view-bar',
+    'btn-view-front',
+    'btn-view-side',
+    'btn-zoom-reset',
+    'side-inset',
     'btn-zoom-in',
     'btn-zoom-out',
     'btn-move-x',
@@ -373,7 +372,9 @@ test('createUI updates machine state, button readiness/locks, and camera label a
   const statusPill = doc.getElementById('status-pill');
   const btn1 = doc.getElementById('btn-move-x');
   const btn2 = doc.getElementById('btn-move-z');
-  const camLabel = doc.getElementById('camera-view-label');
+  const front = doc.getElementById('btn-view-front');
+  const side = doc.getElementById('btn-view-side');
+  const lit = () => [front, side].map((b) => b.getAttribute('aria-pressed'));
 
   ui.updateMachineState(STATES.IDLE, CAMERA_VIEWS.FRONT);
   assert.match(statusPill.textContent, /READY/i);
@@ -381,13 +382,14 @@ test('createUI updates machine state, button readiness/locks, and camera label a
   assert.ok(btn1.classList.contains('is-ready'));
   assert.equal(btn2.disabled, true);
   assert.ok(btn2.classList.contains('is-locked'));
-  assert.equal(camLabel.textContent, 'Front view');
+  assert.deepEqual(lit(), ['true', 'false']);
 
   ui.updateMachineState(STATES.MOVING_X, CAMERA_VIEWS.SIDE);
   assert.equal(btn1.disabled, false);
   assert.ok(btn1.classList.contains('is-active'));
   assert.equal(btn2.disabled, true);
-  assert.equal(camLabel.textContent, 'Side view');
+  assert.deepEqual(lit(), ['false', 'true']);
+  assert.ok(side.classList.contains('is-selected'));
 
   ui.updateMachineState(STATES.WAIT_Z, CAMERA_VIEWS.FRONT);
   assert.match(statusPill.textContent, /hold 2/i);
@@ -586,27 +588,34 @@ test('createUI manages operator drawer, tuning sliders, and presets', () => {
   assert.ok(!doc.getElementById('btn-prongs-3').classList.contains('is-active'));
 });
 
-test('createUI wires pre-play observation inspect modes (wide/prizes/claw) and zoom buttons', () => {
+test('createUI wires the view switch and the zoom keys', () => {
   const doc = createMockDocument();
-  const inspectCalls = [];
+  const views = [];
   const zoomCalls = [];
   const ui = createUI({
-    onInspectModeChange: (m) => inspectCalls.push(m),
+    onSelectView: (v) => views.push(v),
     onZoomStep: (d) => zoomCalls.push(d),
+    onZoomReset: () => zoomCalls.push('reset'),
   }, { document: doc });
+  const key = (id) => doc.getElementById(id);
 
-  doc.getElementById('btn-inspect-prizes').dispatchEvent({ type: 'click' });
-  doc.getElementById('btn-inspect-claw').dispatchEvent({ type: 'click' });
-  doc.getElementById('btn-inspect-wide').dispatchEvent({ type: 'click' });
-  assert.deepEqual(inspectCalls, ['prizes', 'claw', 'wide']);
+  // at 1x there is nothing to zoom out of
+  assert.equal(key('btn-zoom-out').disabled, true);
+  assert.equal(key('btn-zoom-reset').textContent, '1×');
 
-  ui.updateInspectMode('claw');
-  assert.ok(doc.getElementById('btn-inspect-claw').classList.contains('is-active'));
-  assert.ok(!doc.getElementById('btn-inspect-wide').classList.contains('is-active'));
+  key('btn-view-side').dispatchEvent({ type: 'click' });
+  key('btn-view-front').dispatchEvent({ type: 'click' });
+  assert.deepEqual(views, ['SIDE', 'FRONT']);
 
-  doc.getElementById('btn-zoom-in').dispatchEvent({ type: 'click' });
-  doc.getElementById('btn-zoom-out').dispatchEvent({ type: 'click' });
-  assert.deepEqual(zoomCalls, [1, -1]);
+  key('btn-zoom-in').dispatchEvent({ type: 'click' });
+  ui.updateZoom(1.8225);
+  assert.equal(key('btn-zoom-reset').textContent, '1.8×');
+  assert.ok(key('btn-zoom-reset').classList.contains('is-selected'));
+  key('btn-zoom-out').dispatchEvent({ type: 'click' });
+  key('btn-zoom-reset').dispatchEvent({ type: 'click' });
+  assert.deepEqual(zoomCalls, [1, -1, 'reset']);
+  ui.updateZoom(2.4);
+  assert.equal(key('btn-zoom-in').disabled, true);
 });
 
 test('createUI handles mute state, win banner auto-dismiss/click dismiss, and toasts', async () => {
@@ -614,13 +623,13 @@ test('createUI handles mute state, win banner auto-dismiss/click dismiss, and to
   const calls = [];
   const ui = createUI({
     onToggleMute: () => calls.push('mute'),
-    onToggleCamera: () => calls.push('camera'),
+    onSelectView: () => calls.push('camera'),
     onInsertCoin: () => calls.push('coin'),
     onStaffReset: () => calls.push('reset'),
   }, { document: doc, winBannerDurationMs: 40, toastDurationMs: 40 });
 
   doc.getElementById('btn-mute').dispatchEvent({ type: 'click' });
-  doc.getElementById('btn-camera-toggle').dispatchEvent({ type: 'click' });
+  doc.getElementById('btn-view-side').dispatchEvent({ type: 'click' });
   doc.getElementById('btn-insert-coin').dispatchEvent({ type: 'click' });
   doc.getElementById('btn-staff-reset').dispatchEvent({ type: 'click' });
   assert.deepEqual(calls, ['mute', 'camera', 'coin', 'reset']);
@@ -840,19 +849,101 @@ test('machine picker steps, lists, and is disabled during a turn', () => {
   assert.equal(doc.getElementById('btn-machine-next').disabled, true);
 });
 
-test('side inset rect exists only in WAIT_Z / MOVING_Z in front view', () => {
+test('the monitor shows the other view while the second axis is judged', () => {
   const doc = createV2Document();
-  const ui = createUI({}, { document: doc });
+  doc.body = createMockElement('body');
+  doc.byId.set('side-inset-label', createMockElement('span', { id: 'side-inset-label' }));
+  const swaps = [];
+  const ui = createUI({ onToggleCamera: () => swaps.push('swap') }, { document: doc });
+  const label = doc.getElementById('side-inset-label');
+  const on = [STATES.WAIT_Z, STATES.MOVING_Z, STATES.DROPPING];
   assert.equal(ui.getSideInsetRect(), null);
-  for (const state of Object.values(STATES)) {
-    ui.updateMachineState(state, CAMERA_VIEWS.FRONT);
-    const expected = state === STATES.WAIT_Z || state === STATES.MOVING_Z;
-    assert.equal(ui.getSideInsetRect() !== null, expected, state);
+  for (const [view, other] of [[CAMERA_VIEWS.FRONT, 'Side view'], [CAMERA_VIEWS.SIDE, 'Front view']]) {
+    for (const state of Object.values(STATES)) {
+      ui.updateMachineState(state, view);
+      assert.equal(ui.getSideInsetRect() !== null, on.includes(state), `${state} ${view}`);
+      assert.equal(doc.getElementById('side-inset').hidden, !on.includes(state));
+      assert.equal(label.textContent, other);
+    }
   }
   ui.updateMachineState(STATES.WAIT_Z, CAMERA_VIEWS.FRONT);
   assert.deepEqual(ui.getSideInsetRect(), { left: 10, top: 20, width: 160, height: 100 });
-  ui.updateMachineState(STATES.WAIT_Z, CAMERA_VIEWS.SIDE);
-  assert.equal(ui.getSideInsetRect(), null);
+  click(doc, 'side-inset');
+  assert.deepEqual(swaps, ['swap']);
+});
+
+test('the view switch and zoom sit on the deck and stay usable in every state', () => {
+  const html = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
+  const deck = html.slice(html.indexOf('<footer id="control-deck"'), html.indexOf('</footer>'));
+  const menu = html.slice(html.indexOf('id="menu-sheet"'), html.indexOf('id="machine-sheet"'));
+  const ids = ['btn-view-front', 'btn-view-side', 'btn-zoom-out', 'btn-zoom-reset', 'btn-zoom-in'];
+  for (const id of ids) {
+    assert.ok(deck.includes(`id="${id}"`), `${id} is not on the deck`);
+    assert.ok(!menu.includes(id));
+  }
+  assert.doesNotMatch(html, /btn-camera-toggle|btn-inspect-|btn-view-reset/);
+  const css = fs.readFileSync(path.join(ROOT_DIR, 'style.css'), 'utf8');
+  assert.doesNotMatch(css, /data-turn[^{]*\.(view-bar|view-switch|zoom-keys|view-key)/);
+  assert.match(css, /\.view-bar \.key \{[^}]*height: 44px/);
+
+  const doc = createMockDocument();
+  const calls = [];
+  const ui = createUI({
+    onSelectView: (v) => calls.push(v),
+    onZoomStep: (d) => calls.push(d),
+  }, { document: doc });
+  ui.updateZoom(1.35);
+  for (const state of Object.values(STATES)) {
+    ui.updateMachineState(state, CAMERA_VIEWS.FRONT);
+    for (const id of ids) {
+      assert.equal(doc.getElementById(id).disabled, false, `${id} in ${state}`);
+      assert.equal(doc.getElementById(id).hidden, false);
+    }
+    calls.length = 0;
+    click(doc, 'btn-view-side');
+    click(doc, 'btn-zoom-in');
+    assert.deepEqual(calls, ['SIDE', 1], state);
+  }
+});
+
+test('a second finger can switch view and zoom without touching a held play button', () => {
+  const doc = createMockDocument();
+  const calls = [];
+  const ui = createUI({
+    onButton1Down: () => calls.push('1down'),
+    onButton1Up: () => calls.push('1up'),
+    onButton2Down: () => calls.push('2down'),
+    onButton2Up: () => calls.push('2up'),
+    onSelectView: (v) => calls.push(v),
+    onZoomStep: (d) => calls.push(d),
+  }, { document: doc });
+  const el = (id) => doc.getElementById(id);
+  const tap = (id) => {
+    el(id).dispatchEvent({ type: 'pointerdown', pointerId: 2 });
+    el(id).dispatchEvent({ type: 'pointerup', pointerId: 2 });
+  };
+
+  for (const [button, state, down, up] of [
+    ['btn-move-x', STATES.MOVING_X, '1down', '1up'],
+    ['btn-move-z', STATES.MOVING_Z, '2down', '2up'],
+  ]) {
+    ui.updateMachineState(state === STATES.MOVING_X ? STATES.IDLE : STATES.WAIT_Z, CAMERA_VIEWS.FRONT);
+    calls.length = 0;
+    el(button).dispatchEvent({ type: 'pointerdown', pointerId: 1 });
+    ui.updateMachineState(state, CAMERA_VIEWS.FRONT);
+    // no click event exists for a second finger, so pointerup alone has to work
+    tap('btn-view-side');
+    ui.updateMachineState(state, CAMERA_VIEWS.SIDE);
+    tap('btn-zoom-in');
+    assert.deepEqual(calls, [down, 'SIDE', 1]);
+    assert.ok(el(button).classList.contains('is-held'));
+    assert.ok(el(button).classList.contains('is-active'));
+    // the click a first finger or mouse also makes does not repeat the tap
+    el('btn-zoom-in').dispatchEvent({ type: 'click', detail: 1 });
+    assert.equal(calls.length, 3);
+    el(button).dispatchEvent({ type: 'pointerup', pointerId: 1 });
+    assert.deepEqual(calls, [down, 'SIDE', 1, up]);
+  }
 });
 
 test('key hints appear only with a fine pointer', () => {
@@ -957,26 +1048,27 @@ test('display shows credit and time; the coin key lights when a play is not cove
   assert.ok(!coin.classList.contains('is-lit'));
 });
 
-test('a zoomed or side view offers one way back to the normal view', () => {
+test('the area kept for the zoomed picture excludes the monitor and the view pod', () => {
   const doc = createV2Document();
-  doc.byId.set('btn-view-reset', createMockElement('button', { id: 'btn-view-reset' }));
-  const calls = [];
-  const ui = createUI({
-    onInspectModeChange: (m) => calls.push(m),
-    onToggleCamera: () => calls.push('camera'),
-  }, { document: doc });
-  const back = doc.getElementById('btn-view-reset');
-  ui.updateMachineState(STATES.IDLE, CAMERA_VIEWS.FRONT);
-  assert.equal(back.hidden, true);
-  ui.updateInspectMode('claw');
-  assert.equal(back.hidden, false);
-  click(doc, 'btn-view-reset');
-  ui.updateInspectMode('wide');
-  assert.equal(back.hidden, true);
-  ui.updateMachineState(STATES.IDLE, CAMERA_VIEWS.SIDE);
-  assert.equal(back.hidden, false);
-  click(doc, 'btn-view-reset');
-  assert.deepEqual(calls, ['wide', 'camera']);
+  const box = (left, top, width, height) => () => ({ left, top, width, height, right: left + width, bottom: top + height });
+  const add = (id) => {
+    const el = createMockElement('div', { id });
+    doc.byId.set(id, el);
+    return el;
+  };
+  add('control-deck').getBoundingClientRect = box(0, 280, 667, 95);
+  add('view-bar').getBoundingClientRect = box(515, 180, 152, 100);
+  doc.byId.get('side-inset').getBoundingClientRect = box(6, 0, 170, 250);
+  const width = globalThis.innerWidth;
+  globalThis.innerWidth = 667;
+  try {
+    const ui = createUI({}, { document: doc });
+    assert.deepEqual(ui.getSafeRect(), { left: 0, top: 0, right: 515, bottom: 280 });
+    ui.updateMachineState(STATES.MOVING_Z, CAMERA_VIEWS.FRONT);
+    assert.deepEqual(ui.getSafeRect(), { left: 176, top: 0, right: 515, bottom: 280 });
+  } finally {
+    globalThis.innerWidth = width;
+  }
 });
 
 test('coin and menu keys are off during a turn, and toasts drop emoji', () => {

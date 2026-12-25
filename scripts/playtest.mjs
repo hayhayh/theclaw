@@ -152,6 +152,175 @@ export async function finishTurn(page, onState = async () => {}) {
 
 const prizes = (page) => game(page, () => window.__GAME__.getPrizes());
 
+const VIEW_KEYS = ['btn-view-front', 'btn-view-side', 'btn-zoom-out', 'btn-zoom-reset', 'btn-zoom-in'];
+
+// Keys that are missing, small, or have something standing on them
+const badViewKeys = (page) =>
+  game(page, (ids) => ids.filter((id) => {
+    const el = document.getElementById(id);
+    const r = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return !(r.width >= 44 && r.height >= 44 && r.bottom <= window.innerHeight && el.contains(hit));
+  }), VIEW_KEYS);
+
+// The view keys, zoom and the monitor, all used while a play button is held
+async function viewChecks(ctx, check, shot) {
+  const { page, touch } = ctx;
+  const centre = async (id) => {
+    const r = await page.locator(id).boundingBox();
+    return { x: r.x + r.width / 2, y: r.y + Math.min(r.height / 2, 36) };
+  };
+  const touches = async (type, points) => {
+    ctx.cdp ??= await page.context().newCDPSession(page);
+    await ctx.cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+  };
+  // Tap while another control is held: a second finger, or the keyboard beside the mouse.
+  // The finger from button() has id 0; touchEnd lifts only the points it names.
+  const tapBeside = async (held, id, key) => {
+    if (!touch) return page.keyboard.press(key);
+    const first = { ...(await centre(held)), id: 0 };
+    const second = { ...(await centre(id)), id: 1 };
+    await touches('touchStart', [first, second]);
+    return touches('touchEnd', [second]);
+  };
+  const look = () =>
+    game(page, () => {
+      const g = window.__GAME__;
+      const monitor = document.getElementById('side-inset');
+      const boxes = g.getScreenBoxes();
+      const deck = document.getElementById('control-deck').getBoundingClientRect().top;
+      const inside = (b) => b.left >= -2 && b.right <= window.innerWidth + 2 && b.top >= -2 && b.bottom <= deck + 2;
+      return {
+        state: g.getState(),
+        view: g.getCameraView(),
+        zoom: g.getZoomLevel(),
+        x: g.getGantryTarget().x,
+        monitor: monitor.hidden ? null : document.getElementById('side-inset-label').textContent,
+        clearOfClaw: monitor.hidden || monitor.getBoundingClientRect().bottom <= boxes.claw.top + 4
+          || monitor.getBoundingClientRect().right <= boxes.claw.left + 4,
+        onScreen: inside(boxes.claw) && inside(boxes.prize),
+        boxes,
+        held: document.querySelector('.arcade-btn.is-active')?.id ?? null,
+      };
+    });
+  // drawn frames, so the eased zoom arrives. Keep it short while a button is held: the claw is moving
+  const settle = async (frames = 2) => {
+    for (let i = 0; i < frames; i++) await advance(page, 0.2, true);
+  };
+
+  if (await bannerOpen(page)) await page.click('#btn-win-play-again');
+  await game(page, () => window.__GAME__.selectMachine('kuma'));
+  if ((await game(page, () => window.__GAME__.getEconomy().yen)) < 100) await page.click('#btn-insert-coin');
+  await page.click('#btn-menu');
+  await page.click('#btn-staff-reset');
+  await advance(page, 1.5, true);
+
+  const keys = { IDLE: await badViewKeys(page) };
+  const monitors = [];
+
+  await button(ctx, '#btn-move-x', true);
+  await advance(page, 0.3, true);
+  keys.MOVING_X = await badViewKeys(page);
+  const before = await look();
+  await tapBeside('#btn-move-x', '#btn-view-side', 'KeyV');
+  await advance(page, 0.3, true);
+  const afterSwitch = await look();
+  await tapBeside('#btn-move-x', '#btn-view-front', 'KeyV');
+  await tapBeside('#btn-move-x', '#btn-zoom-in', 'Equal');
+  await tapBeside('#btn-move-x', '#btn-zoom-in', 'Equal');
+  await advance(page, 0.3, true);
+  await settle();
+  const zoomedX = await look();
+  await shot(page, '08-aim-x-zoomed');
+  check(
+    'viewSwitchKeepsHold',
+    before.state === 'MOVING_X' && afterSwitch.state === 'MOVING_X' && afterSwitch.view === 'SIDE'
+      && afterSwitch.held === 'btn-move-x' && afterSwitch.x > before.x
+      && zoomedX.view === 'FRONT' && zoomedX.state === 'MOVING_X' && zoomedX.x > afterSwitch.x,
+    { before, afterSwitch, zoomedX },
+  );
+  check('zoomInTurn', zoomedX.zoom > 1.7 && zoomedX.onScreen, zoomedX);
+  monitors.push(zoomedX);
+
+  if (touch) {
+    // two fingers on the glass pinch the zoom back out; the held button stays held
+    const first = { ...(await centre('#btn-move-x')), id: 0 };
+    const spread = (gap) => [{ x: 187 - gap, y: 240, id: 1 }, { x: 187 + gap, y: 240, id: 2 }];
+    await touches('touchStart', [first, ...spread(110)]);
+    await touches('touchMove', [first, ...spread(60)]);
+    await touches('touchEnd', spread(60));
+    const pinched = await look();
+    check('pinchKeepsHold', pinched.zoom < zoomedX.zoom && pinched.zoom >= 1 && pinched.held === 'btn-move-x' && pinched.state === 'MOVING_X', pinched);
+    await tapBeside('#btn-move-x', '#btn-zoom-in', 'Equal');
+    await tapBeside('#btn-move-x', '#btn-zoom-in', 'Equal');
+  }
+
+  await button(ctx, '#btn-move-x', false);
+  await advance(page, 0.05, true);
+  await settle(7);
+  keys.WAIT_Z = await badViewKeys(page);
+  monitors.push(await look());
+
+  await button(ctx, '#btn-move-z', true);
+  await advance(page, 0.1, true);
+  await settle();
+  const aimZ = await look();
+  monitors.push(aimZ);
+  keys.MOVING_Z = await badViewKeys(page);
+  await shot(page, '09-aim-z-zoomed');
+  // tapping the monitor swaps the views; zoom is kept per view
+  if (touch) await tapBeside('#btn-move-z', '#side-inset', 'KeyV');
+  else await page.keyboard.press('KeyV');
+  await advance(page, 0.05, true);
+  await settle();
+  const swapped = await look();
+  await shot(page, '10-aim-z-side');
+  check(
+    'monitorSwaps',
+    aimZ.monitor === 'Side view' && swapped.monitor === 'Front view' && swapped.view === 'SIDE'
+      && swapped.state === 'MOVING_Z' && swapped.held === 'btn-move-z' && swapped.zoom === 1 && aimZ.zoom > 1.7,
+    { aimZ, swapped },
+  );
+  await tapBeside('#btn-move-z', '#btn-view-front', 'KeyV');
+  await button(ctx, '#btn-move-z', false);
+  await advance(page, 0.1, true);
+  await settle();
+  const later = {};
+  for (let i = 0; i < 300; i++) {
+    const st = await state(page);
+    if (st === 'IDLE') break;
+    if (!later[st]) {
+      // grabbing is over quickly; the others have time for the picture to arrive
+      if (st !== 'GRABBING' && st !== 'RELEASING') await settle(st === 'DROPPING' ? 4 : 5);
+      later[st] = await look();
+      keys[st] = await badViewKeys(page);
+      if (st === 'LIFTING') await shot(page, '11-lift-zoomed');
+    }
+    await advance(page, 0.2);
+  }
+  await advance(page, 2, true);
+  if (await bannerOpen(page)) await page.click('#btn-win-play-again');
+  await settle(7);
+  const end = await look();
+
+  check('viewKeysAlwaysUsable', Object.keys(keys).length >= 7 && Object.values(keys).every((bad) => bad.length === 0), keys);
+  check(
+    'monitorOnlyWhenUseful',
+    monitors[0].monitor === null && monitors[1].monitor !== null && monitors[2].monitor !== null
+      && later.DROPPING?.monitor && !later.LIFTING?.monitor && end.monitor === null,
+    { seen: monitors.map((m) => m.monitor), later: Object.fromEntries(Object.entries(later).map(([k, v]) => [k, v.monitor])) },
+  );
+  const zoomedShots = [zoomedX, monitors[1], aimZ, later.DROPPING, later.LIFTING].filter(Boolean);
+  check('zoomKeepsClawAndPrize', end.zoom > 1.7 && zoomedShots.every((m) => m.onScreen), {
+    end: end.zoom,
+    shots: zoomedShots.map((m) => [m.state, m.onScreen, m.boxes]),
+  });
+  check('monitorClearOfClaw', [...monitors, later.DROPPING].every((m) => m?.clearOfClaw), monitors.map((m) => m.boxes));
+  await page.click('#btn-zoom-reset');
+  await settle();
+  check('fullViewInOneTap', (await look()).zoom === 1);
+}
+
 async function selectFromHud(page, id) {
   await page.click('#btn-machine-name');
   await page.click(`[data-machine-id="${id}"]`);
@@ -297,6 +466,8 @@ async function run(kind, browser, url) {
         playsSinceWin: reset,
       });
     }
+
+    await viewChecks(ctx, check, shot);
 
     // the deck never covers the playfield controls, and nothing scrolls sideways
     const layout = await game(page, () => ({

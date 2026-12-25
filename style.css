@@ -36,7 +36,7 @@
 
   --deck-w: 100vw;
   --belt-h: 44px;
-  --deck-h: max(182px + var(--safe-b), 28dvh);
+  --deck-h: max(212px + var(--safe-b), 28dvh);
   --cap: 80px;
 }
 
@@ -505,21 +505,56 @@ body[data-turn="active"] .key-row {
   visibility: hidden;
 }
 
-/* Tab on the deck edge, only when the view is not the normal one */
-.view-reset {
-  position: absolute;
-  right: calc(12px + var(--safe-r));
-  bottom: 100%;
-  height: 44px;
-  padding: 0 14px 0 8px;
+/* ---------- View and zoom ---------- */
+/* Compact and quiet: the two play buttons stay the loudest thing on the deck. */
+.view-bar {
+  flex: none;
   display: flex;
+  justify-content: space-between;
   align-items: center;
-  gap: 2px;
-  border-radius: var(--radius) var(--radius) 0 0;
-  background: var(--shell);
-  box-shadow: inset 0 2px 0 var(--shell-hi);
-  font-size: var(--t2);
-  font-weight: 600;
+  gap: 10px;
+  padding: 8px calc(16px + var(--safe-r)) 0 calc(16px + var(--safe-l));
+}
+
+.view-bar .key-block,
+.replay-view {
+  flex: none;
+  touch-action: none;
+}
+
+.view-bar .key {
+  flex: none;
+  width: 46px;
+  height: 44px;
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+  touch-action: none;
+}
+
+.view-bar .view-key {
+  width: 72px;
+}
+
+/* the chosen one reads like a lit display, not like a button asking to be pressed */
+.key.is-selected,
+.key.is-selected:active:not(:disabled) {
+  background: var(--display);
+  color: var(--display-text);
+  box-shadow: inset 0 2px 3px #000;
+  font-weight: 700;
+}
+
+.zoom-keys .key:disabled {
+  color: var(--seam);
+}
+
+/* The arrows are the floor plan: seen from the right hand side they turn a quarter */
+.arcade-btn .btn-icon:not(.icon-stop) {
+  transition: transform 0.2s;
+}
+
+body[data-view="side"] .arcade-btn .btn-icon:not(.icon-stop) {
+  transform: rotate(90deg);
 }
 
 /* ---------- Message strip ---------- */
@@ -558,17 +593,21 @@ body:is([data-panel="open"], [data-panel="operator"]) .arcade-toast {
   border-radius: 0 0 var(--radius) var(--radius);
 }
 
-/* ---------- Side monitor ---------- */
+/* ---------- Monitor: the other view ---------- */
 .side-inset {
+  /* as tall as fits above the claw's highest point */
+  --win-h: clamp(96px, calc(var(--claw-top, 200px) - 38px - var(--safe-t)), 320px);
   position: fixed;
   z-index: 9;
   top: 0;
   left: 50%;
   transform: translateX(-50%);
-  padding: calc(8px + var(--safe-t)) 10px 0;
+  display: block;
+  margin: 0;
+  padding: calc(6px + var(--safe-t)) 8px 0;
   /* A frame, not a fill: the scene shows through the window. */
-  border-radius: 0 0 16px 16px;
-  pointer-events: none;
+  border-radius: 0 0 14px 14px;
+  touch-action: none;
 }
 
 .side-inset::before {
@@ -577,16 +616,22 @@ body:is([data-panel="open"], [data-panel="operator"]) .arcade-toast {
   inset: 0;
   border-radius: inherit;
   border: solid var(--shell);
-  border-width: calc(8px + var(--safe-t)) 10px 24px;
+  border-width: calc(6px + var(--safe-t)) 8px 24px;
   box-shadow: 0 3px 0 var(--seam);
 }
 
 .side-inset-window {
   position: relative;
-  width: min(62vw, 300px);
-  height: 160px;
+  display: block;
+  width: min(calc(100vw - 24px), calc(var(--win-h) * 1.35));
+  height: var(--win-h);
   border-radius: 6px;
-  box-shadow: 0 0 0 4px var(--display), inset 0 0 0 1px var(--display);
+  box-shadow: 0 0 0 3px var(--display), inset 0 0 0 1px var(--display);
+}
+
+/* a zoomed player is looking at the main picture */
+body[data-zoomed="true"] .side-inset {
+  --win-h: clamp(96px, calc(var(--claw-top, 200px) - 38px - var(--safe-t)), 140px);
 }
 
 .side-inset-label {
@@ -594,9 +639,9 @@ body:is([data-panel="open"], [data-panel="operator"]) .arcade-toast {
   display: block;
   height: 24px;
   padding-top: 7px;
-  font-size: var(--t1);
+  font-size: var(--t2);
   line-height: 1;
-  font-weight: 600;
+  font-weight: 700;
   text-align: center;
 }
 
@@ -697,26 +742,6 @@ body:is([data-panel="open"], [data-panel="operator"]) .arcade-toast {
 
 .key-grid .key:last-child:nth-child(odd) {
   grid-column: 1 / -1;
-}
-
-.view-controls {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 12px;
-}
-
-.view-controls > [role="group"]:nth-child(2) {
-  grid-column: 1 / -1;
-  grid-row: 2;
-}
-
-.view-controls > :nth-child(3) .key {
-  width: 56px;
-}
-
-.cam-hint {
-  display: none;
-  color: var(--ink-soft);
 }
 
 .panel-footer {
@@ -944,6 +969,19 @@ body:is([data-panel="open"], [data-panel="operator"]) .arcade-toast {
   box-shadow: none;
 }
 
+.replay-bar {
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+}
+
+.replay-view .key {
+  width: 60px;
+}
+
+.replay-controls {
+  grid-column: 1 / -1;
+}
+
 .replay-controls .key {
   min-height: 48px;
 }
@@ -982,6 +1020,21 @@ body:is([data-panel="open"], [data-panel="operator"]) .arcade-toast {
 
 .replay-bar.is-video > .video-only:not([hidden]) {
   display: flex;
+}
+
+/* the save-video panel uses the whole bar */
+.replay-bar > .video-only {
+  grid-column: 1 / -1;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .replay-bar > .replay-window.video-only {
+    grid-column: 1 / 3;
+  }
+
+  .replay-bar > .video-actions {
+    grid-column: 3;
+  }
 }
 
 .win-keys {
@@ -1193,14 +1246,41 @@ body:is([data-panel="open"], [data-panel="operator"]) .arcade-toast {
   box-shadow: 0 0 0 1px var(--seam), 0 3px 0 1px var(--seam);
 }
 
+/* Short upright phones: a slimmer belt pays for the view row */
+@media (max-height: 700px) and (orientation: portrait) {
+  :root {
+    --belt-h: 40px;
+    --deck-h: max(213px + var(--safe-b), 28dvh);
+  }
+
+  .view-bar {
+    padding-top: 6px;
+  }
+}
+
 /* ---------- Very narrow phones ---------- */
 @media (max-width: 359px) and (orientation: portrait) {
   :root {
-    --deck-h: calc(174px + var(--safe-b));
+    --deck-h: calc(204px + var(--safe-b));
     --cap: 66px;
+    --belt-h: 40px;
+  }
+
+  .view-bar {
+    padding: 6px 10px 0;
+  }
+
+  .view-bar .view-key {
+    width: 64px;
+  }
+
+  .view-bar .key {
+    width: 44px;
   }
 
   .deck-body {
+    grid-template-rows: 62px 44px;
+    row-gap: 4px;
     column-gap: 10px;
     padding-left: 10px;
     padding-right: 10px;
@@ -1219,8 +1299,36 @@ body:is([data-panel="open"], [data-panel="operator"]) .arcade-toast {
 @media (min-width: 700px) and (min-height: 501px) {
   :root {
     --deck-w: min(100vw, max(620px, 84dvh));
-    --deck-h: max(160px, 21dvh);
+    --deck-h: max(170px, 22dvh);
     --cap: max(78px, 10.5dvh);
+    --belt-h: 56px;
+  }
+
+  .control-deck {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: var(--belt-h) minmax(0, 1fr);
+  }
+
+  .view-bar {
+    gap: 12px;
+    padding: 0 12px;
+    border-radius: 0 14px 0 0;
+  }
+
+  .machine-picker {
+    height: auto;
+  }
+
+  .deck-body {
+    grid-column: 1 / -1;
+  }
+
+  /* messages stay on the title plate, off the view keys */
+  body:not([data-panel="open"]):not([data-panel="operator"]) .arcade-toast {
+    left: calc(50vw - var(--deck-w) / 2 + 52px);
+    width: calc(var(--deck-w) - 440px);
+    transform: none;
   }
 
   .control-deck,
@@ -1229,7 +1337,7 @@ body:is([data-panel="open"], [data-panel="operator"]) .arcade-toast {
   }
 
   .machine-picker {
-    border-radius: 14px 14px 0 0;
+    border-radius: 14px 0 0 0;
   }
 
   .replay-bar::before {
@@ -1286,15 +1394,15 @@ body:is([data-panel="open"], [data-panel="operator"]) .arcade-toast {
   }
 
   .side-inset {
-    top: 10vh;
-    left: max(24px, 50vw - 42dvh - 312px);
+    top: 9vh;
+    left: max(16px, calc(50vw - 42dvh - 16px - min(420px, max(220px, 50vw - 42dvh - 24px))));
     transform: none;
     border-radius: 16px;
     padding-top: 10px;
   }
 
   .side-inset::before {
-    border-width: 10px 10px 26px;
+    border-width: 10px 8px 26px;
   }
 
   /* Bracket back to the cabinet pillar */
@@ -1309,9 +1417,16 @@ body:is([data-panel="open"], [data-panel="operator"]) .arcade-toast {
     box-shadow: 0 3px 0 var(--seam);
   }
 
-  .side-inset-window {
-    width: 250px;
-    height: 270px;
+  /* width is what the hall leaves beside the cabinet; the shape follows the view shown */
+  .side-inset-window,
+  body[data-zoomed="true"] .side-inset .side-inset-window {
+    --win-w: min(420px, max(220px, calc(50vw - 42dvh - 24px)));
+    width: var(--win-w);
+    height: min(60dvh, calc(var(--win-w) * 1.25));
+  }
+
+  body[data-view="side"] .side-inset .side-inset-window {
+    height: min(60dvh, var(--win-w));
   }
 
   .panel {
@@ -1319,15 +1434,6 @@ body:is([data-panel="open"], [data-panel="operator"]) .arcade-toast {
     overflow: hidden;
     padding-left: 24px;
     padding-right: 24px;
-  }
-
-  .view-controls {
-    grid-template-columns: 1fr 1.6fr auto;
-  }
-
-  .view-controls > [role="group"]:nth-child(2) {
-    grid-column: auto;
-    grid-row: auto;
   }
 
   .machine-list {
@@ -1382,9 +1488,11 @@ body:is([data-panel="open"], [data-panel="operator"]) .arcade-toast {
     display: none;
   }
 
-  .side-inset-window {
-    width: 340px;
-    height: 230px;
+  .side-inset-window,
+  body[data-zoomed="true"] .side-inset .side-inset-window,
+  body[data-view="side"] .side-inset .side-inset-window {
+    width: min(calc(100vw - 24px), calc(var(--win-h) * 1.35));
+    height: var(--win-h);
   }
 }
 
@@ -1464,8 +1572,31 @@ body:is([data-panel="open"], [data-panel="operator"]) .arcade-toast {
     overflow: hidden;
   }
 
-  .view-reset {
-    right: calc(12px + var(--safe-r));
+  /* no room on the deck: a small pod above the play buttons, clear of the cabinet */
+  .view-bar {
+    position: absolute;
+    right: var(--safe-r);
+    bottom: 100%;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    padding: 8px 8px 4px;
+    border-radius: var(--radius) 0 0 0;
+    background: var(--shell);
+    box-shadow: inset 0 2px 0 var(--shell-hi);
+  }
+
+  /* the replay bar brings its own view switch */
+  body[data-replay="true"] .view-bar {
+    visibility: hidden;
+  }
+
+  .view-bar .view-key {
+    width: 70px;
+  }
+
+  .view-bar .key {
+    width: 46px;
   }
 
   .arcade-toast {
@@ -1482,9 +1613,18 @@ body:is([data-panel="open"], [data-panel="operator"]) .arcade-toast {
   }
 
   .replay-bar {
-    grid-template-columns: 1fr 1.2fr;
+    grid-template-columns: minmax(90px, 0.5fr) auto minmax(0, 2fr);
     align-items: center;
     padding-top: 10px;
+  }
+
+  /* four words have to fit beside the view switch */
+  .replay-controls .ic {
+    display: none;
+  }
+
+  .replay-controls {
+    grid-column: auto;
   }
 
   .replay-bar::before {
@@ -1496,13 +1636,19 @@ body:is([data-panel="open"], [data-panel="operator"]) .arcade-toast {
   }
 
   .side-inset {
-    left: calc(8px + var(--safe-l));
+    left: calc(6px + var(--safe-l));
     transform: none;
   }
 
-  .side-inset-window {
-    width: 160px;
-    height: 180px;
+  .side-inset-window,
+  body[data-zoomed="true"] .side-inset .side-inset-window {
+    --win-w: clamp(130px, calc(50vw - 172px), 250px);
+    width: var(--win-w);
+    height: min(calc(100dvh - 140px - var(--safe-b)), calc(var(--win-w) * 1.35));
+  }
+
+  body[data-view="side"] .side-inset .side-inset-window {
+    height: min(calc(100dvh - 140px - var(--safe-b)), calc(var(--win-w) * 1.1));
   }
 
   .panel {
@@ -1511,15 +1657,6 @@ body:is([data-panel="open"], [data-panel="operator"]) .arcade-toast {
 
   .panel-header {
     min-height: 52px;
-  }
-
-  .view-controls {
-    grid-template-columns: 1fr 1.6fr auto;
-  }
-
-  .view-controls > [role="group"]:nth-child(2) {
-    grid-column: auto;
-    grid-row: auto;
   }
 
   .panel-body {
@@ -1609,13 +1746,10 @@ body:is([data-panel="open"], [data-panel="operator"]) .arcade-toast {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .key:hover:not(:disabled):not(.is-active):not(.is-lit):not(.key-primary) {
+  .key:hover:not(:disabled):not(.is-active):not(.is-lit):not(.is-selected):not(.key-primary) {
     background: #fffdf8;
   }
 
-  .cam-hint {
-    display: inline;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

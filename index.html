@@ -11,32 +11,32 @@
         "imports": {
           "three": "https://esm.sh/three@0.170.0",
           "cannon-es": "https://esm.sh/cannon-es@0.20.0",
-          "./src/audio.js": "./src/audio.js?v=2.0.10",
-          "./src/config.js": "./src/config.js?v=2.0.10",
-          "./src/coulombSolver.js": "./src/coulombSolver.js?v=2.0.10",
-          "./src/economy.js": "./src/economy.js?v=2.0.10",
-          "./src/machines.js": "./src/machines.js?v=2.0.10",
-          "./src/payout.js": "./src/payout.js?v=2.0.10",
-          "./src/physics.js": "./src/physics.js?v=2.0.10",
-          "./src/plushShapes.js": "./src/plushShapes.js?v=2.0.10",
-          "./src/replay.js": "./src/replay.js?v=2.0.10",
-          "./src/replayVideo.js": "./src/replayVideo.js?v=2.0.10",
-          "./src/scene.js": "./src/scene.js?v=2.0.10",
-          "./src/stateMachine.js": "./src/stateMachine.js?v=2.0.10",
-          "./src/ui.js": "./src/ui.js?v=2.0.10",
-          "./src/scene/balls.js": "./src/scene/balls.js?v=2.0.10",
-          "./src/scene/cabinet.js": "./src/scene/cabinet.js?v=2.0.10",
-          "./src/scene/claw.js": "./src/scene/claw.js?v=2.0.10",
-          "./src/scene/hall.js": "./src/scene/hall.js?v=2.0.10",
-          "./src/scene/plush.js": "./src/scene/plush.js?v=2.0.10",
-          "./src/scene/plushMaterial.js": "./src/scene/plushMaterial.js?v=2.0.10",
-          "./src/scene/sdf.js": "./src/scene/sdf.js?v=2.0.10",
-          "./src/scene/species.js": "./src/scene/species.js?v=2.0.10",
-          "./src/scene/util.js": "./src/scene/util.js?v=2.0.10"
+          "./src/audio.js": "./src/audio.js?v=2.0.11",
+          "./src/config.js": "./src/config.js?v=2.0.11",
+          "./src/coulombSolver.js": "./src/coulombSolver.js?v=2.0.11",
+          "./src/economy.js": "./src/economy.js?v=2.0.11",
+          "./src/machines.js": "./src/machines.js?v=2.0.11",
+          "./src/payout.js": "./src/payout.js?v=2.0.11",
+          "./src/physics.js": "./src/physics.js?v=2.0.11",
+          "./src/plushShapes.js": "./src/plushShapes.js?v=2.0.11",
+          "./src/replay.js": "./src/replay.js?v=2.0.11",
+          "./src/replayVideo.js": "./src/replayVideo.js?v=2.0.11",
+          "./src/scene.js": "./src/scene.js?v=2.0.11",
+          "./src/stateMachine.js": "./src/stateMachine.js?v=2.0.11",
+          "./src/ui.js": "./src/ui.js?v=2.0.11",
+          "./src/scene/balls.js": "./src/scene/balls.js?v=2.0.11",
+          "./src/scene/cabinet.js": "./src/scene/cabinet.js?v=2.0.11",
+          "./src/scene/claw.js": "./src/scene/claw.js?v=2.0.11",
+          "./src/scene/hall.js": "./src/scene/hall.js?v=2.0.11",
+          "./src/scene/plush.js": "./src/scene/plush.js?v=2.0.11",
+          "./src/scene/plushMaterial.js": "./src/scene/plushMaterial.js?v=2.0.11",
+          "./src/scene/sdf.js": "./src/scene/sdf.js?v=2.0.11",
+          "./src/scene/species.js": "./src/scene/species.js?v=2.0.11",
+          "./src/scene/util.js": "./src/scene/util.js?v=2.0.11"
         }
       }
     </script>
-    <link rel="stylesheet" href="./style.css?v=2.0.10" />
+    <link rel="stylesheet" href="./style.css?v=2.0.11" />
   </head>
   <body>
     <!-- One icon set: 24 px grid, one stroke weight. -->
@@ -57,18 +57,14 @@
 
     <canvas id="game-canvas" data-testid="game-canvas"></canvas>
 
-    <!-- Side monitor. The 3D scene draws behind the clear window. -->
-    <div id="side-inset" class="side-inset hidden" data-testid="side-inset" aria-hidden="true" hidden>
-      <div id="side-inset-window" class="side-inset-window"></div>
-      <span class="side-inset-label">Side view</span>
-    </div>
+    <!-- Monitor: the other view while aiming the second axis. The 3D scene draws behind the clear window. -->
+    <button id="side-inset" class="side-inset hidden" data-testid="side-inset" type="button" aria-label="Side view monitor. Swap views" aria-hidden="true" hidden>
+      <span id="side-inset-window" class="side-inset-window"></span>
+      <span id="side-inset-label" class="side-inset-label">Side view</span>
+    </button>
 
     <!-- Control deck: the front of the cabinet -->
     <footer id="control-deck" class="control-deck" data-testid="control-deck">
-      <button id="btn-view-reset" class="view-reset hidden" data-testid="btn-view-reset" type="button" aria-hidden="true" hidden>
-        <svg class="ic" aria-hidden="true"><use href="#ic-prev" /></svg><span>Full view</span>
-      </button>
-
       <div id="machine-picker" class="machine-picker hidden" data-testid="machine-picker" role="group" aria-label="Machine" hidden>
         <button id="btn-machine-prev" class="machine-step" data-testid="btn-machine-prev" type="button" aria-label="Previous machine"><svg class="ic" aria-hidden="true"><use href="#ic-prev" /></svg></button>
         <button id="btn-machine-name" class="machine-current" data-testid="btn-machine-name" type="button" aria-haspopup="dialog" aria-controls="machine-sheet">
@@ -78,6 +74,19 @@
           </span>
         </button>
         <button id="btn-machine-next" class="machine-step" data-testid="btn-machine-next" type="button" aria-label="Next machine"><svg class="ic" aria-hidden="true"><use href="#ic-next" /></svg></button>
+      </div>
+
+      <!-- View and zoom: always to hand, never in the menu -->
+      <div id="view-bar" class="view-bar" data-testid="view-bar">
+        <div class="key-block view-switch" role="group" aria-label="View">
+          <button id="btn-view-front" class="key view-key is-selected" data-testid="btn-view-front" data-view="FRONT" type="button" aria-pressed="true">Front</button>
+          <button id="btn-view-side" class="key view-key" data-testid="btn-view-side" data-view="SIDE" type="button" aria-pressed="false">Side</button>
+        </div>
+        <div class="key-block zoom-keys" role="group" aria-label="Zoom">
+          <button id="btn-zoom-out" class="key" data-testid="btn-zoom-out" type="button" aria-label="Zoom out" disabled><svg class="ic" aria-hidden="true"><use href="#ic-minus" /></svg></button>
+          <button id="btn-zoom-reset" class="key zoom-level" data-testid="btn-zoom-reset" type="button" aria-label="Zoom 1 times. Back to full view">1×</button>
+          <button id="btn-zoom-in" class="key" data-testid="btn-zoom-in" type="button" aria-label="Zoom in"><svg class="ic" aria-hidden="true"><use href="#ic-plus" /></svg></button>
+        </div>
       </div>
 
       <div class="deck-body">
@@ -130,6 +139,10 @@
           <div id="replay-progress-fill" class="replay-progress-fill" data-testid="replay-progress-fill"></div>
         </div>
       </div>
+      <div class="key-block view-switch replay-view" role="group" aria-label="View">
+        <button id="btn-replay-view-front" class="key view-key is-selected" data-testid="btn-replay-view-front" data-view="FRONT" type="button" aria-pressed="true">Front</button>
+        <button id="btn-replay-view-side" class="key view-key" data-testid="btn-replay-view-side" data-view="SIDE" type="button" aria-pressed="false">Side</button>
+      </div>
       <div class="key-block replay-controls">
         <button id="btn-replay-restart" class="key" data-testid="btn-replay-restart" type="button"><svg class="ic" aria-hidden="true"><use href="#ic-replay" /></svg><span>Again</span></button>
         <button id="btn-replay-speed" class="key" data-testid="btn-replay-speed" type="button">Slow 0.65×</button>
@@ -155,24 +168,6 @@
             <button id="btn-aim-marker" class="key" data-testid="btn-aim-marker" type="button" aria-pressed="false">Aim marker: Off</button>
             <button id="btn-staff-reset" class="key" data-testid="btn-staff-reset" type="button">Reset prizes</button>
             <button id="btn-operator-toggle" class="key" data-testid="btn-operator-toggle" type="button" aria-expanded="false" aria-controls="operator-drawer">Operator</button>
-          </div>
-
-          <div class="field">
-            <h3 class="field-label">View</h3>
-            <div class="view-controls">
-              <button id="btn-camera-toggle" class="key key-solo" data-testid="btn-camera-toggle" type="button">
-                <span id="camera-view-label">Front view</span><span class="cam-hint">V</span>
-              </button>
-              <div class="key-block" role="group" aria-label="Look closer">
-                <button id="btn-inspect-wide" class="key is-active" data-testid="btn-inspect-wide" data-inspect="wide" type="button">Full</button>
-                <button id="btn-inspect-prizes" class="key" data-testid="btn-inspect-prizes" data-inspect="prizes" type="button">Prizes</button>
-                <button id="btn-inspect-claw" class="key" data-testid="btn-inspect-claw" data-inspect="claw" type="button">Claw</button>
-              </div>
-              <div class="key-block" role="group" aria-label="Zoom">
-                <button id="btn-zoom-out" class="key" data-testid="btn-zoom-out" type="button" aria-label="Zoom out"><svg class="ic" aria-hidden="true"><use href="#ic-minus" /></svg></button>
-                <button id="btn-zoom-in" class="key" data-testid="btn-zoom-in" type="button" aria-label="Zoom in"><svg class="ic" aria-hidden="true"><use href="#ic-plus" /></svg></button>
-              </div>
-            </div>
           </div>
 
           <div class="panel-footer">
@@ -313,6 +308,6 @@
       </div>
     </aside>
 
-    <script type="module" src="./main.js?v=2.0.10"></script>
+    <script type="module" src="./main.js?v=2.0.11"></script>
   </body>
 </html>

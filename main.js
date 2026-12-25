@@ -248,9 +248,8 @@ function exitWinReplay() {
     scene.setMachine(machine);
     replayThemeSwapped = false;
   }
-  scene.clearZoomAndTracking();
+  scene.clearTracking();
   ui?.setReplayBarState({ active: false });
-  ui?.updateInspectMode('wide');
   syncMachineSwitch();
 }
 
@@ -281,9 +280,8 @@ function selectMachine(id) {
   physics.loadMachine(machine);
   physics.setPayoutBoost(false);
   scene.setMachine(machine);
-  scene.clearZoomAndTracking();
+  scene.clearTracking();
   saveMachineId(machine.id);
-  ui.updateInspectMode('wide');
   ui.updateMachines(MACHINES, machine.id);
   updatePayoutStatus();
   return true;
@@ -416,6 +414,9 @@ sm = createStateMachine({
     audio.playCameraSwitch?.();
     if (ui) {
       ui.updateMachineState(sm.getState(), view);
+      // zoom is remembered per view
+      ui.updateZoom(scene.getZoomLevel());
+      ui.setClawTop(scene.getClawTopPx());
     }
   },
 });
@@ -545,19 +546,19 @@ function handleProngCountChange(count) {
   ui.showToast(`${resolved}-prong claw selected.`, 'info');
 }
 
-function handleInspectModeChange(mode) {
-  unlockAndStartAudio();
-  if (sm.getState() !== STATES.IDLE) return;
-  const resolved = scene.setInspectMode(mode);
-  ui.updateInspectMode(resolved);
-  audio.playCameraSwitch?.();
+// View and zoom work at any point of a turn; neither touches the buttons being held
+function handleSelectView(view) {
+  if (view && view !== sm.getCameraView()) handleToggleCamera();
 }
 
 function handleZoomStep(delta) {
   unlockAndStartAudio();
-  if (sm.getState() !== STATES.IDLE) return;
-  scene.adjustZoom(delta);
-  ui.updateInspectMode(scene.getInspectMode());
+  ui.updateZoom(scene.stepZoom(delta));
+}
+
+function handleZoomReset() {
+  unlockAndStartAudio();
+  ui.updateZoom(scene.resetZoom());
 }
 
 ui = createUI({
@@ -566,8 +567,9 @@ ui = createUI({
   onButton2Down: handleButton2Down,
   onButton2Up: handleButton2Up,
   onToggleCamera: handleToggleCamera,
-  onInspectModeChange: handleInspectModeChange,
+  onSelectView: handleSelectView,
   onZoomStep: handleZoomStep,
+  onZoomReset: handleZoomReset,
   onInsertCoin: handleInsertCoin,
   onStaffReset: handleStaffReset,
   onToggleMute: handleToggleMute,
@@ -642,6 +644,7 @@ function applyDeckInset() {
   const rect = ui.getDeckRect();
   // The deck is hidden during a replay; keep the last framing then
   if (rect && rect.height > 0) scene.setDeckInset(window.innerHeight - rect.top);
+  ui.setClawTop(scene.getClawTopPx());
 }
 applyDeckInset();
 window.addEventListener('resize', applyDeckInset);
@@ -669,18 +672,55 @@ document.addEventListener('touchend', (e) => {
   lastTouchEndAt = now;
 }, { passive: false });
 
-// Mouse wheel zoom & click-a-plushie to inspect up close while observing in IDLE!
+// Mouse wheel zoom, two-finger pinch, and tap a plushie to look closer before a play
+let lastWheelAt = 0;
 canvas.addEventListener('wheel', (e) => {
-  if (sm.getState() !== STATES.IDLE) return;
   e.preventDefault();
+  // one notch of a wheel, or one flick of a trackpad, is one step
+  if (activeReplayPlayer || !e.deltaY || e.timeStamp - lastWheelAt < 120) return;
+  lastWheelAt = e.timeStamp;
   handleZoomStep(e.deltaY < 0 ? 1 : -1);
 }, { passive: false });
 
+// Only fingers on the canvas count, so one holding a play button is never part of a pinch
+const canvasTouches = new Map();
+let pinch = null;
+let pinched = false;
+const fingerSpread = () => {
+  const [a, b] = [...canvasTouches.values()];
+  return Math.hypot(a.x - b.x, a.y - b.y);
+};
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'touch') return;
+  // a first finger means nothing else is down, whatever was missed
+  if (e.isPrimary) canvasTouches.clear();
+  if (canvasTouches.size === 0) pinched = false;
+  canvasTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (canvasTouches.size === 2 && !activeReplayPlayer) {
+    pinch = { spread: Math.max(20, fingerSpread()), level: scene.getZoomLevel() };
+    pinched = true;
+  }
+});
+canvas.addEventListener('pointermove', (e) => {
+  const touch = canvasTouches.get(e.pointerId);
+  if (!touch) return;
+  touch.x = e.clientX;
+  touch.y = e.clientY;
+  if (pinch && canvasTouches.size === 2) ui.updateZoom(scene.setZoom(pinch.level * (fingerSpread() / pinch.spread)));
+});
+for (const evt of ['pointerup', 'pointercancel']) {
+  canvas.addEventListener(evt, (e) => {
+    canvasTouches.delete(e.pointerId);
+    if (canvasTouches.size < 2) pinch = null;
+  });
+}
+
 canvas.addEventListener('click', (e) => {
-  if (sm.getState() !== STATES.IDLE || activeReplayPlayer) return;
+  if (pinched || sm.getState() !== STATES.IDLE || activeReplayPlayer) return;
   unlockAndStartAudio();
   const picked = scene.pickPrizeAtClientPoint(e.clientX, e.clientY, physics);
-  ui.updateInspectMode(scene.getInspectMode());
+  ui.updateZoom(scene.getZoomLevel());
   if (picked) {
     audio.playCameraSwitch?.();
     ui.showToast(`Looking at ${picked.name}.`, 'info');
@@ -699,9 +739,7 @@ window.addEventListener('keydown', (e) => {
       return;
     }
     ui.closeTrophyShelf();
-    if (sm.getState() === STATES.IDLE && scene.getInspectMode() !== 'wide') {
-      handleInspectModeChange('wide');
-    }
+    if (scene.getZoomLevel() > 1) handleZoomReset();
     return;
   }
 
@@ -715,7 +753,7 @@ window.addEventListener('keydown', (e) => {
 
   if (isRangeInput) return;
 
-  if (sm.getState() === STATES.IDLE) {
+  if (!activeReplayPlayer) {
     if (e.code === 'Equal' || e.code === 'NumpadAdd') {
       handleZoomStep(1);
       return;
@@ -829,6 +867,7 @@ function render(frameDt) {
   ui.updateTimeLeft(timeLeft);
   scene.setCabinetDisplay({ yen: economy.getState().yen, timeLeft });
   scene.setInsetRect(ui.getSideInsetRect());
+  scene.setSafeRect(ui.getSafeRect());
 
   // Update 3D arcade console buttons & render scene (passes state for grab/lift/return close-up tracking camera!)
   scene.setButtonVisualState({
@@ -908,7 +947,8 @@ window.__GAME__ = {
   setTuning: (t) => handleTuningChange(t),
   getProngCount: () => physics.getProngCount(),
   setProngCount: (n) => handleProngCountChange(n),
-  setInspectMode: (m) => handleInspectModeChange(m),
+  getZoomLevel: () => scene.getZoomLevel(),
+  getScreenBoxes: () => scene.getScreenBoxes(physics),
   getCameraFocusState: () => scene.getCameraFocusState(),
   hasWinReplay: () => replayRecorder.hasWinReplay(),
   startWinReplay,

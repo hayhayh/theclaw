@@ -20,6 +20,9 @@ const STATUS_LABELS = Object.freeze({
 const FINE_POINTER_QUERY = '(hover: hover) and (pointer: fine)';
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 const PLAY_PRICE = 100;
+const MAX_ZOOM = 2.4;
+// The other view is worth showing only while the second axis is being judged
+const MONITOR_STATES = new Set([STATES.WAIT_Z, STATES.MOVING_Z, STATES.DROPPING]);
 const LOW_TIME = 5;
 
 // Prize glyphs: 28 px grid, one stroke weight. Silhouettes take --glyph-fill, faces stay as line.
@@ -133,6 +136,33 @@ function setVisible(el, visible) {
   el.hidden = !visible;
   el.classList.toggle('hidden', !visible);
   el.setAttribute('aria-hidden', visible ? 'false' : 'true');
+}
+
+// Fires on pointerup, so a second finger works while the first one holds a play button.
+// The browser only makes click events for the first finger.
+function bindTap(btn, onTap) {
+  if (!btn) return;
+  let pointer = null;
+  btn.addEventListener('pointerdown', (e) => {
+    if (typeof e.button === 'number' && e.button > 0) return;
+    pointer = e.pointerId ?? 1;
+  });
+  btn.addEventListener('pointercancel', () => {
+    pointer = null;
+  });
+  btn.addEventListener('pointerup', (e) => {
+    if (pointer === null || (e.pointerId ?? 1) !== pointer) return;
+    pointer = null;
+    // a finger that slid off has changed its mind
+    const r = btn.getBoundingClientRect?.();
+    if (r && r.width > 0 && Number.isFinite(e.clientX)
+      && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) return;
+    if (!btn.disabled) onTap();
+  });
+  // keyboard and assistive technology: a click with no pointer behind it
+  btn.addEventListener('click', (e) => {
+    if (!(e?.detail > 0) && !btn.disabled) onTap();
+  });
 }
 
 function applyButtonMode(btn, mode) {
@@ -252,7 +282,11 @@ export function createUI(callbacks = {}, options = {}) {
   const hudTime = doc.getElementById('hud-time');
   const hudTimeSegments = doc.getElementById('hud-time-segments');
   const controlDeck = doc.getElementById('control-deck');
-  const btnViewReset = doc.getElementById('btn-view-reset');
+  const viewBar = doc.getElementById('view-bar');
+  const viewButtons = ['btn-view-front', 'btn-view-side', 'btn-replay-view-front', 'btn-replay-view-side']
+    .map((id) => doc.getElementById(id))
+    .filter(Boolean);
+  const btnZoomReset = doc.getElementById('btn-zoom-reset');
   const machineTitle = doc.getElementById('machine-title');
   const hudYen = doc.getElementById('hud-yen');
   const hudSpent = doc.getElementById('hud-spent');
@@ -266,11 +300,6 @@ export function createUI(callbacks = {}, options = {}) {
   const btnAimMarker = doc.getElementById('btn-aim-marker');
   const btnOperatorToggle = doc.getElementById('btn-operator-toggle');
 
-  const btnCameraToggle = doc.getElementById('btn-camera-toggle');
-  const cameraViewLabel = doc.getElementById('camera-view-label');
-  const btnInspectWide = doc.getElementById('btn-inspect-wide');
-  const btnInspectPrizes = doc.getElementById('btn-inspect-prizes');
-  const btnInspectClaw = doc.getElementById('btn-inspect-claw');
   const btnZoomIn = doc.getElementById('btn-zoom-in');
   const btnZoomOut = doc.getElementById('btn-zoom-out');
   const btnMoveX = doc.getElementById('btn-move-x');
@@ -328,6 +357,7 @@ export function createUI(callbacks = {}, options = {}) {
 
   const sideInset = doc.getElementById('side-inset');
   const sideInsetWindow = doc.getElementById('side-inset-window');
+  const sideInsetLabel = doc.getElementById('side-inset-label');
 
   const btnPayoutArcade = doc.getElementById('btn-payout-arcade');
   const btnPayoutSkill = doc.getElementById('btn-payout-skill');
@@ -361,7 +391,6 @@ export function createUI(callbacks = {}, options = {}) {
   let selectedTrophyId = null;
   let currentState = STATES.IDLE;
   let currentView = CAMERA_VIEWS.FRONT;
-  let inspectMode = 'wide';
   let shownTime;
   let machines = [];
   let currentMachineId = null;
@@ -398,23 +427,13 @@ export function createUI(callbacks = {}, options = {}) {
   const holdX = bindHoldButton(btnMoveX, callbacks.onButton1Down, callbacks.onButton1Up);
   const holdZ = bindHoldButton(btnMoveZ, callbacks.onButton2Down, callbacks.onButton2Up);
 
-  // Choosing a view closes the menu so the machine can be seen.
-  btnCameraToggle?.addEventListener('click', () => {
-    closeSheet(menuSheet, btnMenu);
-    callbacks.onToggleCamera?.();
-  });
-  for (const [btn, mode] of [[btnInspectWide, 'wide'], [btnInspectPrizes, 'prizes'], [btnInspectClaw, 'claw']]) {
-    btn?.addEventListener('click', () => {
-      closeSheet(menuSheet, btnMenu);
-      callbacks.onInspectModeChange?.(mode);
-    });
+  for (const btn of viewButtons) {
+    bindTap(btn, () => callbacks.onSelectView?.(btn.getAttribute?.('data-view')));
   }
-  btnViewReset?.addEventListener('click', () => {
-    if (inspectMode !== 'wide') callbacks.onInspectModeChange?.('wide');
-    if (currentView === CAMERA_VIEWS.SIDE) callbacks.onToggleCamera?.();
-  });
-  btnZoomIn?.addEventListener('click', () => callbacks.onZoomStep?.(1));
-  btnZoomOut?.addEventListener('click', () => callbacks.onZoomStep?.(-1));
+  bindTap(btnZoomIn, () => callbacks.onZoomStep?.(1));
+  bindTap(btnZoomOut, () => callbacks.onZoomStep?.(-1));
+  bindTap(btnZoomReset, () => callbacks.onZoomReset?.());
+  bindTap(sideInset, () => callbacks.onToggleCamera?.());
   btnInsertCoin?.addEventListener('click', () => callbacks.onInsertCoin?.());
   btnStaffReset?.addEventListener('click', () => callbacks.onStaffReset?.());
   btnMute?.addEventListener('click', () => callbacks.onToggleMute?.());
@@ -662,22 +681,31 @@ export function createUI(callbacks = {}, options = {}) {
     });
   }
 
-  function syncViewReset() {
-    setVisible(btnViewReset, inspectMode !== 'wide' || currentView === CAMERA_VIEWS.SIDE);
+  function updateZoom(level = 1) {
+    const zoomed = level > 1.001;
+    doc.body?.setAttribute('data-zoomed', zoomed ? 'true' : 'false');
+    const text = `${Number(level.toFixed(1))}×`;
+    if (btnZoomReset) {
+      btnZoomReset.textContent = text;
+      btnZoomReset.setAttribute('aria-label', `Zoom ${Number(level.toFixed(1))} times. Back to full view`);
+      btnZoomReset.classList.toggle('is-selected', zoomed);
+    }
+    if (btnZoomOut) btnZoomOut.disabled = !zoomed;
+    if (btnZoomIn) btnZoomIn.disabled = level >= MAX_ZOOM - 0.001;
   }
 
-  function updateInspectMode(mode = 'wide') {
-    inspectMode = mode;
-    syncViewReset();
-    const map = [
-      [btnInspectWide, mode === 'wide'],
-      [btnInspectPrizes, mode === 'prizes'],
-      [btnInspectClaw, mode === 'claw'],
-    ];
-    for (const [btn, active] of map) {
-      btn?.classList?.toggle('is-active', active);
-      btn?.setAttribute?.('aria-pressed', active ? 'true' : 'false');
+  function syncView() {
+    const side = currentView === CAMERA_VIEWS.SIDE;
+    doc.body?.setAttribute('data-view', side ? 'side' : 'front');
+    for (const btn of viewButtons) {
+      const on = btn.getAttribute?.('data-view') === currentView;
+      btn.classList.toggle('is-selected', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
+    // the monitor always shows the view you are not in
+    const other = side ? 'Front view' : 'Side view';
+    if (sideInsetLabel) sideInsetLabel.textContent = other;
+    sideInset?.setAttribute('aria-label', `${other} monitor. Swap views`);
   }
 
   function renderPrompts() {
@@ -694,10 +722,7 @@ export function createUI(callbacks = {}, options = {}) {
 
   finePointer?.addEventListener?.('change', renderPrompts);
 
-  function isSideInsetShown() {
-    return (currentState === STATES.WAIT_Z || currentState === STATES.MOVING_Z)
-      && currentView === CAMERA_VIEWS.FRONT;
-  }
+  const isSideInsetShown = () => MONITOR_STATES.has(currentState);
 
   function getSideInsetRect() {
     if (!isSideInsetShown() || !sideInset || sideInset.hidden) return null;
@@ -706,10 +731,33 @@ export function createUI(callbacks = {}, options = {}) {
     return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
   }
 
+  // The part of the screen nothing is standing in front of; zoom keeps the claw and prize inside it.
+  function getSafeRect() {
+    const width = globalThis.innerWidth ?? 0;
+    const deck = controlDeck?.getBoundingClientRect?.();
+    if (!width || !deck?.height) return null;
+    const safe = { left: 0, top: 0, right: width, bottom: deck.top };
+    for (const el of [isSideInsetShown() ? sideInset : null, viewBar]) {
+      const r = el?.getBoundingClientRect?.();
+      // controls inside the deck are already below the safe area
+      if (!r?.width || r.top >= deck.top - 1) continue;
+      const centre = r.left + r.width / 2;
+      if (centre < width * 0.35) safe.left = Math.max(safe.left, r.right);
+      else if (centre > width * 0.65) safe.right = Math.min(safe.right, r.left);
+      else safe.top = Math.max(safe.top, r.bottom);
+    }
+    return safe;
+  }
+
+  // Screen row of the highest point of the claw's travel: a monitor at the top stays above it
+  function setClawTop(px) {
+    if (Number.isFinite(px)) doc.documentElement?.style?.setProperty('--claw-top', `${Math.round(px)}px`);
+  }
+
   function updateMachineState(state, cameraView) {
     currentState = state;
     if (cameraView) currentView = cameraView;
-    syncViewReset();
+    syncView();
     const active = isTurnActive();
 
     doc.body?.setAttribute('data-turn', active ? 'active' : 'idle');
@@ -723,14 +771,6 @@ export function createUI(callbacks = {}, options = {}) {
     statusPill?.setAttribute('data-state', String(state));
     renderPrompts();
     setVisible(sideInset, isSideInsetShown());
-
-    const canInspect = state === STATES.IDLE;
-    for (const btn of [btnInspectWide, btnInspectPrizes, btnInspectClaw, btnZoomIn, btnZoomOut]) {
-      if (btn) btn.disabled = !canInspect;
-    }
-    if (!canInspect) {
-      updateInspectMode('wide');
-    }
 
     const mode1 = state === STATES.IDLE
       ? 'ready'
@@ -754,12 +794,6 @@ export function createUI(callbacks = {}, options = {}) {
 
     if (btnMoveZTitle) {
       btnMoveZTitle.textContent = isEarlyStop ? 'Stop' : 'Back';
-    }
-
-    if (cameraView && cameraViewLabel) {
-      cameraViewLabel.textContent = cameraView === CAMERA_VIEWS.SIDE
-        ? 'Side view'
-        : 'Front view';
     }
   }
 
@@ -1110,6 +1144,7 @@ export function createUI(callbacks = {}, options = {}) {
 
   function setReplayBarState({ active = false, progress = 0, speed = 0.65 } = {}) {
     setVisible(replayBar, Boolean(active));
+    doc.body?.setAttribute('data-replay', active ? 'true' : 'false');
     if (replayProgressFill) {
       const pct = Math.max(0, Math.min(100, Math.round(progress * 100)));
       replayProgressFill.style.width = `${pct}%`;
@@ -1206,13 +1241,17 @@ export function createUI(callbacks = {}, options = {}) {
   setOperatorOpen(false);
   doc.body?.setAttribute('data-turn', 'idle');
   renderPrompts();
+  syncView();
+  updateZoom(1);
   updateTimeLeft(null);
   updateTuning(TUNING_DEFAULTS);
   updateProngCount(TUNING_DEFAULTS.prongCount ?? 2);
 
   return {
     updateMachineState,
-    updateInspectMode,
+    updateZoom,
+    setClawTop,
+    getSafeRect,
     updateEconomy,
     updateTimeLeft,
     updateTuning,

@@ -271,6 +271,7 @@ export function createArcadeScene(canvas) {
 
   const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 45);
   let deckInset = 0;
+  let activeView = CAMERA_VIEWS.FRONT;
 
   // Locked camera presets (no free orbit).
   const cameraPresets = {
@@ -286,12 +287,18 @@ export function createArcadeScene(canvas) {
   };
   const presetFor = (view) => (deckInset > 0 ? deckPresets : cameraPresets)[view];
 
-  // frames are { s: pixels per unit tangent, cy: screen row of the optical axis }
+  // frames are { s: pixels per unit tangent, cy: screen row of the optical axis,
+  //   claw: highest row the claw reaches, top: highest row of the cabinet }
   let wideFrames = {};
-  let closeFrame = null;
   const frameNow = { s: 1, cy: 0 };
 
-  function solveFrame(view, w, visible) {
+  // claw head at the top of its travel, at the corners of the gantry's range
+  const clawTravel = () => {
+    const { homeX, maxX, homeZ, minZ, topHeadY } = CABINET.gantry;
+    return [homeX, maxX].flatMap((x) => [homeZ, minZ].map((z) => [x, topHeadY + 0.12, z]));
+  };
+
+  function solveFrame(view, w, visible, maxClawRow = 0) {
     const probe = new THREE.PerspectiveCamera();
     probe.position.copy(deckPresets[view].pos);
     probe.lookAt(deckPresets[view].lookAt);
@@ -318,31 +325,307 @@ export function createArcadeScene(canvas) {
         }
       }
     });
+    let reach = -Infinity;
+    for (const [x, y, z] of clawTravel()) {
+      v.set(x, y, z).applyMatrix4(probe.matrixWorldInverse);
+      reach = Math.max(reach, v.y / -v.z);
+    }
     const floor = visible - 4;
-    const s = Math.min(w / 2 / tx, (floor - 4) / (high - low));
-    // the chute sits on the deck; spare height goes above, where the side inset appears
-    return { s, cy: floor + s * low };
+    let s = Math.min(w / 2 / tx, (floor - 4) / (high - low));
+    // the side view is no taller than the front one, so the monitor has the same room above
+    if (maxClawRow > 0) s = Math.min(s, (floor - maxClawRow) / (reach - low));
+    // the chute sits on the deck; spare height goes above, where the monitor appears
+    const cy = floor + s * low;
+    return { s, cy, claw: cy - s * reach, top: cy - s * high };
+  }
+
+  // --- topper: on tall screens the machine wears a taller sign, not bare ceiling ---
+  const topper = [CAMERA_VIEWS.FRONT, CAMERA_VIEWS.SIDE].map((view) => {
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false, depthWrite: false })
+    );
+    mesh.visible = false;
+    scene.add(mesh);
+    if (view === CAMERA_VIEWS.SIDE) mesh.rotation.y = Math.PI / 2;
+    return { view, mesh, drawn: '' };
+  });
+  let topperAccent = '#e28185';
+
+  function topperTexture(width, height, accent) {
+    return canvasTexture(768, Math.max(96, Math.round((768 * height) / width)), (c, w, h) => {
+      const arch = (inset) => {
+        const r = Math.min(h * 0.55, w * 0.22);
+        c.beginPath();
+        c.moveTo(inset, h);
+        c.lineTo(inset, r);
+        c.quadraticCurveTo(inset, inset, r, inset);
+        c.lineTo(w - r, inset);
+        c.quadraticCurveTo(w - inset, inset, w - inset, r);
+        c.lineTo(w - inset, h);
+        c.closePath();
+      };
+      arch(2);
+      c.fillStyle = '#efebe3';
+      c.fill();
+      arch(28);
+      c.fillStyle = accent;
+      c.fill();
+      c.lineWidth = 4;
+      c.strokeStyle = '#f5f1e9';
+      arch(40);
+      c.stroke();
+      // bulbs round the frame
+      c.fillStyle = '#ffedcf';
+      const r = Math.min(h * 0.55, w * 0.22);
+      for (let x = r; x <= w - r + 1; x += (w - 2 * r) / 9) {
+        c.beginPath();
+        c.arc(x, 15, 8, 0, Math.PI * 2);
+        c.fill();
+      }
+      for (let y = r + 24; y < h - 10; y += 52) {
+        for (const x of [15, w - 15]) {
+          c.beginPath();
+          c.arc(x, y, 8, 0, Math.PI * 2);
+          c.fill();
+        }
+      }
+      c.fillStyle = '#f5f1e9';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      // a low sign has room for one line only
+      const two = h > 210;
+      const big = Math.min(120, h * (two ? 0.34 : 0.44));
+      c.font = `900 ${big}px system-ui, sans-serif`;
+      c.fillText('BIG PRIZE', w / 2, h * (two ? 0.45 : 0.58), w - 120);
+      if (!two) return;
+      c.font = `700 ${Math.max(26, big * 0.36)}px system-ui, sans-serif`;
+      c.fillText('1 PLAY ¥100', w / 2, h * 0.45 + big * 0.82, w - 120);
+    });
+  }
+
+  function fitTopper() {
+    const w = window.innerWidth;
+    for (const sign of topper) {
+      const frame = wideFrames[sign.view];
+      sign.mesh.visible = false;
+      if (deckInset <= 0 || !frame || window.innerHeight <= w) continue;
+      // height of the world point that lands a little below the top edge, above the cabinet front
+      const { pos, lookAt } = deckPresets[sign.view];
+      const front = sign.view === CAMERA_VIEWS.SIDE ? CABINET.halfW + 0.1 : CABINET.halfD + 0.1;
+      const ray = new THREE.Vector3(0, (frame.cy - 14) / frame.s, -1);
+      aimProbe(sign.view);
+      ray.applyQuaternion(probeCamera.quaternion);
+      const axis = sign.view === CAMERA_VIEWS.SIDE ? 'x' : 'z';
+      const top = pos.y + ray.y * ((front - pos[axis]) / ray[axis]);
+      const base = CABINET.height + 0.52;
+      const height = Math.min(1.1, top - base);
+      // too little room to read: leave the ceiling
+      if (height < 0.34 || lookAt.y > top) continue;
+      const width = sign.view === CAMERA_VIEWS.SIDE ? CABINET.depth + 0.16 : CABINET.width + 0.08;
+      const key = `${topperAccent} ${height.toFixed(2)}`;
+      if (sign.drawn !== key) {
+        sign.mesh.material.map?.dispose();
+        sign.mesh.material.map = topperTexture(width, height, topperAccent);
+        sign.mesh.material.needsUpdate = true;
+        sign.drawn = key;
+      }
+      sign.mesh.scale.set(width, height, 1);
+      sign.mesh.position.set(0, base + height / 2, 0);
+      sign.mesh.position[axis] = front - 0.02;
+      sign.mesh.visible = true;
+    }
   }
 
   function applyFrame() {
     const w = window.innerWidth;
     const h = Math.max(1, window.innerHeight);
+    const { z, x, y } = zoomNow;
     camera.aspect = w / h;
-    camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(h / 2 / frameNow.s));
-    camera.setViewOffset(w, h, 0, h / 2 - frameNow.cy, w, h);
+    camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(h / 2 / (frameNow.s * z)));
+    camera.setViewOffset(w, h, w / 2 - (z * w / 2 + x), h / 2 - (z * frameNow.cy + y), w, h);
     camera.updateProjectionMatrix();
   }
 
-  // close: 0 for the wide view, 1 for a zoomed or tracking view
-  function easeFrame(close, k) {
-    if (deckInset <= 0 || !closeFrame) return;
+  // --- zoom: the wide picture enlarged, so the camera and its angle stay put ---
+  const MAX_ZOOM = 2.4;
+  const ZOOM_STEP = 1.35;
+  // what the player asked for, kept for each view through every turn
+  const zoomWanted = { [CAMERA_VIEWS.FRONT]: 1, [CAMERA_VIEWS.SIDE]: 1 };
+  // what is on screen: screen = z * wide + (x, y)
+  const zoomNow = { z: 1, x: 0, y: 0 };
+  let safeRect = null;
+  let focusedPrizeId = null;
+  const prizeBox = new THREE.Box3();
+  const probeCamera = new THREE.PerspectiveCamera();
+  const probePoint = new THREE.Vector3();
+
+  const getZoomLevel = () => zoomWanted[activeView];
+
+  function setZoom(level) {
+    let next = THREE.MathUtils.clamp(Number(level) || 1, 1, MAX_ZOOM);
+    if (next < 1.08) next = 1;
+    zoomWanted[activeView] = next;
+    if (next === 1) focusedPrizeId = null;
+    return next;
+  }
+
+  const stepZoom = (delta) => setZoom(delta > 0 ? getZoomLevel() * ZOOM_STEP : getZoomLevel() / ZOOM_STEP);
+  const resetZoom = () => setZoom(1);
+
+  // The zoomed frame may not slide under the monitor or the view keys
+  function setSafeRect(rect) {
+    safeRect = rect && rect.right - rect.left > 40 && rect.bottom - rect.top > 40 ? rect : null;
+  }
+
+  function aimProbe(view) {
+    probeCamera.position.copy(deckPresets[view].pos);
+    probeCamera.lookAt(deckPresets[view].lookAt);
+    probeCamera.updateMatrixWorld();
+  }
+
+  // world point to the unzoomed screen of the view last given to aimProbe
+  function widePoint(view, x, y, z, box) {
+    const wide = wideFrames[view];
+    probePoint.set(x, y, z).applyMatrix4(probeCamera.matrixWorldInverse);
+    const sx = window.innerWidth / 2 + wide.s * (probePoint.x / -probePoint.z);
+    const sy = wide.cy - wide.s * (probePoint.y / -probePoint.z);
+    box.left = Math.min(box.left, sx);
+    box.right = Math.max(box.right, sx);
+    box.top = Math.min(box.top, sy);
+    box.bottom = Math.max(box.bottom, sy);
+    return box;
+  }
+
+  const emptyBox = () => ({ left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity });
+
+  function clawBox(view, head) {
+    const box = emptyBox();
+    const { x, y, z } = head;
+    // the prongs spread across both floor axes
+    for (const [dx, dz] of [[-0.3, 0], [0.3, 0], [0, -0.3], [0, 0.3]]) {
+      widePoint(view, x + dx, y + 0.12, z + dz, box);
+      widePoint(view, x + dx, y - 0.4, z + dz, box);
+    }
+    return box;
+  }
+
+  // The prize being played for: the one nearest the claw, or the one that was tapped
+  function targetPrize(prizesList, head, busyTurn) {
+    const tapped = !busyTurn && prizesList.find((p) => p.spec.id === focusedPrizeId);
+    if (tapped) return tapped;
+    const from = busyTurn ? head : { x: 0.35, z: 0.2 };
+    let best = null;
+    let bestDist = Infinity;
+    for (const p of prizesList) {
+      const d = Math.hypot(p.body.position.x - from.x, p.body.position.z - from.z);
+      if (d < bestDist) {
+        best = p;
+        bestDist = d;
+      }
+    }
+    return best;
+  }
+
+  function screenBoxOfPrize(view, prize) {
+    const entry = prize && prizeMeshes.get(prize.spec.id);
+    if (!entry) return null;
+    prizeBox.setFromObject(entry.root);
+    for (const part of entry.parts) prizeBox.expandByObject(part.group);
+    const box = emptyBox();
+    const { min, max } = prizeBox;
+    // a prize on its way down the chute only counts as far as the floor
+    for (const x of [min.x, max.x]) {
+      for (const y of [Math.max(min.y, -0.1), Math.max(max.y, 0)]) {
+        for (const z of [min.z, max.z]) widePoint(view, x, y, z, box);
+      }
+    }
+    return box;
+  }
+
+  function zoomTarget(head, prizesList, busyTurn) {
+    const view = activeView;
+    const wanted = zoomWanted[view];
+    if (wanted <= 1 || deckInset <= 0 || !wideFrames[view]) return { z: 1, x: 0, y: 0 };
+    const w = window.innerWidth;
+    const visible = Math.max(window.innerHeight * 0.4, window.innerHeight - deckInset);
+    const safe = safeRect ?? { left: 0, top: 0, right: w, bottom: visible };
+    const cx = (safe.left + safe.right) / 2;
+    const cy = (safe.top + safe.bottom) / 2;
+
+    aimProbe(view);
+    const prizeAt = screenBoxOfPrize(view, targetPrize(prizesList, head, busyTurn));
+    // before a play the parked claw does not matter
+    const claw = busyTurn || !prizeAt ? clawBox(view, head) : null;
+    const boxes = [claw, prizeAt].filter(Boolean);
+    const box = {
+      left: Math.min(...boxes.map((b) => b.left)),
+      right: Math.max(...boxes.map((b) => b.right)),
+      top: Math.min(...boxes.map((b) => b.top)),
+      bottom: Math.max(...boxes.map((b) => b.bottom)),
+    };
+    const fit = Math.min(
+      (safe.right - safe.left - 12) / (box.right - box.left),
+      (safe.bottom - safe.top - 8) / (box.bottom - box.top)
+    );
+    const z = THREE.MathUtils.clamp(Math.min(wanted, fit), 1, MAX_ZOOM);
+
+    // lean towards the claw, but never push either of the two off the safe area
+    const lead = claw ?? box;
+    const within = (value, lo, hi) => (lo > hi ? (lo + hi) / 2 : THREE.MathUtils.clamp(value, lo, hi));
+    let fx = (box.left + box.right + lead.left + lead.right) / 4;
+    let fy = (box.top + box.bottom + lead.top + lead.bottom) / 4;
+    fx = within(fx, box.right - (safe.right - cx) / z, box.left + (cx - safe.left) / z);
+    fy = within(fy, box.bottom - (safe.bottom - cy) / z, box.top + (cy - safe.top) / z);
+    // nor wander off the machine; nothing moves at all at 1x
+    const k = 1 - 1 / z;
+    fx = THREE.MathUtils.clamp(fx, cx - cx * k, cx + (w - cx) * k);
+    fy = THREE.MathUtils.clamp(fy, cy - (cy + safe.top) * k, cy + Math.max(0, visible - cy) * k);
+    return { z, x: cx - z * fx, y: cy - z * fy };
+  }
+
+  function easeZoom(target, k) {
+    const dz = target.z - zoomNow.z, dx = target.x - zoomNow.x, dy = target.y - zoomNow.y;
+    if (Math.abs(dz) < 0.001 && Math.abs(dx) < 0.3 && Math.abs(dy) < 0.3) {
+      if (!dz && !dx && !dy) return false;
+      Object.assign(zoomNow, target);
+      return true;
+    }
+    zoomNow.z += dz * k;
+    zoomNow.x += dx * k;
+    zoomNow.y += dy * k;
+    return true;
+  }
+
+  // Highest screen row the claw reaches in the view on screen, with no zoom
+  const getClawTopPx = () => (deckInset > 0 ? wideFrames[activeView]?.claw ?? NaN : NaN);
+
+  // Where the claw and the target prize are on screen right now (used by the tests)
+  function getScreenBoxes(physics) {
+    const head = physics.getClawBodies().head.position;
+    const prize = targetPrize(physics.getPrizes(), head, busy);
+    if (deckInset <= 0 || !wideFrames[activeView]) return null;
+    aimProbe(activeView);
+    const onScreen = (b) => b && ({
+      left: b.left * zoomNow.z + zoomNow.x,
+      right: b.right * zoomNow.z + zoomNow.x,
+      top: b.top * zoomNow.z + zoomNow.y,
+      bottom: b.bottom * zoomNow.z + zoomNow.y,
+    });
+    return { claw: onScreen(clawBox(activeView, head)), prize: onScreen(screenBoxOfPrize(activeView, prize)) };
+  }
+
+  // ease the framing towards the wide frame of the view and the wanted zoom
+  function easeFrame(zoom, k) {
+    if (deckInset <= 0 || !wideFrames[activeView]) return;
     const wide = wideFrames[activeView];
-    const s = THREE.MathUtils.lerp(wide.s, closeFrame.s, close);
-    const cy = THREE.MathUtils.lerp(wide.cy, closeFrame.cy, close);
-    if (Math.abs(s - frameNow.s) < 0.05 && Math.abs(cy - frameNow.cy) < 0.05) return;
-    frameNow.s += (s - frameNow.s) * k;
-    frameNow.cy += (cy - frameNow.cy) * k;
-    applyFrame();
+    const moving = Math.abs(wide.s - frameNow.s) >= 0.05 || Math.abs(wide.cy - frameNow.cy) >= 0.05;
+    if (moving) {
+      frameNow.s += (wide.s - frameNow.s) * k;
+      frameNow.cy += (wide.cy - frameNow.cy) * k;
+    }
+    const zoomed = easeZoom(zoom, k);
+    if (moving || zoomed) applyFrame();
   }
 
   function applyResponsiveFov() {
@@ -350,11 +633,11 @@ export function createArcadeScene(canvas) {
     const h = Math.max(1, window.innerHeight);
     if (deckInset > 0) {
       const visible = Math.max(h * 0.4, h - deckInset);
-      for (const view of Object.values(CAMERA_VIEWS)) wideFrames[view] = solveFrame(view, w, visible);
-      const aspect = w / visible;
-      const fov = aspect < 0.85 ? THREE.MathUtils.clamp(42 + (0.85 - aspect) * 44, 42, 57) : 42;
-      closeFrame = { s: visible / 2 / Math.tan(THREE.MathUtils.degToRad(fov) / 2), cy: visible / 2 };
-      Object.assign(frameNow, wideFrames[CAMERA_VIEWS.FRONT]);
+      wideFrames[CAMERA_VIEWS.FRONT] = solveFrame(CAMERA_VIEWS.FRONT, w, visible);
+      wideFrames[CAMERA_VIEWS.SIDE] = solveFrame(CAMERA_VIEWS.SIDE, w, visible, wideFrames[CAMERA_VIEWS.FRONT].claw);
+      fitTopper();
+      Object.assign(frameNow, wideFrames[activeView]);
+      Object.assign(zoomNow, { z: 1, x: 0, y: 0 });
       applyFrame();
     } else {
       const aspect = w / h;
@@ -366,7 +649,6 @@ export function createArcadeScene(canvas) {
     }
   }
 
-  let activeView = CAMERA_VIEWS.FRONT;
   applyResponsiveFov();
   const currentCamPos = cameraPresets[CAMERA_VIEWS.FRONT].pos.clone();
   const currentLookAt = cameraPresets[CAMERA_VIEWS.FRONT].lookAt.clone();
@@ -563,6 +845,8 @@ export function createArcadeScene(canvas) {
     releasePrizeGpu();
     accentColor.set(machine.theme.accent);
     cabinet.setTheme(machine);
+    topperAccent = machine.theme.accent;
+    fitTopper();
     balls.setColors(machine.theme.ballColors);
     markerMat.color.copy(accentColor);
     confettiMats[0].color.copy(accentColor);
@@ -634,10 +918,7 @@ export function createArcadeScene(canvas) {
   const desiredCamPos = new THREE.Vector3();
   const desiredLookAt = new THREE.Vector3();
 
-  // pre-play observation zoom and plushie fall tracking
-  let inspectMode = 'wide'; // 'wide' | 'prizes' | 'claw'
-  let zoomLevel = 0;
-  let focusedPrizeId = null;
+  // plushie fall tracking
   let trackedPrizeId = null;
   let trackedPrizeDropped = false;
   let postDropHoldTimer = 0;
@@ -647,47 +928,12 @@ export function createArcadeScene(canvas) {
   const raycaster = new THREE.Raycaster();
   const pointerNdc = new THREE.Vector2();
 
-  function clearZoomAndTracking() {
-    inspectMode = 'wide';
-    zoomLevel = 0;
+  function clearTracking() {
     focusedPrizeId = null;
     trackedPrizeId = null;
     trackedPrizeDropped = false;
     postDropHoldTimer = 0;
     trackedDropTotalTimer = 0;
-  }
-
-  function setInspectMode(mode) {
-    if (mode === 'wide' || mode === 'prizes' || mode === 'claw') {
-      if (mode === 'wide') {
-        clearZoomAndTracking();
-      } else {
-        // an explicit inspect overrides the post-drop hold
-        trackedPrizeDropped = false;
-        trackedPrizeId = null;
-        inspectMode = mode;
-        if (mode === 'claw') {
-          focusedPrizeId = null;
-        }
-      }
-    }
-    return inspectMode;
-  }
-
-  function adjustZoom(delta) {
-    // so does an explicit zoom
-    trackedPrizeDropped = false;
-    trackedPrizeId = null;
-    zoomLevel = THREE.MathUtils.clamp(zoomLevel + delta * 0.24, 0, 1);
-    if (zoomLevel > 0.08 && inspectMode === 'wide') {
-      inspectMode = 'prizes';
-    } else if (zoomLevel <= 0.04) {
-      // zooming fully out always returns to the wide view
-      zoomLevel = 0;
-      focusedPrizeId = null;
-      inspectMode = 'wide';
-    }
-    return zoomLevel;
   }
 
   function pickPrizeAtClientPoint(clientX, clientY, physics) {
@@ -704,18 +950,13 @@ export function createArcadeScene(canvas) {
       let obj = hits[0].object;
       while (obj && !obj.userData?.prizeId) obj = obj.parent;
       if (obj?.userData?.prizeId) {
-        trackedPrizeDropped = false;
-        trackedPrizeId = null;
+        setZoom(Math.max(getZoomLevel(), ZOOM_STEP * ZOOM_STEP));
         focusedPrizeId = obj.userData.prizeId;
-        inspectMode = 'prizes';
-        zoomLevel = Math.max(zoomLevel, 0.55);
         return physics.getPrizes().find((p) => p.spec.id === focusedPrizeId)?.spec ?? null;
       }
     }
     // tapping empty space zooms back out
-    if (inspectMode !== 'wide' || zoomLevel > 0 || focusedPrizeId || trackedPrizeDropped) {
-      clearZoomAndTracking();
-    }
+    resetZoom();
     return null;
   }
 
@@ -738,7 +979,7 @@ export function createArcadeScene(canvas) {
     renderInset();
   }
 
-  // --- live side view inset -------------------------------------------------
+  // --- monitor: a live picture of the other view ------------------------------
   let insetRect = null;
   const insetCamera = new THREE.PerspectiveCamera(30, 1, 0.1, 30);
   const insetSize = new THREE.Vector2();
@@ -760,18 +1001,22 @@ export function createArcadeScene(canvas) {
     const x = insetRect.left - bounds.left;
     const y = insetSize.y - (insetRect.top - bounds.top) - height;
     const aspect = width / height;
-    // frame the playfield depth and the claw travel height
+    const side = activeView === CAMERA_VIEWS.FRONT;
+    // frame the playfield across and the claw travel height
     const lowest = -0.1, highest = railY + 0.1;
     const mid = (lowest + highest) / 2;
-    const halfH = (highest - lowest) / 2, halfZ = CABINET.halfD + 0.14, dist = 5.4;
+    const halfH = (highest - lowest) / 2;
+    const across = side ? CABINET.halfD + 0.14 : CABINET.halfW + 0.14;
+    const near = side ? 0.7 : 0.6;
+    const dist = 5.4;
     insetCamera.aspect = aspect;
-    insetCamera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.max(halfH, halfZ / aspect) / (dist - 0.7)));
-    insetCamera.position.set(dist, mid + 0.45, 0);
+    insetCamera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.max(halfH, across / aspect) / (dist - near)));
+    insetCamera.position.set(side ? dist : 0, mid + 0.45, side ? 0 : dist);
     insetCamera.lookAt(0, mid, 0);
     insetCamera.updateProjectionMatrix();
 
     hall.neighbours.visible = false;
-    cabinet.rightGlass.visible = false;
+    cabinet.rightGlass.visible = !side;
     plumb.visible = marker.visible;
     renderer.setViewport(x, y, width, height);
     renderer.setScissor(x, y, width, height);
@@ -818,8 +1063,6 @@ export function createArcadeScene(canvas) {
     // state changes drive grab tracking and reset the pre-play inspect
     if (machineState !== lastMachineState) {
       if (machineState === STATES.MOVING_X) {
-        inspectMode = 'wide';
-        zoomLevel = 0;
         focusedPrizeId = null;
         trackedPrizeId = null;
         trackedPrizeDropped = false;
@@ -906,14 +1149,13 @@ export function createArcadeScene(canvas) {
     // Determine locked Front/Side camera framing:
     // 1) Falling/tumbled plushie tracking (STAY ON PLUSHIE if it falls off!)
     // 2) Active grab/lift/return close-up tracking
-    // 3) Pre-play observation zoom (WIDE / PRIZES / CLAW + wheel zoom + click-to-focus prize)
     const isActionPhase =
       machineState === STATES.GRABBING ||
       machineState === STATES.LIFTING ||
       machineState === STATES.RETURNING;
 
     let camSpeed = 7.2;
-    let close = 0;
+    let close = false;
 
     const framed = deckInset > 0;
 
@@ -929,7 +1171,7 @@ export function createArcadeScene(canvas) {
         desiredCamPos.set(px * 0.72, py + 0.58, pz + 2.55);
       }
       camSpeed = 5.4;
-      close = 1;
+      close = true;
     } else if (!framed && isActionPhase) {
       // close-up on claw tips and grabbed prize
       const fx = trackedPrize
@@ -948,50 +1190,7 @@ export function createArcadeScene(canvas) {
         desiredCamPos.set(fx * 0.74, fy + 0.48, fz + 2.60);
       }
       camSpeed = 5.5;
-      close = 1;
-    } else if (machineState === STATES.IDLE && inspectMode === 'claw') {
-      // pre-play close-up of the claw
-      const zAdj = zoomLevel * 0.55;
-      const hx = head.position.x;
-      const hy = head.position.y;
-      const hz = head.position.z;
-      desiredLookAt.set(hx, hy - 0.34, hz);
-      if (activeView === CAMERA_VIEWS.SIDE) {
-        desiredCamPos.set(hx + (2.8 - zAdj), hy - 0.05, hz * 0.85);
-      } else {
-        desiredCamPos.set(hx * 0.82, hy - 0.05, hz + (2.7 - zAdj));
-      }
-      camSpeed = 6.2;
-      close = 1;
-    } else if (machineState === STATES.IDLE && (inspectMode === 'prizes' || zoomLevel > 0.02)) {
-      // pre-play view of the prizes and chute lip, or of a clicked prize
-      const focusPrize = focusedPrizeId
-        ? prizesList.find((p) => p.spec.id === focusedPrizeId) ?? null
-        : null;
-      const t = inspectMode === 'prizes' ? Math.max(0.55, zoomLevel) : zoomLevel;
-      if (focusPrize) {
-        const px = THREE.MathUtils.clamp(focusPrize.body.position.x, -0.95, 0.95);
-        const py = THREE.MathUtils.clamp(focusPrize.body.position.y, 0.18, 1.3);
-        const pz = THREE.MathUtils.clamp(focusPrize.body.position.z, -0.72, 0.72);
-        const dist = THREE.MathUtils.lerp(3.2, 2.3, t);
-        desiredLookAt.set(px, py + 0.06, pz);
-        if (activeView === CAMERA_VIEWS.SIDE) {
-          desiredCamPos.set(px + dist, py + 0.52, pz * 0.75);
-        } else {
-          desiredCamPos.set(px * 0.75, py + 0.54, pz + dist);
-        }
-        close = 1;
-      } else {
-        const base = presetFor(activeView);
-        close = t;
-        const closePos = activeView === CAMERA_VIEWS.SIDE
-          ? new THREE.Vector3(3.6, 1.35, 0.04)
-          : new THREE.Vector3(-0.04, 1.4, 3.3);
-        const closeLook = new THREE.Vector3(-0.04, 0.5, 0.08);
-        desiredCamPos.copy(base.pos).lerp(closePos, t);
-        desiredLookAt.copy(base.lookAt).lerp(closeLook, t);
-      }
-      camSpeed = 6.4;
+      close = true;
     } else {
       const targetPreset = presetFor(activeView);
       desiredCamPos.copy(targetPreset.pos);
@@ -1003,11 +1202,11 @@ export function createArcadeScene(canvas) {
     currentLookAt.lerp(desiredLookAt, camLerp);
     camera.position.copy(currentCamPos);
     camera.lookAt(currentLookAt);
-    easeFrame(close, camLerp);
-    balls.setFine(close > 0.5);
-
     syncRig(head.position, head.quaternion, prongBodies, prongYaws);
     syncPrizeMeshes(prizesList);
+    // the zoom follows gently; the player's own changes settle a little faster
+    easeFrame(zoomTarget(head.position, prizesList, busy), 1 - Math.exp(-5.5 * dt));
+    balls.setFine(close || zoomNow.z > 1.3);
     updateBalls(dt, prizesList);
     updateEffects(dt);
     updateShowcases(dt);
@@ -1408,7 +1607,8 @@ export function createArcadeScene(canvas) {
     currentLookAt.lerp(desiredLookAt, camLerp);
     camera.position.copy(currentCamPos);
     camera.lookAt(currentLookAt);
-    easeFrame(0, camLerp);
+    // a replay is always shown whole
+    easeFrame({ z: 1, x: 0, y: 0 }, camLerp);
     balls.setFine(!framed);
 
     updateEffects(dt);
@@ -1424,15 +1624,18 @@ export function createArcadeScene(canvas) {
     resize,
     setCameraView,
     getCameraView: () => activeView,
-    setInspectMode,
-    getInspectMode: () => inspectMode,
-    adjustZoom,
-    getZoomLevel: () => zoomLevel,
-    clearZoomAndTracking,
+    stepZoom,
+    setZoom,
+    resetZoom,
+    getZoomLevel,
+    setSafeRect,
+    getClawTopPx,
+    getScreenBoxes,
+    clearTracking,
     pickPrizeAtClientPoint,
     getCameraFocusState: () => ({
-      inspectMode,
-      zoomLevel,
+      zoom: zoomWanted[activeView],
+      shownZoom: zoomNow.z,
       focusedPrizeId,
       trackedPrizeId,
       trackedPrizeDropped,
