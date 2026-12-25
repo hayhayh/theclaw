@@ -15,17 +15,18 @@ export const COLLISION_GROUPS = Object.freeze({
 export { CLAW_GEOM };
 
 // Grip power schedule, torque per prong in N*m.
-// Every preset grabs and lifts at full power. After a short hold at the top the power drops, and in
-// transit it flutters between medium and weak like the voltage on a real machine.
+// Every preset grabs and lifts at the same power. After a short hold at the top the power runs down to the holding
+// power within the machine's holdTime: a prize that is held well travels part of the way to the chute before it
+// slips out, one that is held badly drops at once. The holding power itself flutters like the voltage on a real machine.
 export const GRIP = Object.freeze({
-  carryTorque: 2.2,   // once the prize is off the bed: enough to lift it, loose enough for the heavy end to sag
+  carryTorque: 3.5,   // once the prize is off the bed: enough to lift it, loose enough for the heavy end to sag
   boostTorque: 5.5,   // the same with the payout boost, kept all the way home
+  boostMass: 0.85,    // kg, the boost grows with the weight of prizes heavier than this
   carryEase: 0.8,     // s, from grabbing to carrying power at the start of the lift
   grabTorque: 10.0,
   topHold: 0.35,     // s at full power once the claw reaches the top
-  topFade: 0.15,     // s to fall to the holding power
   topPause: 0.5,     // s spent at the top in total before the return trip
-  holdSpread: 0.3,    // the holding power differs from play to play by up to this fraction
+  holdSpread: 0.3,    // holding power and time differ from play to play by up to this fraction
   flutterHz: 2.4,
   flutterDepth: 0.35, // transit power swings between (1 - depth) and (1 + depth) times the holding power
 });
@@ -35,15 +36,18 @@ export function holdTorqueFor(gripStrength) {
   return 0.2 + 9.8 * Math.pow(gripStrength, 1.5);
 }
 
-// The grip setting at which the machines were matched to each other. Changing it retunes every machine.
-export const REFERENCE_GRIP = 0.23;
+// The Standard setting. Other grip settings change every machine by the same proportion.
+export const REFERENCE_GRIP = TUNING_DEFAULTS.gripStrength;
+const gripRatio = (gripStrength) => holdTorqueFor(gripStrength) / holdTorqueFor(REFERENCE_GRIP);
 
-// Per machine: holdScale sets the power at the reference grip, gripResponse how strongly other grip settings
-// reduce it (1 = the plain curve, below 1 = less difference between the presets). Stronger ones follow the plain curve.
-export function machineHoldTorque(gripStrength, holdScale = 1, gripResponse = 1) {
-  const reference = holdTorqueFor(REFERENCE_GRIP);
-  const ratio = holdTorqueFor(gripStrength) / reference;
-  return holdScale * reference * (ratio > 1 ? ratio : ratio ** gripResponse);
+/** Holding power per arm in Nm. `hold` is the machine's value on Standard. */
+export function machineHoldTorque(gripStrength, hold = holdTorqueFor(REFERENCE_GRIP)) {
+  return hold * gripRatio(gripStrength);
+}
+
+/** Seconds from the end of the hold at the top until only the holding power is left. `holdTime` is the value on Standard. */
+export function machineHoldTime(gripStrength, holdTime = 0.4) {
+  return holdTime * Math.sqrt(gripRatio(gripStrength));
 }
 
 const LIMB = Object.freeze({
@@ -143,8 +147,8 @@ export function createPhysicsWorld(options = {}) {
     rng = Math.random,
   } = options;
   let currentMachineId = machine?.id ?? null;
-  let holdScale = machine?.holdScale ?? 1;
-  let gripResponse = machine?.gripResponse ?? 1;
+  let holdPower = machine?.hold;    // undefined = the plain curve of the grip slider
+  let holdTime = machine?.holdTime;
   let catalog = machine?.catalog ?? options.catalog ?? getMachine('mix').catalog;
 
   const world = new CANNON.World({
@@ -417,7 +421,9 @@ export function createPhysicsWorld(options = {}) {
   let topElapsed = 0;     // time since the claw reached the top of the lift
   let transitElapsed = 0;
   let payoutBoost = false;
-  let playPower = 1;      // this play's holding power relative to nominal
+  const boostTorque = () => Math.min(GRIP.grabTorque, GRIP.boostTorque * Math.max(1, ...catalog.map((p) => p.mass / GRIP.boostMass)));
+  let fadeElapsed = 0;    // time since the power began to run down at the top
+  let playPower = 1;      // this play's holding power and time relative to nominal
 
   // Claw head on a rigid telescoping cylinder: it never tilts and tracks the gantry stiffly
   const clawHead = new CANNON.Body({
@@ -793,13 +799,37 @@ export function createPhysicsWorld(options = {}) {
     return saved;
   }
 
+  /** Where the prizes lie, as plain JSON for storage. null if none is left. */
+  function exportPoses() {
+    const saved = rememberPoses();
+    return saved.size > 0 ? { machine: currentMachineId, prizes: Object.fromEntries(saved) } : null;
+  }
+
+  /** Puts the prizes back as exportPoses() found them. Returns false and changes nothing if the data is broken or from another machine. */
+  function importPoses(data) {
+    const numbers = (a, n) => Array.isArray(a) && a.length === n && a.every(Number.isFinite);
+    const unit = (q) => numbers(q, 4) && Math.abs(Math.hypot(...q) - 1) < 0.01;
+    const inside = ([x, y, z]) => Math.abs(x) < halfW && Math.abs(z) < halfD && y > -0.1 && y < height;
+    const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+    if (!isObject(data) || !currentMachineId || data.machine !== currentMachineId || !isObject(data.prizes)) return false;
+    const saved = Object.entries(data.prizes);
+    const valid = saved.length > 0 && saved.every(([id, pose]) => {
+      if (!isObject(pose) || !numbers(pose.p, 3) || !inside(pose.p) || !unit(pose.q) || !isObject(pose.parts)) return false;
+      return catalog.some((spec) => spec.id === id) && Object.values(pose.parts).every(unit);
+    });
+    if (!valid) return false;
+    spawnAllPrizes(new Map(saved));
+    wakePrizes();
+    return true;
+  }
+
   function loadMachine(next) {
     if (!next || next.id === currentMachineId) return;
     if (currentMachineId !== null) machineMemory.set(currentMachineId, rememberPoses());
     currentMachineId = next.id;
     catalog = next.catalog;
-    holdScale = next.holdScale ?? 1;
-    gripResponse = next.gripResponse ?? 1;
+    holdPower = next.hold;
+    holdTime = next.holdTime;
     buildChutePanels(next.lipHeight ?? CABINET.chute.barrierHeight);
     const saved = machineMemory.get(next.id);
     // An empty machine has been restocked by the time the player comes back
@@ -833,26 +863,28 @@ export function createPhysicsWorld(options = {}) {
   }
 
   function getHoldTorqueNm() {
-    // holdScale is the staff's own adjustment of each machine to the prize inside it
-    return payoutBoost ? GRIP.boostTorque : Math.min(GRIP.grabTorque, machineHoldTorque(tuning.gripStrength, holdScale, gripResponse) * playPower);
+    return payoutBoost ? boostTorque() : Math.min(GRIP.grabTorque, machineHoldTorque(tuning.gripStrength, holdPower) * playPower);
+  }
+
+  function fadedTorque(from, to) {
+    return to + (from - to) * clamp(1 - fadeElapsed / (machineHoldTime(tuning.gripStrength, holdTime) * playPower), 0, 1);
   }
 
   function getActiveTorqueAndPhase() {
     if (desiredOpen) return { torqueNm: 0, phase: 'OPEN' };
     const strong = GRIP.grabTorque;
     const hold = getHoldTorqueNm();
-    const carry = payoutBoost ? GRIP.boostTorque : Math.max(GRIP.carryTorque, hold);
+    const carry = payoutBoost ? boostTorque() : Math.max(GRIP.carryTorque, hold);
     if (clawState === STATES.LIFTING) {
       // Clamping at full power all the way up would hold a plush level by its head. At carrying power it can sag.
       const ease = clamp(liftElapsed / GRIP.carryEase, 0, 1);
       if (topElapsed <= 0) return { torqueNm: strong + (carry - strong) * ease, phase: 'LIFT' };
-      const fade = clamp((topElapsed - GRIP.topHold) / GRIP.topFade, 0, 1);
-      return { torqueNm: carry + (hold - carry) * fade, phase: 'TOP' };
+      return { torqueNm: payoutBoost ? carry : fadedTorque(carry, hold), phase: 'TOP' };
     }
     if (clawState === STATES.RETURNING) {
       const swing = Math.sin(2 * Math.PI * GRIP.flutterHz * transitElapsed) >= 0 ? 1 : -1;
-      const flutter = payoutBoost ? 1 : 1 + GRIP.flutterDepth * swing;
-      return { torqueNm: Math.min(strong, hold * flutter), phase: 'TRANSIT' };
+      const weak = hold * (1 + GRIP.flutterDepth * swing);
+      return { torqueNm: payoutBoost ? carry : Math.min(strong, fadedTorque(carry, weak)), phase: 'TRANSIT' };
     }
     return { torqueNm: strong, phase: 'GRAB' };
   }
@@ -899,6 +931,7 @@ export function createPhysicsWorld(options = {}) {
     // velocity-level impulse (N*m*s per step), NOT torque (N*m)! Multiply torque by dt!
     const { torqueNm: closeTorqueNm, phase } = getActiveTorqueAndPhase();
     if (clawState === STATES.RETURNING) transitElapsed += dt;
+    if (clawState === STATES.RETURNING || topElapsed >= GRIP.topHold) fadeElapsed += dt;
     if (phase === 'TOP' && topElapsed >= GRIP.topHold && !payoutBoost && !loosenSoundFired) {
       loosenSoundFired = true;
       onGripLoosen();
@@ -1078,7 +1111,10 @@ export function createPhysicsWorld(options = {}) {
       liftElapsed = 0;
       topElapsed = 0;
       transitElapsed = 0;
-      loosenSoundFired = false;
+      if (nextState !== STATES.RETURNING) {
+        fadeElapsed = 0;
+        loosenSoundFired = false;
+      }
       if (nextState === STATES.DROPPING) {
         countFailedDrops();
         targetHeadY = clawHead.position.y;
@@ -1154,7 +1190,7 @@ export function createPhysicsWorld(options = {}) {
   // left out. Reads the world without changing it; meant for the idle state.
   const FAR_OUT = 0.36;
   // Closer in than that, but beyond where the arms close around it: jammed once two drops aimed at it did not shift it
-  const HARD_REACH = 0.12;
+  const HARD_REACH = 0.08;
   const CORNER = { x: 0.13, z: 0.17, y: 0.55 };
   function getStrandedPrizes() {
     const g = CABINET.gantry;
@@ -1275,6 +1311,8 @@ export function createPhysicsWorld(options = {}) {
     setPayoutBoost: (on) => {
       payoutBoost = Boolean(on);
     },
+    exportPoses,
+    importPoses,
     resetPrizes,
     respawnPrize,
     getStrandedPrizes,

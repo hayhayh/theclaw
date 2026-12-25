@@ -37,6 +37,36 @@ function saveMachineId(id) {
 
 let machine = getMachine(loadMachineId());
 
+// Where each machine's prizes lie, so a reload does not undo the progress made on them
+const PRIZES_KEY = 'claw_prizes_v1';
+
+function loadSavedPrizes() {
+  try {
+    const data = JSON.parse(localStorage.getItem(PRIZES_KEY));
+    return data && typeof data === 'object' ? data : {};
+  } catch {
+    return {};
+  }
+}
+
+const savedPrizes = loadSavedPrizes();
+let savedPrizesText = JSON.stringify(savedPrizes);
+
+function savePrizes() {
+  const poses = physics.exportPoses();
+  // An empty machine has nothing to keep: it comes back restocked
+  if (poses) savedPrizes[machine.id] = poses;
+  else delete savedPrizes[machine.id];
+  const text = JSON.stringify(savedPrizes);
+  if (text === savedPrizesText) return;
+  savedPrizesText = text;
+  try {
+    localStorage.setItem(PRIZES_KEY, text);
+  } catch {
+    // private mode or storage disabled: positions last for this visit only
+  }
+}
+
 let activeReplayPlayer = null;
 let replayConfettiFired = false;
 let replayThemeSwapped = false;
@@ -292,12 +322,15 @@ function restock() {
 function selectMachine(id) {
   const next = MACHINES.find((m) => m.id === id);
   if (!next || next.id === machine.id || sm.getState() !== STATES.IDLE || activeReplayPlayer) return false;
+  savePrizes();
   settleTime = null;
   replayRecorder.stopRecording();
   // An emptied machine restocks while the player is away
   restockPending = false;
   machine = next;
   physics.loadMachine(machine);
+  // Changes nothing if there is no record, or a broken one
+  physics.importPoses(savedPrizes[machine.id]);
   physics.setPayoutBoost(false);
   scene.setMachine(machine, rankOf(machine));
   scene.clearTracking();
@@ -745,6 +778,7 @@ ui.updateMachineState(sm.getState(), sm.getCameraView());
 // Come back on the difficulty the player left, so the claw and the payout ceiling still match
 physics.setTuning(TUNING_PRESETS[payout.getDifficulty()]);
 ui.updateTuning(physics.getTuning());
+physics.importPoses(savedPrizes[machine.id]);
 ui.updateProngCount(physics.getProngCount());
 ui.setMuted(audio.isMuted());
 applyAimMarker(aimMarkerOn);
@@ -900,6 +934,10 @@ window.addEventListener('blur', () => {
   if (heldButtons.btn2) handleButton2Up();
 });
 
+window.addEventListener('pagehide', () => {
+  if (sm.getState() === STATES.IDLE) savePrizes();
+});
+
 // Fixed-timestep physics + smooth render loop
 const FIXED_DT = 1 / 120;
 let accumulator = 0;
@@ -947,6 +985,8 @@ function simulate(frameDt) {
   if (simTime >= staffCheckAt) {
     staffCheckAt = simTime + 0.5;
     syncStaffPrompt();
+    // Only between turns: a reload mid-play goes back to where the play began
+    if (sm.getState() === STATES.IDLE && settleTime === null) savePrizes();
   }
 }
 

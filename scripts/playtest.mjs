@@ -464,6 +464,19 @@ async function run(kind, browser, url) {
       drift,
     });
 
+    // 2b) and a reload keeps them too, instead of undoing the progress made
+    await advance(page, 1, true);
+    const before = await prizes(page);
+    await page.reload();
+    await page.waitForFunction(() => window.__GAME__);
+    await game(page, () => window.__GAME__.setManualClock(true));
+    const after = await prizes(page);
+    const moved = Math.max(...before.map((p) => {
+      const q = after.find((b) => b.id === p.id);
+      return q ? Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) : Infinity;
+    }));
+    check('reloadKeepsPositions', moved < 0.03, { moved });
+
     // 3) timer expiry drops the claw, and a late press does not grab in mid-air
     await button(ctx, '#btn-move-x', true);
     await advance(page, 0.6);

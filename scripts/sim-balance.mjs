@@ -3,10 +3,11 @@
 //
 //   node scripts/sim-balance.mjs [--wins 60] [--presets standard,generous,brutal] [--machines kuma,usagi]
 //                                [--mode arcade|skill] [--seed 1] [--jobs 4] [--trace] [--json]
-//                                [--hold 1.2] [--response 0.5]  override the machine's holdScale / gripResponse, for tuning
+//                                [--hold 0.4] [--time 0.5] [--lip 0.16]  override the machine's hold / holdTime / lipHeight, for tuning
 //                                [--spec '{"mass":0.9}'] override values of the prize itself
 //                                [--sweep [--grid]] first-play win rate over aim offsets, looking for a one-shot spot
-//                                [--player expert] picks its aim by trial in a copy of the machine
+//                                [--player expert] picks its aim by trial in a copy of the machine, random = anywhere on the bed,
+//                                tech = like com, but works the prize over the edge once it is near the chute
 //                                [--sigma 0.08] aim error per axis in metres   [--prongs 2] classic claw
 //                                [--offset 0.05,-0.05] the player aims this far (x,z) from the centre of mass
 //                                [--max 60]    give up after this many plays
@@ -45,6 +46,21 @@ function pickAim(body) {
   if (!leaning) return { x, z };
   return { x: Math.min(x, chute.maxX) - 0.08, z: Math.max(z, chute.minZ) + 0.08, leaning: true };
 }
+
+// A player who has learned the machine: carries the prize toward the chute by its middle, and once it lies near the
+// opening aims a little to the chute side, so that the arms pull its top over the panel. If the last play did nothing (arms landing on top), tries another spot.
+const EDGE = 0.36;
+function techAim(body, nothing, rng) {
+  const aim = pickAim(body);
+  if (nothing) return { ...aim, x: aim.x + 0.24 * (rng.uniform() - 0.5), z: aim.z + 0.24 * (rng.uniform() - 0.5) };
+  if (!aim.leaning && aim.x < EDGE) aim.x -= 0.1;
+  return aim;
+}
+
+const randomAim = (rng) => {
+  const { homeX, maxX, minZ, homeZ } = CABINET.gantry;
+  return { x: homeX + rng.uniform() * (maxX - homeX), z: minZ + rng.uniform() * (homeZ - minZ) };
+};
 
 // Among several prizes (the mix) a player goes for the one that is nearest the chute and within reach
 function pickPrize(prizes) {
@@ -102,6 +118,8 @@ export function playTurn(physics, sm, aim, prize = physics.getPrizes()[0]) {
   sm.releaseButton2();
   let guard = 0;
   while (sm.getState() !== STATES.IDLE && guard++ < 3000) {
+    // Early stop: the second press during the drop, at this head height
+    if (aim.stop && sm.getState() === STATES.DROPPING && physics.getClawBodies().head.position.y <= aim.stop) sm.pressButton2();
     won = step() || won;
     if (won) continue;
     const lift = prize.body.position.y - start.y;
@@ -150,6 +168,7 @@ function runCell({ machineId, preset, mode, seeds, trace, maxPlays, player, over
     let slips = 0;
     let unreachable = 0;
     let target = null;
+    let lastMoved = 1; // m, by the last play
     let helped = 0; // staff help
     let stuck = 0; // hung up on the claw, or a limb through the glass
     while (!won && plays < maxPlays) {
@@ -166,13 +185,14 @@ function runCell({ machineId, preset, mode, seeds, trace, maxPlays, player, over
       const g = CABINET.gantry;
       const p = body.position;
       if (p.x > g.maxX + 0.3 || p.x < g.homeX - 0.3 || p.z < g.minZ - 0.3 || p.z > g.homeZ + 0.3) unreachable++;
-      const aim = scratch ? expertAim(scratch, body) : pickAim(body);
+      const aim = scratch ? expertAim(scratch, body) : player === 'random' ? randomAim(rng) : player === 'tech' ? techAim(body, lastMoved < 0.04, rng) : pickAim(body);
       if (!aim.leaning) {
         aim.x += offset[0];
         aim.z += offset[1];
       }
       const r = playTurn(physics, sm, { x: aim.x + rng.gauss() * sigma, z: aim.z + rng.gauss() * sigma }, target);
       won = r.won;
+      lastMoved = r.moved;
       if (!won && !target.won) {
         const { body: b, parts } = target;
         const outside = parts.some(({ body: l }) => Math.abs(l.position.x) > CABINET.halfW || Math.abs(l.position.z) > CABINET.halfD);
@@ -262,11 +282,12 @@ function parseArgs(argv) {
   return args;
 }
 
-const readOverride = ({ hold, response, spec, prongs }) => ({
+const readOverride = ({ hold, time, lip, spec, prongs }) => ({
   ...(prongs && { prongs: Number(prongs) }),
   ...(spec && { spec: JSON.parse(spec) }),
-  ...(hold && { holdScale: Number(hold) }),
-  ...(response && { gripResponse: Number(response) }),
+  ...(hold && { hold: Number(hold) }),
+  ...(time && { holdTime: Number(time) }),
+  ...(lip && { lipHeight: Number(lip) }),
 });
 
 const runJob = (job) => (job.sweep ? runSweepCell(job) : runCell(job));
