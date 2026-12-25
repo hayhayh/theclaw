@@ -346,6 +346,21 @@ ui.updateTuning(physics.getTuning());
 ui.updateProngCount(physics.getProngCount());
 ui.setMuted(audio.isMuted());
 
+// Prevent accidental iOS Safari double-tap & pinch-to-zoom while tapping arcade controls rapidly
+for (const evt of ['gesturestart', 'gesturechange', 'gestureend']) {
+  document.addEventListener(evt, (e) => e.preventDefault(), { passive: false });
+}
+let lastTouchEndAt = 0;
+document.addEventListener('touchend', (e) => {
+  const now = performance.now();
+  // Buttons & inputs already disable double-tap zoom via CSS `touch-action: manipulation`
+  // without suppressing rapid click events; guard canvas/non-button double-taps here.
+  if (now - lastTouchEndAt <= 320 && !e.target?.closest?.('button, input, .trophy-grid, .operator-drawer')) {
+    e.preventDefault();
+  }
+  lastTouchEndAt = now;
+}, { passive: false });
+
 // Mouse wheel zoom & click-a-plushie to inspect up close while observing in IDLE!
 canvas.addEventListener('wheel', (e) => {
   if (sm.getState() !== STATES.IDLE) return;
