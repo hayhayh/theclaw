@@ -8,6 +8,7 @@ import { createArcadeScene } from './src/scene.js';
 import { createAudioEngine } from './src/audio.js';
 import { createUI } from './src/ui.js';
 import { createReplayRecorder } from './src/replay.js';
+import { createReplayVideo } from './src/replayVideo.js';
 
 const canvas = document.getElementById('game-canvas');
 const audio = createAudioEngine();
@@ -42,6 +43,23 @@ let activeReplayPlayer = null;
 let replayConfettiFired = false;
 let replayThemeSwapped = false;
 let lastWinMeta = null;
+
+const replayVideo = createReplayVideo({
+  source: canvas,
+  getReplay: () => activeReplayPlayer && {
+    prizeName: activeReplayPlayer.wonPrize?.name ?? 'Prize',
+    accent: getMachine(activeReplayPlayer.machineId ?? machine.id).theme.accent,
+    speed: activeReplayPlayer.getSpeed(),
+  },
+  restart: () => {
+    activeReplayPlayer.restart();
+    replayConfettiFired = false;
+  },
+  watch: () => {
+    ui.hideWinBanner();
+    startWinReplay();
+  },
+});
 
 let ui = null;
 let sm = null;
@@ -144,6 +162,7 @@ const physics = createPhysicsWorld({
     };
     if (ui) {
       ui.showWinBanner(prize, lastWinMeta.meta);
+      replayVideo.setWinAvailable(turnReplayFrozen);
       // Mount the rotating prize turntable inside the win banner
       const emblemEl = document.getElementById('win-banner-emblem');
       if (emblemEl) {
@@ -186,6 +205,7 @@ function posed(body) {
 function startWinReplay() {
   if (!replayRecorder.hasWinReplay()) return;
   unlockAndStartAudio();
+  replayVideo.reset();
   // Show the replay in the cabinet it was recorded in
   const recordedOn = replayRecorder.getWinReplay().machineId;
   if (recordedOn && recordedOn !== machine.id) {
@@ -203,6 +223,7 @@ function startWinReplay() {
 
 function exitWinReplay() {
   if (!activeReplayPlayer) return;
+  replayVideo.reset();
   activeReplayPlayer = null;
   replayConfettiFired = false;
   syncLoopSound(sm.getState());
@@ -770,6 +791,7 @@ function stepReplay(dt) {
 function renderReplay(dt, { frame, progress }) {
   scene.setInsetRect(null);
   scene.renderReplayFrame(dt, frame, activeReplayPlayer.wonPrize?.id);
+  replayVideo.frame(progress); // in the same task as the render
   ui.setReplayBarState({ active: true, progress, speed: activeReplayPlayer.getSpeed() });
 }
 
@@ -803,7 +825,8 @@ function render(frameDt) {
 function tick(now) {
   requestAnimationFrame(tick);
 
-  const frameDt = Math.min((now - lastTime) / 1000, 0.05);
+  // a video must run at real speed even when frames are slow
+  const frameDt = Math.min((now - lastTime) / 1000, replayVideo.isRecording() ? 1 : 0.05);
   lastTime = now;
   if (manualClock) return;
 

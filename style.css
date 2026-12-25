@@ -948,6 +948,50 @@ body:is([data-panel="open"], [data-panel="operator"]) .arcade-toast {
   min-height: 48px;
 }
 
+/* Save video: four keys go two by two on phones; its own panel takes over the bar */
+@media (max-width: 499px) {
+  .replay-controls:has(> :where(#btn-replay-save:not([hidden]))) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .replay-bar {
+    gap: 8px;
+  }
+
+  .replay-bar .replay-window {
+    height: 40px;
+  }
+
+  .replay-controls:has(> :where(#btn-replay-save:not([hidden]))) .key {
+    min-height: 44px;
+  }
+}
+
+.video-actions .key {
+  min-height: 48px;
+}
+
+.replay-bar > .video-only:not([hidden]) {
+  display: none;
+}
+
+.replay-bar.is-video > :not(.video-only) {
+  display: none;
+}
+
+.replay-bar.is-video > .video-only:not([hidden]) {
+  display: flex;
+}
+
+.win-keys {
+  flex-wrap: wrap;
+}
+
+.win-keys .key {
+  flex-basis: 40%;
+}
+
 /* ---------- Prize shelf ---------- */
 .trophy-showcase {
   flex: none;
