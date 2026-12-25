@@ -141,10 +141,10 @@ export const PRIZE_CATALOG = [
     rarity: 'Common',
     color: '#c68b59',
     accent: '#f5e6cc',
-    mass: 0.76,
+    mass: 0.70,
     friction: 0.88,
     restitution: 0.04,
-    radius: 0.305,
+    radius: 0.298,
     // Lounging horizontally right beside the acrylic chute lip!
     spawn: [0.45, 0.32, 0.0],
     spawnYaw: 0.32,
