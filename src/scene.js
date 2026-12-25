@@ -449,6 +449,7 @@ export function createArcadeScene(canvas) {
 
   // --- zoom: the wide picture enlarged, so the camera and its angle stay put ---
   const MAX_ZOOM = 2.4;
+  const AUTO_CLOSE_UP = 1.7; // the camera moves in while the claw drops, grabs and lifts
   const ZOOM_STEP = 1.35;
   // what the player asked for, kept for each view through every turn
   const zoomWanted = { [CAMERA_VIEWS.FRONT]: 1, [CAMERA_VIEWS.SIDE]: 1 };
@@ -543,9 +544,10 @@ export function createArcadeScene(canvas) {
     return box;
   }
 
-  function zoomTarget(head, prizesList, busyTurn) {
+  function zoomTarget(head, prizesList, busyTurn, atLeast = 1) {
     const view = activeView;
-    const wanted = zoomWanted[view];
+    // never less than the player's own zoom; the fit below keeps claw and prize on screen
+    const wanted = Math.max(zoomWanted[view], atLeast);
     if (wanted <= 1 || deckInset <= 0 || !wideFrames[view]) return { z: 1, x: 0, y: 0 };
     const w = window.innerWidth;
     const visible = Math.max(window.innerHeight * 0.4, window.innerHeight - deckInset);
@@ -1289,7 +1291,8 @@ export function createArcadeScene(canvas) {
     syncRig(head.position, head.quaternion, prongBodies, prongYaws);
     syncPrizeMeshes(prizesList);
     // the zoom follows gently; the player's own changes settle a little faster
-    easeFrame(zoomTarget(head.position, prizesList, busy), 1 - Math.exp(-5.5 * dt));
+    const closeUp = machineState === STATES.DROPPING || machineState === STATES.GRABBING || machineState === STATES.LIFTING;
+    easeFrame(zoomTarget(head.position, prizesList, busy, closeUp ? AUTO_CLOSE_UP : 1), 1 - Math.exp(-(closeUp ? 2.6 : 5.5) * dt));
     balls.setFine(close || zoomNow.z > 1.3);
     updateBalls(dt, prizesList);
     updateEffects(dt);

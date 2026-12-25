@@ -56,3 +56,9 @@ test('the two-claw option is hidden for now', async () => {
   const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html, /<div class="field" hidden>\s*<h3 class="field-label">Claw<\/h3>/);
 });
+
+test('the camera moves in while the claw drops, grabs and lifts', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const scene = await readFile(new URL('../src/scene.js', import.meta.url), 'utf8');
+  assert.match(scene, /closeUp = machineState === STATES\.DROPPING \|\| machineState === STATES\.GRABBING \|\| machineState === STATES\.LIFTING/);
+});
