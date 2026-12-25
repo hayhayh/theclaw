@@ -291,6 +291,15 @@ test('grip strength slider sets how long the prize is held after the top of the 
   assert.ok(!weak.heldToEnd && weak.carried < strong.carried - 0.4, `Weak hold must slip in transit: ${weak.carried.toFixed(2)}s vs ${strong.carried.toFixed(2)}s`);
 });
 
+test('claw friction is the same on every difficulty and every plush', () => {
+  const values = new Set(Object.values(TUNING_PRESETS).map((p) => p.clawFriction));
+  assert.equal(values.size, 1, 'Difficulty must not change friction');
+  const sim = createPhysicsWorld({ machine: getMachine('neko') });
+  const tips = (name) =>
+    sim.world.contactmaterials.find((c) => c.materials.some((m) => m.name === 'claw') && c.materials.some((m) => m.name === name)).friction;
+  assert.equal(tips('golden'), tips('plush'));
+});
+
 test('claw friction slider changes the contact friction of the tips', () => {
   const sim = createPhysicsWorld({ catalog: [] });
   const tipFriction = () =>

@@ -107,23 +107,24 @@ export const TUNING_DEFAULTS = {
   prongCount: 3,        // 3 (3-prong default) or 2 (classic 2-prong)
 };
 
+// Friction belongs to the surfaces, so every setting and machine uses the same: difficulty is grip and payout
 export const TUNING_PRESETS = {
   generous: {
     label: 'Generous',
     gripStrength: 0.23,
-    clawFriction: 0.33,
+    clawFriction: TUNING_DEFAULTS.clawFriction,
     dropDepth: 0.95,
   },
   standard: {
     label: 'Standard Arcade',
     gripStrength: 0.12,
-    clawFriction: 0.29,
+    clawFriction: TUNING_DEFAULTS.clawFriction,
     dropDepth: 0.95,
   },
   brutal: {
     label: 'Brutal JP Arcade',
     gripStrength: 0.06,
-    clawFriction: 0.25,
+    clawFriction: TUNING_DEFAULTS.clawFriction,
     dropDepth: 0.95,
   },
 };

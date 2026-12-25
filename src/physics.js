@@ -195,7 +195,7 @@ export function createPhysicsWorld(options = {}) {
   addCM(floorMat, boxMat, 0.48, 0.06, softBed);
   addCM(floorMat, plushMat, 0.78, 0.03, softPlushContact);
   addCM(floorMat, capsuleMat, 0.22, 0.25, softBed);
-  addCM(floorMat, goldenMat, 0.45, 0.06, softBed);
+  addCM(floorMat, goldenMat, 0.78, 0.06, softBed);
 
   addCM(wallMat, boxMat, 0.20, 0.15);
   addCM(wallMat, plushMat, 0.14, 0.04, softPlushContact);
@@ -210,9 +210,10 @@ export function createPhysicsWorld(options = {}) {
   addCM(boxMat, plushMat, 0.52, 0.05, softPlushContact);
   addCM(boxMat, capsuleMat, 0.20, 0.25);
   addCM(plushMat, capsuleMat, 0.28, 0.08, softPlushContact);
-  addCM(goldenMat, boxMat, 0.35, 0.15);
-  addCM(goldenMat, plushMat, 0.48, 0.06, softPlushContact);
-  addCM(goldenMat, capsuleMat, 0.18, 0.28);
+  // The golden cat is a plush too: same friction as the others
+  addCM(goldenMat, boxMat, 0.52, 0.15);
+  addCM(goldenMat, plushMat, 0.70, 0.06, softPlushContact);
+  addCM(goldenMat, capsuleMat, 0.28, 0.28);
 
   // Claw to prize. Friction is set from the Claw Friction slider in applyFrictionTuning().
   const clawContactMaterials = {
@@ -559,7 +560,7 @@ export function createPhysicsWorld(options = {}) {
     const f = clamp(tuning.clawFriction, 0.05, 1.5);
     clawContactMaterials.plushie.friction = f * 0.96;
     clawContactMaterials.box.friction = f * 2.4;
-    clawContactMaterials.golden.friction = f * 0.82;
+    clawContactMaterials.golden.friction = f * 0.96;
     clawContactMaterials.capsule.friction = f * 0.55;
   }
 
