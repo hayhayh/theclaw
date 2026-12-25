@@ -1172,6 +1172,18 @@ export function createArcadeScene(canvas) {
 
   const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 45);
 
+  function applyResponsiveFov() {
+    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    // On portrait phones (e.g. iPhone SE 375x667, aspect ~0.56), widen vertical FOV so the full
+    // cabinet width & 3-prong claw stay comfortably inside the viewport!
+    camera.aspect = aspect;
+    camera.fov = aspect < 0.85
+      ? THREE.MathUtils.clamp(42 + (0.85 - aspect) * 44, 42, 57)
+      : 42;
+    camera.updateProjectionMatrix();
+  }
+  applyResponsiveFov();
+
   // Locked camera view presets (NO free-orbit controls!)
   // Slightly elevated natural player eye-level (~10° downward look) reveals real 3D floor perspective,
   // stacked plushie depth, recessed drop chute, AND makes prizes appear larger & clearer!
@@ -2839,8 +2851,7 @@ export function createArcadeScene(canvas) {
   function resize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
+    applyResponsiveFov();
     renderer.setSize(w, h, false);
   }
 
