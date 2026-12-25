@@ -3,7 +3,7 @@
 //
 //   node scripts/sim-balance.mjs [--wins 60] [--presets standard,generous,brutal] [--machines kuma,usagi]
 //                                [--mode arcade|skill] [--seed 1] [--jobs 4] [--trace] [--json]
-//                                [--hold 1.2]  override machine.holdScale, for tuning
+//                                [--hold 1.2] [--response 0.5]  override the machine's holdScale / gripResponse, for tuning
 //                                [--sweep [--grid]] first-play win rate over aim offsets, looking for a one-shot spot
 //                                [--player expert] picks its aim by trial in a copy of the machine
 //                                [--max 40]    give up after this many plays
@@ -112,9 +112,9 @@ export function createSession(machine, presetKey, rng = Math.random) {
   return { physics, sm, settle };
 }
 
-function runCell({ machineId, preset, mode, seeds, trace, holdScale, maxPlays, player }) {
+function runCell({ machineId, preset, mode, seeds, trace, maxPlays, player, override }) {
   const base = getMachine(machineId);
-  const machine = holdScale ? { ...base, holdScale } : base;
+  const machine = { ...base, ...override };
   let powerRng = makeRng(1);
   const session = createSession(machine, preset, () => powerRng.uniform());
   const { physics, sm, settle } = session;
@@ -183,10 +183,10 @@ function jitterSpawn(physics, rng) {
 }
 
 /** First-play win rate for one aim offset from a fresh spawn, unboosted. */
-function runSweepCell({ machineId, preset, dx, dz, tries, seed, holdScale }) {
+function runSweepCell({ machineId, preset, dx, dz, tries, seed, override }) {
   const rng = makeRng(seed);
   const base = getMachine(machineId);
-  const machine = holdScale ? { ...base, holdScale } : base;
+  const machine = { ...base, ...override };
   const { physics, sm, settle } = createSession(machine, preset, rng.uniform);
   let wins = 0;
   let lifts = 0;
@@ -233,6 +233,11 @@ function parseArgs(argv) {
   return args;
 }
 
+const readOverride = ({ hold, response }) => ({
+  ...(hold && { holdScale: Number(hold) }),
+  ...(response && { gripResponse: Number(response) }),
+});
+
 const runJob = (job) => (job.sweep ? runSweepCell(job) : runCell(job));
 
 /** Runs { cell, job } entries on worker threads and hands each result to onResult(cell, result). */
@@ -264,10 +269,10 @@ async function runQueue(queue, jobs, onResult) {
 async function sweep({ args, presets, machines, jobs }) {
   const tries = Number(args.tries ?? 6);
   const retries = Number(args.retries ?? 40);
-  const holdScale = Number(args.hold ?? 0);
+  const override = readOverride(args);
   const steps = [-0.12, -0.08, -0.04, 0, 0.04, 0.08, 0.12];
   const cells = presets.flatMap((preset) => machines.map((machineId) => ({ preset, machineId, grid: [], best: [] })));
-  const job = (cell, dx, dz, n, seed) => ({ cell, job: { sweep: true, machineId: cell.machineId, preset: cell.preset, dx, dz, tries: n, seed, holdScale } });
+  const job = (cell, dx, dz, n, seed) => ({ cell, job: { sweep: true, machineId: cell.machineId, preset: cell.preset, dx, dz, tries: n, seed, override } });
   const first = [];
   for (const cell of cells) for (const dx of steps) for (const dz of steps) first.push(job(cell, dx, dz, tries, first.length + 101));
   await runQueue(first, jobs, (cell, r) => cell.grid.push(r));
@@ -312,7 +317,7 @@ async function main() {
   for (const cell of cells) {
     for (let s = 0; s < wins; s += chunk) {
       const seeds = Array.from({ length: Math.min(chunk, wins - s) }, (_, i) => seed0 + s + i);
-      queue.push({ cell, job: { machineId: cell.machineId, preset: cell.preset, mode, seeds, trace: Boolean(args.trace), holdScale: Number(args.hold ?? 0), player: args.player ?? 'com', maxPlays: Number(args.max ?? MAX_PLAYS) } });
+      queue.push({ cell, job: { machineId: cell.machineId, preset: cell.preset, mode, seeds, trace: Boolean(args.trace), override: readOverride(args), player: args.player ?? 'com', maxPlays: Number(args.max ?? MAX_PLAYS) } });
     }
   }
   await runQueue(queue, jobs, (cell, rows) => cell.rows.push(...rows));

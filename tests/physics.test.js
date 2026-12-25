@@ -5,7 +5,7 @@ import { CABINET, PRIZE_CATALOG, STATES, TUNING_DEFAULTS, TUNING_PRESETS } from 
 import { installCoulombFriction } from '../src/coulombSolver.js';
 import { MACHINES, getMachine } from '../src/machines.js';
 import { getPlushShape } from '../src/plushShapes.js';
-import { COLLISION_GROUPS, GRIP, createPhysicsWorld, holdTorqueFor } from '../src/physics.js';
+import { COLLISION_GROUPS, GRIP, createPhysicsWorld, holdTorqueFor, machineHoldTorque } from '../src/physics.js';
 
 function stepMany(sim, steps, dt = 1 / 120) {
   for (let i = 0; i < steps; i++) {
@@ -396,15 +396,22 @@ test('every preset lifts at full power, then holding power drops at the top (Gen
     assert.ok(x.topLift > MIN_TOP_LIFT, `${name} must lift the prize visibly, got ${x.topLift.toFixed(2)}`);
     assert.ok([...x.torque.GRAB, ...x.torque.LIFT].every((t) => t === GRIP.grabTorque), `${name} must grab and lift at full power`);
     assert.equal(x.torque.TOP[0], GRIP.grabTorque, `${name} holds full power on arrival at the top`);
-    const hold = holdTorqueFor(TUNING_PRESETS[name].gripStrength) * getMachine('kuma').holdScale;
+    const { holdScale, gripResponse } = getMachine('kuma');
+    const hold = machineHoldTorque(TUNING_PRESETS[name].gripStrength, holdScale, gripResponse);
     assert.ok(Math.abs(x.torque.TOP.at(-1) - Math.min(hold, GRIP.grabTorque)) < 0.05, `${name} must be at holding power when leaving the top`);
     // Medium / weak flutter around the holding power, never back to full
     const hi = Math.max(...x.torque.TRANSIT);
     const lo = Math.min(...x.torque.TRANSIT);
     assert.ok(hi > lo * 1.5 && hi < GRIP.grabTorque && lo < hold && hi > hold, `${name} transit power must flutter: ${lo.toFixed(2)}..${hi.toFixed(2)}`);
   }
+  // gripResponse narrows the presets of one machine but never reorders them, and leaves Standard alone
+  for (const { holdScale, gripResponse } of MACHINES.filter((m) => m.featuredPrizeId)) {
+    const [g, s, b] = ['generous', 'standard', 'brutal'].map((k) => machineHoldTorque(TUNING_PRESETS[k].gripStrength, holdScale, gripResponse));
+    assert.ok(g > s && s > b);
+    assert.ok(Math.abs(s - holdTorqueFor(TUNING_PRESETS.standard.gripStrength) * holdScale) < 1e-9);
+  }
   const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
-  assert.ok(mean(r.generous.torque.TRANSIT) > mean(r.standard.torque.TRANSIT) * 1.3);
+  assert.ok(mean(r.generous.torque.TRANSIT) > mean(r.standard.torque.TRANSIT) * 1.2);
   assert.ok(mean(r.standard.torque.TRANSIT) > mean(r.brutal.torque.TRANSIT) * 1.3);
   assert.ok(r.generous.carried > r.standard.carried && r.standard.carried >= r.brutal.carried - 0.05,
     `Carry time must follow the presets: ${r.generous.carried.toFixed(2)} / ${r.standard.carried.toFixed(2)} / ${r.brutal.carried.toFixed(2)}`);

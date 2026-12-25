@@ -4,7 +4,7 @@ import { PRIZE_CATALOG } from './config.js';
 
 const byId = (id) => PRIZE_CATALOG.find((p) => p.id === id);
 
-function featured(id, prizeId, theme, holdScale, spawn) {
+function featured(id, prizeId, theme, holdScale, spawn, gripResponse = 1) {
   const prize = byId(prizeId);
   return {
     id,
@@ -12,7 +12,8 @@ function featured(id, prizeId, theme, holdScale, spawn) {
     jpName: prize.jpName,
     featuredPrizeId: prizeId,
     theme,
-    holdScale, // staff adjustment of the holding power to suit this prize
+    holdScale,    // staff adjustment of the holding power to suit this prize
+    gripResponse, // how far Generous and Brutal move the holding power away from Standard (see machineHoldTorque)
     catalog: [{ ...prize, spawnYaw: 0, spawnTiltX: 0, spawnTiltZ: 0, ...spawn }],
   };
 }
@@ -20,7 +21,7 @@ function featured(id, prizeId, theme, holdScale, spawn) {
 // theme: accent = cabinet trim and the UI colour, ballColors = cushion ball palette, backdrop = back panel tint.
 // Accents share one lightness and chroma band (OKLCH L 0.70 to 0.79, C 0.09 to 0.13) and carry dark ink text at 5:1 or more.
 export const MACHINES = [
-  featured('kuma', 'plush-bear', { accent: '#e28185', ballColors: ['#facece', '#fbf8f1', '#eebfa5'], backdrop: '#faedec' }, 0.85, { spawn: [0.45, 0.54, 0.05] }),
+  featured('kuma', 'plush-bear', { accent: '#e28185', ballColors: ['#facece', '#fbf8f1', '#eebfa5'], backdrop: '#faedec' }, 0.85, { spawn: [0.45, 0.54, 0.05], spawnYaw: 0.3 }, 0.5),
   featured('usagi', 'plush-bunny', { accent: '#b08dcf', ballColors: ['#e4d3f5', '#fbf8f1', '#ecbad0'], backdrop: '#f3eef8' }, 0.35, { spawn: [0.45, 0.3, 0.0], spawnTiltX: -0.6, spawnTiltZ: 1.55, spawnYaw: 0.5 }),
   featured('shiba', 'plush-shiba', { accent: '#e79459', ballColors: ['#f6d3bc', '#fbf8f1', '#dec89a'], backdrop: '#f8eee7' }, 0.15, { spawn: [0.55, 0.3, 0.0], spawnYaw: -0.75 }),
   featured('penguin', 'plush-penguin', { accent: '#62a7d3', ballColors: ['#bde0f8', '#fbf8f1', '#98d7df'], backdrop: '#e8f2f9' }, 1.05, { spawn: [0.45, 0.56, 0.05] }),

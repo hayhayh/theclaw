@@ -1,5 +1,5 @@
 import * as CANNON from 'cannon-es';
-import { CABINET, CLAW_GEOM, STATES, TUNING_DEFAULTS } from './config.js';
+import { CABINET, CLAW_GEOM, STATES, TUNING_DEFAULTS, TUNING_PRESETS } from './config.js';
 import { getMachine } from './machines.js';
 import { installCoulombFriction } from './coulombSolver.js';
 import { getPlushShape } from './plushShapes.js';
@@ -29,6 +29,13 @@ export const GRIP = Object.freeze({
 /** Holding torque per prong after the top of the lift, for a gripStrength in 0..1. */
 export function holdTorqueFor(gripStrength) {
   return 0.2 + 9.8 * Math.pow(gripStrength, 1.5);
+}
+
+// Per machine: holdScale sets the power at the Standard grip, gripResponse how strongly the other grip settings
+// move away from it (1 = the plain curve, below 1 = less difference between the presets).
+export function machineHoldTorque(gripStrength, holdScale = 1, gripResponse = 1) {
+  const standard = holdTorqueFor(TUNING_PRESETS.standard.gripStrength);
+  return holdScale * standard * (holdTorqueFor(gripStrength) / standard) ** gripResponse;
 }
 
 const LIMB = Object.freeze({
@@ -129,6 +136,7 @@ export function createPhysicsWorld(options = {}) {
   } = options;
   let currentMachineId = machine?.id ?? null;
   let holdScale = machine?.holdScale ?? 1;
+  let gripResponse = machine?.gripResponse ?? 1;
   let catalog = machine?.catalog ?? options.catalog ?? getMachine('mix').catalog;
 
   const world = new CANNON.World({
@@ -748,6 +756,7 @@ export function createPhysicsWorld(options = {}) {
     currentMachineId = next.id;
     catalog = next.catalog;
     holdScale = next.holdScale ?? 1;
+    gripResponse = next.gripResponse ?? 1;
     const saved = machineMemory.get(next.id);
     // An empty machine has been restocked by the time the player comes back
     spawnAllPrizes(saved && saved.size > 0 ? saved : null);
@@ -781,7 +790,7 @@ export function createPhysicsWorld(options = {}) {
 
   function getHoldTorqueNm() {
     // holdScale is the staff's own adjustment of each machine to the prize inside it
-    return payoutBoost ? GRIP.grabTorque : Math.min(GRIP.grabTorque, holdTorqueFor(tuning.gripStrength) * holdScale * playPower);
+    return payoutBoost ? GRIP.grabTorque : Math.min(GRIP.grabTorque, machineHoldTorque(tuning.gripStrength, holdScale, gripResponse) * playPower);
   }
 
   function getActiveTorqueAndPhase() {
