@@ -6,7 +6,7 @@ import { createEconomy } from './src/economy.js';
 import { createPhysicsWorld, COLLISION_GROUPS } from './src/physics.js';
 import { createArcadeScene } from './src/scene.js';
 import { createAudioEngine } from './src/audio.js';
-import { createUI } from './src/ui.js';
+import { createUI, rankOf, rarityStars } from './src/ui.js';
 import { createReplayRecorder } from './src/replay.js';
 import { createReplayVideo } from './src/replayVideo.js';
 
@@ -165,7 +165,9 @@ const physics = createPhysicsWorld({
     // The sensor takes the prize before it reaches the pit floor, so the landing is timed from here
     audio.playChuteThud(1, 0.25);
     audio.playWinJingle();
-    scene.triggerWinCelebration(5.2);
+    // The rarer prizes get a longer, fuller shower
+    const stars = rarityStars(prize.rarity);
+    scene.triggerWinCelebration(5.2 + Math.max(0, stars - 2) * 0.9, stars);
     lastWinMeta = {
       prize,
       meta: {
@@ -226,7 +228,7 @@ function startWinReplay() {
   // Show the replay in the cabinet it was recorded in
   const recordedOn = replayRecorder.getWinReplay().machineId;
   if (recordedOn && recordedOn !== machine.id) {
-    scene.setMachine(getMachine(recordedOn));
+    scene.setMachine(getMachine(recordedOn), rankOf(getMachine(recordedOn)));
     replayThemeSwapped = true;
   }
   activeReplayPlayer = replayRecorder.createPlayer({ speed: 0.65 });
@@ -245,7 +247,7 @@ function exitWinReplay() {
   replayConfettiFired = false;
   syncLoopSound(sm.getState());
   if (replayThemeSwapped) {
-    scene.setMachine(machine);
+    scene.setMachine(machine, rankOf(machine));
     replayThemeSwapped = false;
   }
   scene.clearTracking();
@@ -279,7 +281,7 @@ function selectMachine(id) {
   machine = next;
   physics.loadMachine(machine);
   physics.setPayoutBoost(false);
-  scene.setMachine(machine);
+  scene.setMachine(machine, rankOf(machine));
   scene.clearTracking();
   saveMachineId(machine.id);
   ui.updateMachines(MACHINES, machine.id);
@@ -637,7 +639,7 @@ applyAimMarker(aimMarkerOn);
 ui.updateMachines(MACHINES, machine.id);
 ui.setMachineSwitchEnabled(true);
 updatePayoutStatus();
-scene.setMachine(machine);
+scene.setMachine(machine, rankOf(machine));
 
 // Keep the playfield above the control deck at any size
 function applyDeckInset() {

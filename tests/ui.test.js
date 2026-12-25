@@ -12,7 +12,7 @@ import {
   PRIZE_CATALOG,
 } from '../src/config.js';
 import { MACHINES } from '../src/machines.js';
-import { createUI, renderSegments } from '../src/ui.js';
+import { createUI, renderSegments, rankOf, rarityStars, RARITIES } from '../src/ui.js';
 import { createEconomy } from '../src/economy.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -1139,4 +1139,57 @@ test('the win dialog takes focus on Play again and ignores a key held from play'
   assert.equal(press('keyup', ' '), false);
   ui.hideWinBanner();
   assert.equal(doc.activeElement, opener);
+});
+
+test('each machine ranks from its prize rarity, and the ladder never gets easier', () => {
+  let last = 0;
+  for (const machine of MACHINES) {
+    const rank = rankOf(machine);
+    assert.equal(rank.stars, Math.min(...machine.catalog.map((p) => rarityStars(p.rarity))), machine.id);
+    assert.equal(rank.rarity, RARITIES[rank.stars - 1]);
+    assert.ok(['Easy', 'Medium', 'Hard', 'Very hard'].includes(rank.difficulty));
+    assert.ok(rank.stars >= last, `${machine.id} is out of order`);
+    last = rank.stars;
+  }
+  assert.deepEqual(rankOf({ id: 'bare' }), { rarity: 'Common', stars: 1, difficulty: 'Easy' });
+});
+
+test('rarity shows before paying: title, machine list, win dialog and shelf', () => {
+  const doc = createMockDocument();
+  const rankEl = createMockElement('span', { id: 'machine-rank' });
+  const starsEl = createMockElement('span', { id: 'win-banner-stars' });
+  const find = doc.getElementById.bind(doc);
+  const extra = {
+    'machine-rank': rankEl,
+    'win-banner-stars': starsEl,
+    'btn-machine-name': createMockElement('button'),
+    'machine-list': createMockElement('div'),
+  };
+  doc.getElementById = (id) => extra[id] ?? find(id);
+  const ui = createUI({}, { document: doc });
+  const filled = (html) => (html.match(/star is-on/g) ?? []).length;
+  const top = MACHINES[MACHINES.length - 1];
+  const rank = rankOf(top);
+
+  ui.updateMachines(MACHINES, top.id);
+  assert.equal(filled(rankEl.innerHTML), rank.stars);
+  assert.ok(rankEl.innerHTML.includes(rank.rarity) && rankEl.innerHTML.includes(rank.difficulty));
+  const label = doc.getElementById('btn-machine-name').getAttribute('aria-label');
+  assert.ok(label.includes(`${rank.rarity}, ${rank.stars} of 4 stars, ${rank.difficulty}`), label);
+
+  const row = () => doc.getElementById('machine-list').children[MACHINES.length - 1];
+  assert.match(row().getAttribute('aria-label'), /Not won yet/);
+  ui.updateEconomy(null, [{ ...top.catalog[0], won: true, count: 2 }]);
+  assert.match(row().getAttribute('aria-label'), /On your shelf \u00d72/);
+  const card = doc.getElementById('trophy-grid').children[0];
+  assert.equal(card.getAttribute('data-rarity'), top.catalog[0].rarity);
+
+  ui.showWinBanner(top.catalog[0], {});
+  assert.equal(filled(starsEl.innerHTML), rank.stars);
+  assert.equal(doc.getElementById('win-banner-rarity').textContent, rank.rarity);
+  ui.hideWinBanner?.();
+
+  const html = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
+  for (const id of ['ic-star', 'machine-rank', 'win-banner-stars']) assert.ok(html.includes(`id="${id}"`), id);
+  assert.match(html, /Operator setting[^<]*changes the odds/);
 });

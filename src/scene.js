@@ -702,11 +702,93 @@ export function createArcadeScene(canvas) {
   const confettiGeo = new THREE.PlaneGeometry(0.065, 0.04);
   const confettiMats = [0, 1, 2].map(() => new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
   const confettiPool = [];
-  for (let i = 0; i < 52; i++) {
+  // the last 32 only fly for Super and Ultra Rare wins
+  for (let i = 0; i < 84; i++) {
     const mesh = new THREE.Mesh(confettiGeo, confettiMats[i % 3]);
     mesh.visible = false;
     scene.add(mesh);
     confettiPool.push({ mesh, vel: new THREE.Vector3(), rot: new THREE.Vector3(), life: 0 });
+  }
+
+  // --- rarity trim on the marquee: stars one side, the word the other, metal for the rarer ---
+  const TRIM_METAL = [null, '#e3e7ee', '#f0c75e', '#f0c75e'];
+  const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const trimPlane = (texture) => {
+    const faces = [
+      [CABINET.width + 0.04, 0.36, 0, CABINET.halfD + 0.148, 0],
+      ...[1, -1].map((s) => [CABINET.depth + 0.04, 0.36 * ((CABINET.depth + 0.04) / (CABINET.width + 0.04)), s * (CABINET.halfW + 0.158), 0, s * Math.PI / 2]),
+    ];
+    const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false, depthWrite: false });
+    for (const [w, h, x, z, ry] of faces) {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
+      mesh.position.set(x, CABINET.height + 0.3, z);
+      mesh.rotation.y = ry;
+      mesh.visible = false;
+      scene.add(mesh);
+      (material.userData.meshes ??= []).push(mesh);
+    }
+    return material;
+  };
+  const showTrim = (material, on) => material.userData.meshes.forEach((m) => { m.visible = on; });
+  const trim = trimPlane(null);
+  // a soft light that runs along the gold on the top machine
+  const shimmerMap = canvasTexture(256, 32, (c, w, h) => {
+    const g = c.createLinearGradient(w * 0.35, 0, w * 0.65, h);
+    g.addColorStop(0, 'rgba(255,255,255,0)');
+    g.addColorStop(0.5, 'rgba(255,250,225,0.55)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, h);
+  });
+  shimmerMap.wrapS = THREE.RepeatWrapping;
+  const shimmer = trimPlane(shimmerMap);
+  let trimStars = 0;
+
+  function starPath(c, x, y, r) {
+    c.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+      const d = i % 2 ? r * 0.48 : r;
+      c.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
+    }
+    c.closePath();
+  }
+
+  function trimTexture({ rarity, stars }) {
+    return canvasTexture(1024, 150, (c, w, h) => {
+      const metal = TRIM_METAL[stars - 1];
+      if (metal) {
+        c.strokeStyle = metal;
+        c.lineWidth = 10;
+        c.strokeRect(5, 5, w - 10, h - 20);
+        if (stars > 2) {
+          c.lineWidth = 3;
+          c.strokeRect(21, 19, w - 42, h - 48);
+        }
+      }
+      c.fillStyle = c.strokeStyle = '#fffaf0';
+      c.lineWidth = 3;
+      c.lineJoin = 'round';
+      for (let i = 0; i < 4; i++) {
+        starPath(c, 52 + i * 40, 68, 20);
+        if (i < stars) c.fill();
+        else c.stroke();
+      }
+      const words = rarity.toUpperCase().split(' ');
+      c.font = `900 ${words.length > 1 ? 34 : 36}px system-ui, sans-serif`;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      words.forEach((word, i) => c.fillText(word, w - 112, 68 + (i - (words.length - 1) / 2) * 36, 156));
+    });
+  }
+
+  function setTrim(rank) {
+    trimStars = rank?.stars ?? 0;
+    trim.map?.dispose();
+    trim.map = rank ? trimTexture(rank) : null;
+    trim.needsUpdate = true;
+    showTrim(trim, Boolean(rank));
+    showTrim(shimmer, trimStars === 4 && !calm);
   }
 
   const accentColor = new THREE.Color();
@@ -839,8 +921,9 @@ export function createArcadeScene(canvas) {
   }
 
   // --- theming ------------------------------------------------------------
-  function setMachine(machine) {
+  function setMachine(machine, rank = null) {
     if (!machine) return;
+    setTrim(rank);
     for (const id of [...prizeMeshes.keys()]) removePrize(id);
     releasePrizeGpu();
     accentColor.set(machine.theme.accent);
@@ -860,9 +943,9 @@ export function createArcadeScene(canvas) {
   let celebrationTimer = 0;
   let elapsed = 0;
 
-  function triggerWinCelebration(duration = 4.2) {
+  function triggerWinCelebration(duration = 4.2, stars = 1) {
     celebrationTimer = duration;
-    for (const c of confettiPool) {
+    for (const c of confettiPool.slice(0, stars >= 3 ? confettiPool.length : 52)) {
       c.mesh.visible = true;
       c.mesh.position.set(chute.centerX + (Math.random() - 0.5) * 0.45, 0.15 + Math.random() * 0.2, chute.centerZ + (Math.random() - 0.5) * 0.45);
       c.vel.set((Math.random() - 0.5) * 2.4, 2.6 + Math.random() * 2.1, (Math.random() - 0.5) * 2.2);
@@ -872,6 +955,7 @@ export function createArcadeScene(canvas) {
   }
 
   function updateEffects(dt) {
+    if (trimStars === 4) shimmerMap.offset.x = 1 - ((elapsed * 0.22) % 1);
     for (const c of confettiPool) {
       if (c.life <= 0) continue;
       c.life -= dt;

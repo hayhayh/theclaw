@@ -11,36 +11,37 @@
         "imports": {
           "three": "https://esm.sh/three@0.170.0",
           "cannon-es": "https://esm.sh/cannon-es@0.20.0",
-          "./src/audio.js": "./src/audio.js?v=2.0.11",
-          "./src/config.js": "./src/config.js?v=2.0.11",
-          "./src/coulombSolver.js": "./src/coulombSolver.js?v=2.0.11",
-          "./src/economy.js": "./src/economy.js?v=2.0.11",
-          "./src/machines.js": "./src/machines.js?v=2.0.11",
-          "./src/payout.js": "./src/payout.js?v=2.0.11",
-          "./src/physics.js": "./src/physics.js?v=2.0.11",
-          "./src/plushShapes.js": "./src/plushShapes.js?v=2.0.11",
-          "./src/replay.js": "./src/replay.js?v=2.0.11",
-          "./src/replayVideo.js": "./src/replayVideo.js?v=2.0.11",
-          "./src/scene.js": "./src/scene.js?v=2.0.11",
-          "./src/stateMachine.js": "./src/stateMachine.js?v=2.0.11",
-          "./src/ui.js": "./src/ui.js?v=2.0.11",
-          "./src/scene/balls.js": "./src/scene/balls.js?v=2.0.11",
-          "./src/scene/cabinet.js": "./src/scene/cabinet.js?v=2.0.11",
-          "./src/scene/claw.js": "./src/scene/claw.js?v=2.0.11",
-          "./src/scene/hall.js": "./src/scene/hall.js?v=2.0.11",
-          "./src/scene/plush.js": "./src/scene/plush.js?v=2.0.11",
-          "./src/scene/plushMaterial.js": "./src/scene/plushMaterial.js?v=2.0.11",
-          "./src/scene/sdf.js": "./src/scene/sdf.js?v=2.0.11",
-          "./src/scene/species.js": "./src/scene/species.js?v=2.0.11",
-          "./src/scene/util.js": "./src/scene/util.js?v=2.0.11"
+          "./src/audio.js": "./src/audio.js?v=2.0.12",
+          "./src/config.js": "./src/config.js?v=2.0.12",
+          "./src/coulombSolver.js": "./src/coulombSolver.js?v=2.0.12",
+          "./src/economy.js": "./src/economy.js?v=2.0.12",
+          "./src/machines.js": "./src/machines.js?v=2.0.12",
+          "./src/payout.js": "./src/payout.js?v=2.0.12",
+          "./src/physics.js": "./src/physics.js?v=2.0.12",
+          "./src/plushShapes.js": "./src/plushShapes.js?v=2.0.12",
+          "./src/replay.js": "./src/replay.js?v=2.0.12",
+          "./src/replayVideo.js": "./src/replayVideo.js?v=2.0.12",
+          "./src/scene.js": "./src/scene.js?v=2.0.12",
+          "./src/stateMachine.js": "./src/stateMachine.js?v=2.0.12",
+          "./src/ui.js": "./src/ui.js?v=2.0.12",
+          "./src/scene/balls.js": "./src/scene/balls.js?v=2.0.12",
+          "./src/scene/cabinet.js": "./src/scene/cabinet.js?v=2.0.12",
+          "./src/scene/claw.js": "./src/scene/claw.js?v=2.0.12",
+          "./src/scene/hall.js": "./src/scene/hall.js?v=2.0.12",
+          "./src/scene/plush.js": "./src/scene/plush.js?v=2.0.12",
+          "./src/scene/plushMaterial.js": "./src/scene/plushMaterial.js?v=2.0.12",
+          "./src/scene/sdf.js": "./src/scene/sdf.js?v=2.0.12",
+          "./src/scene/species.js": "./src/scene/species.js?v=2.0.12",
+          "./src/scene/util.js": "./src/scene/util.js?v=2.0.12"
         }
       }
     </script>
-    <link rel="stylesheet" href="./style.css?v=2.0.11" />
+    <link rel="stylesheet" href="./style.css?v=2.0.12" />
   </head>
   <body>
     <!-- One icon set: 24 px grid, one stroke weight. -->
     <svg width="0" height="0" class="icon-defs" aria-hidden="true">
+      <symbol id="ic-star" viewBox="0 0 24 24"><path d="M12 3.500l2.600 5.400 5.900.8-4.300 4.100 1.100 5.900-5.300-2.900-5.300 2.900 1.100-5.900-4.300-4.100 5.900-.8Z" /></symbol>
       <symbol id="ic-right" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6" /></symbol>
       <symbol id="ic-back" viewBox="0 0 24 24"><path d="M12 20V5M6 11l6-6 6 6" /></symbol>
       <symbol id="ic-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="1.5" /></symbol>
@@ -71,6 +72,7 @@
           <span id="machine-title" class="machine-title">
             <span id="machine-name" class="machine-name" data-testid="machine-name"></span>
             <span id="machine-jp" class="machine-jp" data-testid="machine-jp" lang="ja"></span>
+            <span id="machine-rank" class="machine-rank" data-testid="machine-rank"></span>
           </span>
         </button>
         <button id="btn-machine-next" class="machine-step" data-testid="btn-machine-next" type="button" aria-label="Next machine"><svg class="ic" aria-hidden="true"><use href="#ic-next" /></svg></button>
@@ -189,6 +191,7 @@
           <button id="btn-close-machines" class="close-btn" data-testid="btn-close-machines" type="button" aria-label="Close machine list"><svg class="ic" aria-hidden="true"><use href="#ic-close" /></svg></button>
         </div>
         <div id="machine-list" class="machine-list" data-testid="machine-list"></div>
+        <p class="rank-note">Easier first. Stars rank these machines against each other. The Operator setting (Generous, Standard, Brutal) changes the odds too.</p>
       </div>
     </div>
 
@@ -205,6 +208,7 @@
           <span id="win-banner-name" class="win-name" data-testid="win-banner-name"></span>
           <span class="win-sub">
             <span id="win-banner-jp" data-testid="win-banner-jp" lang="ja"></span>
+            <span id="win-banner-stars" class="win-stars"></span>
             <span id="win-banner-rarity" class="rarity" data-testid="win-banner-rarity"></span>
           </span>
           <div class="win-progress">
@@ -308,6 +312,6 @@
       </div>
     </aside>
 
-    <script type="module" src="./main.js?v=2.0.11"></script>
+    <script type="module" src="./main.js?v=2.0.12"></script>
   </body>
 </html>

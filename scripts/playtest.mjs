@@ -327,6 +327,23 @@ async function selectFromHud(page, id) {
   await advance(page, 0.5, true);
 }
 
+// The rarity mark is on screen before paying, and the list carries it for every machine.
+async function rarityShown(page) {
+  return game(page, () => {
+    const mark = document.getElementById('machine-rank');
+    const box = mark.getBoundingClientRect();
+    const belt = document.getElementById('machine-picker').getBoundingClientRect();
+    const rows = [...document.querySelectorAll('.machine-option')];
+    return {
+      text: mark.textContent,
+      stars: mark.querySelectorAll('.star.is-on').length,
+      inBelt: box.height > 0 && box.top >= belt.top - 0.5 && box.bottom <= belt.bottom + 0.5 && box.left >= belt.left && box.right <= belt.right,
+      rows: rows.length,
+      rowsMarked: rows.filter((r) => r.querySelector('.rank-word')?.textContent && r.querySelector('.star.is-on')).length,
+    };
+  });
+}
+
 async function run(kind, browser, url) {
   const errors = [];
   const checks = {};
@@ -346,6 +363,8 @@ async function run(kind, browser, url) {
       mode: window.__GAME__.getPayoutStatus().mode,
       yen: window.__GAME__.getEconomy().yen,
     }));
+    const rarity = await rarityShown(page);
+    check('rarityShownBeforePaying', rarity.inBelt && rarity.stars >= 1 && rarity.rows === rarity.rowsMarked && rarity.rows > 1, rarity);
     check('startsIdleOnDefaultArcade', start.state === 'IDLE' && start.machine === DEFAULT_MACHINE_ID && start.mode === 'arcade', start);
     // the rest of the run plays the bear
     await game(page, () => window.__GAME__.selectMachine('kuma'));

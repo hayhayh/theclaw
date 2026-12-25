@@ -19,6 +19,10 @@
   --accent-hi: #eeb3b5;
   --accent-lo: #b06165;
 
+  /* trim metals for rarer prizes, never for text */
+  --metal-silver: #b9c0ca;
+  --metal-gold: #d6a634;
+
   /* type 11 13 15 18 24, space 4 8 12 16 24 */
   --t1: 0.6875rem;
   --t2: 0.8125rem;
@@ -214,6 +218,129 @@ p {
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* ---------- Rarity marks: stars and a word, the same everywhere ---------- */
+.machine-picker .machine-jp {
+  display: none; /* the name in Japanese is on the marquee */
+}
+
+.machine-current {
+  container-type: inline-size;
+}
+
+.machine-rank {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--t1);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.rank-level {
+  padding-left: 5px;
+  border-left: 1px solid currentColor;
+  font-weight: 600;
+}
+
+.stars {
+  display: inline-flex;
+  gap: 1px;
+}
+
+.star {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+}
+
+.star.is-on {
+  fill: currentColor;
+}
+
+/* a long name shortens at its end instead of being cut on both sides */
+.machine-title {
+  min-width: 0;
+}
+
+.machine-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@container (max-width: 178px) {
+  .machine-current .machine-name {
+    font-size: var(--t2);
+  }
+
+  .machine-current .rank-level {
+    display: none;
+  }
+
+  .machine-current .star {
+    width: 9px;
+    height: 9px;
+  }
+}
+
+.win-stars .star {
+  width: 15px;
+  height: 15px;
+}
+
+.win-stars .stars,
+.win-stars {
+  vertical-align: middle;
+}
+
+.win-banner[data-rarity="Rare"] .win-bay {
+  box-shadow: inset 0 0 0 4px var(--metal-silver);
+}
+
+.win-banner[data-rarity="Super Rare"] .win-bay,
+.win-banner[data-rarity="Ultra Rare"] .win-bay {
+  box-shadow: inset 0 0 0 4px var(--metal-gold), inset 0 0 0 7px var(--accent), inset 0 0 0 9px var(--metal-gold);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .win-banner[data-rarity="Ultra Rare"] .win-bay::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(105deg, transparent 40%, color-mix(in srgb, var(--shell-hi) 55%, transparent) 50%, transparent 60%) no-repeat;
+    background-size: 300% 100%;
+    animation: rarity-shimmer 2.6s linear infinite;
+  }
+}
+
+@keyframes rarity-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: 0% 0; }
+}
+
+.trophy-card.is-won[data-rarity="Rare"] {
+  box-shadow: 0 0 0 2px var(--metal-silver);
+}
+
+.trophy-card.is-won[data-rarity="Super Rare"],
+.trophy-card.is-won[data-rarity="Ultra Rare"] {
+  box-shadow: 0 0 0 2px var(--metal-gold);
+}
+
+.trophy-card.is-won[data-rarity="Ultra Rare"] {
+  box-shadow: 0 0 0 2px var(--metal-gold), 0 0 0 4px var(--shell), 0 0 0 5px var(--metal-gold);
+}
+
+.trophy-tags {
+  flex-wrap: wrap;
+  align-items: center;
 }
 
 body[data-turn="active"] .machine-step {
@@ -762,11 +889,11 @@ body[data-zoomed="true"] .side-inset {
   font-size: var(--t1);
 }
 
-/* ---------- Row of machines ---------- */
+/* ---------- Ladder of machines, easier first ---------- */
 .machine-list {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px 0;
+  grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
+  gap: 4px 8px;
   min-height: 0;
   overflow-y: auto;
   padding-bottom: 4px;
@@ -774,16 +901,18 @@ body[data-zoomed="true"] .side-inset {
 
 .machine-option {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 8px 2px;
+  gap: 12px;
+  min-height: 62px;
+  padding: 5px 8px;
   border-radius: var(--radius);
+  text-align: left;
 }
 
 .machine-cabinet {
   display: block;
-  width: 64px;
+  flex: none;
+  width: 36px;
 }
 
 .machine-cabinet svg {
@@ -791,11 +920,28 @@ body[data-zoomed="true"] .side-inset {
   width: 100%;
 }
 
+.machine-option-info {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+}
+
 .machine-option-name {
-  font-size: var(--t1);
+  font-size: var(--t3);
   line-height: 1.2;
-  font-weight: 600;
-  text-align: center;
+  font-weight: 700;
+}
+
+.machine-option-won {
+  font-size: var(--t1);
+  color: var(--ink-soft);
+}
+
+.rank-note {
+  font-size: var(--t1);
+  line-height: 1.35;
+  color: var(--ink-soft);
 }
 
 .machine-option[aria-current="true"] {
@@ -1436,11 +1582,6 @@ body[data-zoomed="true"] .side-inset {
     padding-right: 24px;
   }
 
-  .machine-list {
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    padding-bottom: 12px;
-  }
-
   .win-bay {
     margin: 0 -24px;
   }
@@ -1661,10 +1802,6 @@ body[data-zoomed="true"] .side-inset {
 
   .panel-body {
     gap: 14px;
-  }
-
-  .machine-list {
-    grid-template-columns: repeat(7, minmax(0, 1fr));
   }
 
   /* Prize on the left, words and keys on the right */

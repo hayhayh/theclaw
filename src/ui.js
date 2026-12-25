@@ -56,6 +56,31 @@ function renderPrizeSvg(item) {
   return `<svg class="glyph" viewBox="0 0 28 28" aria-hidden="true">${GLYPHS[glyphKey(item)]}</svg>`;
 }
 
+// The rarity ladder, read from the prize data. Stars rank the machines against each other.
+export const RARITIES = Object.freeze(['Common', 'Rare', 'Super Rare', 'Ultra Rare']);
+const DIFFICULTY_WORDS = Object.freeze(['Easy', 'Medium', 'Hard']);
+
+export function rarityStars(rarity) {
+  return Math.max(0, RARITIES.indexOf(rarity)) + 1;
+}
+
+export function rankOf(machine) {
+  const prizes = machine?.catalog?.length ? machine.catalog : [{}];
+  const stars = Math.min(...prizes.map((p) => rarityStars(p.rarity)));
+  const difficulty = stars === RARITIES.length ? 'Very hard' : DIFFICULTY_WORDS[(machine?.tier ?? stars) - 1] ?? 'Hard';
+  return { rarity: RARITIES[stars - 1], stars, difficulty };
+}
+
+// Filled and outlined stars, so the count reads without colour.
+function renderStars(count) {
+  const star = (_, i) => `<svg class="star${i < count ? ' is-on' : ''}" viewBox="0 0 24 24"><use href="#ic-star" /></svg>`;
+  return `<span class="stars" aria-hidden="true">${RARITIES.map(star).join('')}</span>`;
+}
+
+function renderRank({ rarity, stars, difficulty }) {
+  return `${renderStars(stars)}<span class="rank-word">${rarity}</span><span class="rank-level">${difficulty}</span>`;
+}
+
 // A small front view of one machine, painted in its own colour.
 function renderCabinetSvg(machine) {
   const accent = machine.theme?.accent ?? DEFAULT_ACCENT;
@@ -312,6 +337,7 @@ export function createUI(callbacks = {}, options = {}) {
   const winBannerName = doc.getElementById('win-banner-name');
   const winBannerJp = doc.getElementById('win-banner-jp');
   const winBannerRarity = doc.getElementById('win-banner-rarity');
+  const winBannerStars = doc.getElementById('win-banner-stars');
   const winBannerEmblem = doc.getElementById('win-banner-emblem');
   const winBannerStatus = doc.getElementById('win-banner-status');
   const winBannerProgressFill = doc.getElementById('win-banner-progress-fill');
@@ -350,6 +376,7 @@ export function createUI(callbacks = {}, options = {}) {
   const btnMachineName = doc.getElementById('btn-machine-name');
   const machineName = doc.getElementById('machine-name');
   const machineJp = doc.getElementById('machine-jp');
+  const machineRank = doc.getElementById('machine-rank');
   const machineSheet = doc.getElementById('machine-sheet');
   const machineBackdrop = doc.getElementById('machine-backdrop');
   const btnCloseMachines = doc.getElementById('btn-close-machines');
@@ -821,6 +848,18 @@ export function createUI(callbacks = {}, options = {}) {
     if (next) chooseMachine(next.id);
   }
 
+  // The shelf counts prizes, so this says what is on it for this machine.
+  function wonText(machine) {
+    const ids = (machine.catalog ?? []).map((p) => p.id);
+    const counts = ids.map((id) => lastPrizeCounts.get(id) ?? 0);
+    if (ids.length > 1) return `${counts.filter((n) => n > 0).length} of ${ids.length} on your shelf`;
+    return counts[0] > 0 ? `On your shelf \u00d7${counts[0]}` : 'Not won yet';
+  }
+
+  function renderMachineList() {
+    machineList?.replaceChildren?.(...machines.map(createMachineOption));
+  }
+
   function createMachineOption(machine) {
     const btn = doc.createElement('button');
     btn.classList.add('machine-option');
@@ -836,8 +875,23 @@ export function createUI(callbacks = {}, options = {}) {
     name.classList.add('machine-option-name');
     name.textContent = machine.name;
 
+    const info = doc.createElement('span');
+    info.classList.add('machine-option-info');
+    const rank = rankOf(machine);
+    const marks = doc.createElement('span');
+    marks.classList.add('machine-rank');
+    marks.innerHTML = renderRank(rank);
+    const won = doc.createElement('span');
+    won.classList.add('machine-option-won');
+    won.textContent = wonText(machine);
+    info.appendChild(name);
+    info.appendChild(marks);
+    info.appendChild(won);
+
+    btn.setAttribute('data-stars', String(rank.stars));
+    btn.setAttribute('aria-label', `${machine.name}. ${rank.rarity}, ${rank.stars} of 4 stars, ${rank.difficulty}. ${won.textContent}`);
     btn.appendChild(cabinet);
-    btn.appendChild(name);
+    btn.appendChild(info);
     btn.addEventListener('click', () => {
       closeSheet(machineSheet, btnMachineName);
       chooseMachine(machine.id);
@@ -877,8 +931,13 @@ export function createUI(callbacks = {}, options = {}) {
     if (machineJp) machineJp.textContent = current?.jpName ?? '';
     applyAccent(current?.theme?.accent);
     slideTitle(previousId, currentMachineId);
-    btnMachineName?.setAttribute('aria-label', `Machine: ${current?.name ?? ''}. Show all machines`);
-    machineList?.replaceChildren?.(...machines.map(createMachineOption));
+    const rank = rankOf(current);
+    if (machineRank) {
+      machineRank.innerHTML = current ? renderRank(rank) : '';
+      machineRank.setAttribute('data-stars', String(rank.stars));
+    }
+    btnMachineName?.setAttribute('aria-label', `Machine: ${current?.name ?? ''}. ${rank.rarity}, ${rank.stars} of 4 stars, ${rank.difficulty}. Show all machines`);
+    renderMachineList();
     syncMachineButtons();
   }
 
@@ -918,6 +977,7 @@ export function createUI(callbacks = {}, options = {}) {
     if (won) card.setAttribute('type', 'button');
     card.classList.add('trophy-card', won ? 'is-won' : 'is-locked');
     card.setAttribute('data-prize-id', item.id);
+    card.setAttribute('data-rarity', item.rarity ?? 'Common');
     if (won && selectedTrophyId === item.id) {
       card.classList.add('is-selected');
     }
@@ -954,6 +1014,9 @@ export function createUI(callbacks = {}, options = {}) {
     const rarity = doc.createElement('span');
     rarity.classList.add('rarity');
     rarity.textContent = item.rarity ?? 'Common';
+    const stars = doc.createElement('span');
+    stars.innerHTML = renderStars(rarityStars(item.rarity));
+    tags.appendChild(stars);
     if (won) tags.appendChild(rarity);
 
     if (won && item.count > 0) {
@@ -993,6 +1056,8 @@ export function createUI(callbacks = {}, options = {}) {
       lastPrizeCounts = new Map(
         trophyShelf.map((item) => [item.id, item.count ?? (item.won ? 1 : 0)]),
       );
+      renderMachineList();
+      syncMachineButtons();
 
       if (trophyBadge) trophyBadge.textContent = `${wonCount}/${total}`;
       if (trophyProgress) trophyProgress.textContent = `${wonCount} / ${total} collected`;
@@ -1069,6 +1134,7 @@ export function createUI(callbacks = {}, options = {}) {
     if (winBannerRarity) {
       winBannerRarity.textContent = rarity;
     }
+    if (winBannerStars) winBannerStars.innerHTML = renderStars(rarityStars(rarity));
     if (winBannerEmblem) {
       winBannerEmblem.innerHTML = renderPrizeSvg(prize);
     }
