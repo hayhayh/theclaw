@@ -60,7 +60,25 @@ export function cone(a, b, ra, rb, k = 0, flat = [1, 1, 1]) {
 }
 
 // `lump` = { amp, size } makes the stuffing a little uneven, like a real toy.
-export function createField(prims, grooves = [], lump = null) {
+// `limit` spheres are the colliders: the skin is trimmed to within OVERHANG of their union,
+// so the claw and the walls never pass through what the player sees.
+const OVERHANG = 0.022;
+// the creases between spheres are filled by up to a quarter of this, or a toy looks like beads
+const FILL = 0.12;
+
+// distance to the colliders, creases filled
+export function reach(limit, x, y, z) {
+  let u = 1e9;
+  for (let i = 0; i < limit.length; i++) {
+    const c = limit[i].p;
+    const e = len3(x - c[0], y - c[1], z - c[2]) - limit[i].r;
+    const h = Math.max(FILL - Math.abs(u - e), 0) / FILL;
+    u = Math.min(u, e) - h * h * FILL * 0.25;
+  }
+  return u;
+}
+
+export function createField(prims, grooves = [], lump = null, limit = null) {
   const wave = lump ? (Math.PI * 2) / lump.size : 0;
   return (x, y, z) => {
     let d = 1e9;
@@ -80,6 +98,11 @@ export function createField(prims, grooves = [], lump = null) {
     // only near the skin, the far field is never drawn
     if (lump && d < lump.size && d > -lump.size) {
       d += lump.amp * Math.sin(x * wave + 1.3 + Math.sin(y * wave * 0.7)) * Math.sin(y * wave * 0.9 + 4.1) * Math.sin(z * wave * 1.1 + 2.2);
+    }
+    if (limit) {
+      const u = reach(limit, x, y, z) - OVERHANG;
+      const h = Math.max(0.03 - Math.abs(d - u), 0) / 0.03;
+      d = Math.max(d, u) + h * h * 0.0075;
     }
     return d;
   };

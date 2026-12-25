@@ -1,7 +1,7 @@
 // Our cabinet: off-white moulded shell, ink and metal neutrals, one accent from the machine theme.
 import * as THREE from 'three';
 import { CABINET } from '../config.js';
-import { canvasTexture, createBatch } from './util.js';
+import { canvasTexture, createBatch, merge } from './util.js';
 import { displayPlush, isPlush } from './plush.js';
 
 export const WARM_WHITE = '#ffedcf';
@@ -356,24 +356,53 @@ export function createCabinet(scene, mats) {
   const railY = CABINET.gantry.railY;
   for (const s of [-1, 1]) rail(0.022, depth - 0.12, s * (halfW - 0.08), railY, 0, [Math.PI / 2, 0, 0]);
 
-  // two display shelves above the back ramp
-  const shelfAcrylic = new THREE.MeshStandardMaterial({ color: '#eef1f1', roughness: 0.12, transparent: true, opacity: 0.55 });
-  const shelfDepth = 0.24;
+  // Display case behind a window in the back wall. All of it starts 6 cm behind the
+  // playfield's back limit, so no part of the claw can reach a shelf or a shelf toy.
   const firstShelf = backRise + 0.15;
   const rowHeight = (railY - 0.04 - firstShelf) / 2;
   const shelves = [firstShelf, firstShelf + rowHeight];
+  const win = { x: halfW - 0.05, y0: firstShelf - 0.05, y1: railY - 0.02 };
+  const caseFront = -halfD - 0.06;
+  const caseBack = caseFront - 0.44;
+  const shelfAcrylic = new THREE.MeshStandardMaterial({ color: '#eef1f1', roughness: 0.12, transparent: true, opacity: 0.55 });
+  const caseLength = caseFront - caseBack;
+  const caseZ = (caseFront + caseBack) / 2;
   for (const y of shelves) {
-    box(shelfAcrylic, width - 0.08, 0.022, shelfDepth, 0, y, -halfD + shelfDepth / 2);
-    rail(0.008, width - 0.08, 0, y + 0.06, -halfD + shelfDepth, [0, 0, Math.PI / 2]);
+    box(shelfAcrylic, win.x * 2, 0.022, caseLength, 0, y, caseZ);
+    rail(0.008, win.x * 2, 0, y + 0.04, caseFront - 0.008, [0, 0, Math.PI / 2]);
   }
+  // shell round the case, from the back of the wall panel
+  const shellFront = -halfD - 0.074;
+  const shellLength = shellFront - caseBack + 0.03;
+  for (const y of [win.y0 - 0.015, win.y1 + 0.015]) box(shell, win.x * 2 + 0.06, 0.03, shellLength, 0, y, shellFront - shellLength / 2);
+  for (const x of [-win.x - 0.015, win.x + 0.015]) box(shell, 0.03, win.y1 - win.y0, 0.04, x, (win.y0 + win.y1) / 2, caseBack - 0.01);
+  box(led, win.x * 2 - 0.1, 0.012, 0.03, 0, win.y1 - 0.006, caseFront - 0.04);
 
   const built = batch.build(group, { receive: true });
   built.get(led).receiveShadow = false;
 
   // --- textured, theme dependent surfaces --------------------------------
   const backMat = new THREE.MeshStandardMaterial({ roughness: 0.65 });
-  const backPanel = new THREE.Mesh(new THREE.BoxGeometry(width + 0.08, height + 0.08, 0.06), backMat);
-  backPanel.position.set(0, height / 2, -halfD - 0.045);
+  // the back wall, with the window of the display case cut out of it
+  const wallW = width + 0.08, wallH = height + 0.08;
+  const wallPiece = (x0, x1, y0, y1, z, t) => {
+    const geo = new THREE.BoxGeometry(x1 - x0, y1 - y0, t).translate((x0 + x1) / 2, (y0 + y1) / 2, z);
+    // one picture across all the pieces
+    const at = geo.attributes.position, uv = geo.attributes.uv;
+    for (let i = 0; i < at.count; i++) uv.setXY(i, at.getX(i) / wallW + 0.5, (at.getY(i) + 0.04) / wallH);
+    return geo;
+  };
+  const panelZ = -halfD - 0.045;
+  const backPanel = new THREE.Mesh(
+    merge([
+      wallPiece(-wallW / 2, wallW / 2, -0.04, win.y0, panelZ, 0.06),
+      wallPiece(-wallW / 2, wallW / 2, win.y1, height + 0.04, panelZ, 0.06),
+      wallPiece(-wallW / 2, -win.x, win.y0, win.y1, panelZ, 0.06),
+      wallPiece(win.x, wallW / 2, win.y0, win.y1, panelZ, 0.06),
+      wallPiece(-win.x, win.x, win.y0, win.y1, caseBack - 0.02, 0.02),
+    ]),
+    backMat
+  );
   backPanel.receiveShadow = true;
   group.add(backPanel);
 
@@ -408,6 +437,11 @@ export function createCabinet(scene, mats) {
   glass(width, height, 0, halfD + 0.03, 0);
   const rightGlass = glass(depth, height, halfW + 0.02, 0, Math.PI / 2);
   glass(depth, height, -halfW - 0.02, 0, -Math.PI / 2);
+  // glass ends on the display case, so the side view sees into it
+  for (const s of [-1, 1]) {
+    const end = glass(caseLength, win.y1 - win.y0, s * (win.x + 0.015), caseZ, (s * Math.PI) / 2);
+    end.position.y = (win.y0 + win.y1) / 2;
+  }
 
   // marquee chase bulbs share two materials so they alternate
   const bulbMats = [0, 1].map(() => new THREE.MeshStandardMaterial({ color: '#fff6e4', emissive: WARM_WHITE, emissiveIntensity: 0.6 }));
@@ -478,9 +512,9 @@ export function createCabinet(scene, mats) {
       return { ...look, bb, yaw, w: fw, h, slots: [] };
     });
     const span = width - 0.14;
-    // room above a shelf, and how deep a toy may be before it is flattened against the wall
+    // room above a shelf and front to back inside the case
     const tall = rowHeight - 0.06;
-    const deep = 0.32;
+    const deep = caseLength - 0.02;
     const dummy = new THREE.Object3D();
     const flat = new THREE.Matrix4();
     let n = 0;
@@ -491,7 +525,9 @@ export function createCabinet(scene, mats) {
       const slot = span / count;
       for (let i = 0; i < count; i++, n++) {
         const l = looks[n % looks.length];
-        const fit = Math.min(1, tall / l.h, (slot * 0.98) / l.w);
+        // shrink rather than flatten: a copy is squeezed front to back by 15% at most
+        const thick = l.bb.max.z - l.bb.min.z + l.w * 0.1;
+        const fit = Math.min(1, tall / l.h, (slot * 0.98) / l.w, deep / (thick * 0.85));
         const yaw = l.yaw + ((n % 3) - 1) * 0.1;
         const x = -span / 2 + (i + 0.5) * slot;
         dummy.position.set(0, 0, 0);
@@ -503,7 +539,8 @@ export function createCabinet(scene, mats) {
         const squeeze = Math.min(1, deep / size.z);
         flat.makeScale(1, 1, squeeze);
         const m = dummy.matrix.clone().premultiply(flat);
-        m.setPosition(x - centre.x, y + 0.012 - turned.min.y, -halfD + 0.09 - centre.z * squeeze);
+        const z = caseFront - 0.014 - (size.z * squeeze) / 2;
+        m.setPosition(x - centre.x, y + 0.012 - turned.min.y, z - centre.z * squeeze);
         l.slots.push(m);
       }
     });

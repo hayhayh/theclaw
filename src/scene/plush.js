@@ -1,7 +1,7 @@
 // Builds plush meshes (with geometry and materials cached per prize).
 import * as THREE from 'three';
 import { getPlushShape } from '../plushShapes.js';
-import { createField, polygonise } from './sdf.js';
+import { createField, polygonise, reach } from './sdf.js';
 import { designPlush } from './species.js';
 import { createPlushMaterial } from './plushMaterial.js';
 import { merge, trimKit, xform } from './util.js';
@@ -34,16 +34,33 @@ function designFor(spec) {
 
 // Geometry in group-local space; `mpos` keeps model space for the fabric shader and
 // `trim` (rgb, kind) marks the vertices of sewn-on accessories.
-function mesh(prims, grooves, origin, cell, lump, trims = []) {
-  const skin = polygonise(createField(prims, grooves, lump), prims, cell);
-  const geo = withTrim(skin, trims);
+function mesh(prims, grooves, origin, cell, lump, limit, trims = []) {
+  const skin = polygonise(createField(prims, grooves, lump, limit), prims, cell);
+  const geo = withTrim(skin, trims, limit);
   geo.setAttribute('mpos', geo.attributes.position.clone());
   geo.translate(-origin[0], -origin[1], -origin[2]);
   geo.computeBoundingSphere();
   return geo;
 }
 
-function withTrim(skin, trims) {
+// accessories may not stand further than this off the colliders either
+const TRIM_REACH = 0.028;
+
+function tuck(v, i, limit) {
+  const x = v[i], y = v[i + 1], z = v[i + 2];
+  const over = reach(limit, x, y, z) - TRIM_REACH;
+  if (over <= 0) return;
+  const e = 0.004;
+  const g = [
+    reach(limit, x + e, y, z) - reach(limit, x - e, y, z),
+    reach(limit, x, y + e, z) - reach(limit, x, y - e, z),
+    reach(limit, x, y, z + e) - reach(limit, x, y, z - e),
+  ];
+  const l = Math.hypot(...g) || 1;
+  for (let a = 0; a < 3; a++) v[i + a] -= (g[a] / l) * over;
+}
+
+function withTrim(skin, trims, limit) {
   const pos = [...skin.attributes.position.array];
   const nor = [...skin.attributes.normal.array];
   const trim = new Array((pos.length / 3) * 4).fill(0);
@@ -59,6 +76,7 @@ function withTrim(skin, trims) {
     for (const i of t.geo.index.array) index.push(i + base);
     t.geo.dispose();
   }
+  if (limit) for (let i = skin.attributes.position.count * 3; i < pos.length; i += 3) tuck(pos, i, limit);
   const out = new THREE.BufferGeometry();
   out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
@@ -82,10 +100,10 @@ function piecesFor(d, cell, dressed = true) {
   let g = geometries.get(key);
   if (!g) {
     const trims = dressed ? trimsFor(d, cell > d.r * 0.15) : [];
-    g = [{ key: null, origin: d.com, geo: mesh(d.prims, d.grooves, d.com, cell, d.lump, trims) }];
+    g = [{ key: null, origin: d.com, geo: mesh(d.prims, d.grooves, d.com, cell, d.lump, d.limit, trims) }];
     for (const part of d.parts) {
       const src = d.shape.parts.find((p) => p.key === part.key);
-      g.push({ key: part.key, origin: src.pivot, geo: mesh(part.prims, [], src.pivot, cell, d.lump) });
+      g.push({ key: part.key, origin: src.pivot, geo: mesh(part.prims, [], src.pivot, cell, d.lump, part.limit) });
     }
     geometries.set(key, g);
   }

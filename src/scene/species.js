@@ -189,7 +189,7 @@ function bear(spec, shape, r) {
   }
   const grooves = [{ n: [1, 0, 0], o: B[0], w: 0.045 * r, depth: 0.028 * r }];
   const lump = { amp: 0.014 * r, size: 0.95 * r };
-  const f = createField(prims, grooves, lump);
+  const f = createField(prims, grooves, lump, shape.limit);
 
   const P = painter(r);
   const fur = '#c98a55', cream = '#fff0d8', pad = '#f2a296', nose = '#4a2418';
@@ -220,10 +220,10 @@ function bear(spec, shape, r) {
     const tip = surface(f, muzzle, [0, 0.34, 1]);
     T.ball(add(tip.p, mul(tip.n, 0.012 * r)), norm(add(tip.n, [0, 0, 1])), 0.11 * r, 0.075 * r, 0.06 * r, 'gloss', nose);
     T.band(neck, 0.075 * r, 0.022 * r, 'satin', ribbon, true);
-    const front = add(knot.p, [0, 0, 0.02 * r]);
+    const front = add(knot.p, [0, 0, 0.04 * r]);
     bow(T, front, [0, 0.05, 1], 0.3 * r, ribbon, ribbonDark);
     // gold heart charm under the knot
-    const charm = add(front, [0, -0.2 * r, 0.05 * r]);
+    const charm = add(front, [0, -0.2 * r, 0.06 * r]);
     if (!T.lo) T.torus(add(charm, [0, 0.085 * r, -0.01 * r]), [1, 0, 0.3], 0.035 * r, 0.012 * r, 'metal', GOLD, { seg: 10 });
     for (const s of [-1, 1]) T.ball(add(charm, [s * 0.033 * r, 0.018 * r, 0]), [0, 0, 1], 0.052 * r, 0.052 * r, 0.035 * r, 'metal', GOLD);
     T.cone(add(charm, [0, 0.005 * r, 0]), [0, -1, 0], 0.078 * r, 0.085 * r, 'metal', GOLD, 8);
@@ -278,7 +278,7 @@ function bunny(spec, shape, r) {
   for (const c of shape.support) prims.push(sphere(c.p, c.r * 0.94, 0.14 * r));
   const grooves = [{ n: [1, 0, 0], o: B[0], w: 0.045 * r, depth: 0.025 * r }];
   const lump = { amp: 0.012 * r, size: 0.9 * r };
-  const f = createField(prims, grooves, lump);
+  const f = createField(prims, grooves, lump, shape.limit);
 
   const P = painter(r);
   const white = '#fdeef2', satin = '#9d7ae4', satinDark = '#825cd0', rose = '#e2618c';
@@ -313,9 +313,9 @@ function bunny(spec, shape, r) {
       if (!T.lo || i % 2 === 0) T.ball(add(q.p, mul(q.n, 0.01 * r)), q.n, T.lo ? 0.17 * r : 0.11 * r, 0.11 * r, 0.035 * r, 'felt', '#ffffff', { w: 7, h: 4 });
     });
     T.band(neck, 0.07 * r, 0.026 * r, 'satin', satin, true);
-    const front = add(knot.p, [0, -0.02 * r, 0.07 * r]);
+    const front = add(knot.p, [0, -0.02 * r, 0.04 * r]);
     bow(T, front, [0, 0.05, 1], 0.33 * r, satin, satinDark);
-    const jewel = add(front, [0, 0, 0.1 * r]);
+    const jewel = add(front, [0, 0, 0.07 * r]);
     T.torus(jewel, [0, 0, 1], 0.082 * r, 0.024 * r, 'metal', GOLD);
     T.ball(jewel, [0, 0, 1], 0.075 * r, 0.075 * r, 0.05 * r, 'gloss', '#ff4f9a');
     T.ball(add(jewel, [0.024 * r, 0.028 * r, 0.048 * r]), [0, 0, 1], 0.02 * r, 0.02 * r, 0.008 * r, 'light', '#ffffff', { w: 7, h: 5 });
@@ -379,7 +379,7 @@ function penguin(spec, shape, r) {
   for (const c of shape.support) if (c.r > 0.3 * r) prims.push(sphere(c.p, c.r, 0.12 * r));
   const grooves = [{ n: [1, 0, 0], o: B[0], w: 0.045 * r, depth: 0.018 * r }];
   const lump = { amp: 0.012 * r, size: 1.0 * r };
-  const f = createField(prims, grooves, lump);
+  const f = createField(prims, grooves, lump, shape.limit);
 
   const P = painter(r);
   const white = '#fdf6ec', orange = '#ffb53c', knit = '#ef5d7c', cream = '#fff0da', silver = '#aad4ff';
@@ -460,7 +460,7 @@ function frog(spec, shape, r) {
   }
   const grooves = [];
   const lump = { amp: 0.012 * r, size: 1.1 * r };
-  const f = createField(prims, grooves, lump);
+  const f = createField(prims, grooves, lump, shape.limit);
 
   const P = painter(r);
   const cream = '#fff5d6', ink = '#173a22';
@@ -546,7 +546,7 @@ function shiba(spec, shape, r) {
   }
   const grooves = [{ n: [0, 0, 1], o: 0, w: 0.045 * r, depth: 0.02 * r }];
   const lump = { amp: 0.014 * r, size: 1.0 * r };
-  const f = createField(prims, grooves, lump);
+  const f = createField(prims, grooves, lump, shape.limit);
 
   const P = painter(r);
   const cream = '#fff3de', dark = '#3a2015';
@@ -619,7 +619,7 @@ function neko(spec, shape, r) {
     prims.push(cone(at(s * 0.46, 1.5, 0), at(s * 0.62, 1.98, 0), 0.29 * r, 0.05 * r, 0.06 * r, [1, 1, 1.7]));
     prims.push(ellipsoid(at(s * 0.42, -0.69, 0.53), [0.3 * r, 0.23 * r, 0.33 * r], 0.06 * r));
   }
-  const f = createField(prims, []);
+  const f = createField(prims, [], null, shape.limit);
 
   const P = painter(r);
   const ivory = '#fff3dc', red = '#c4183c', dark = '#4a220a', thread = '#fff0b0';
@@ -628,8 +628,13 @@ function neko(spec, shape, r) {
   P.patch(at(0, 0.82, 0.76), [0.52 * r, 0.3 * r, 0.4 * r], ivory, false, [0, 0, 1], feather);
   P.patch(at(0, -0.24, 0.92), [0.66 * r, 0.62 * r, 0.42 * r], ivory, true);
   for (const s of [-1, 1]) P.patch(at(s * 0.42, -0.71, 0.84), [0.25 * r, 0.2 * r, 0.27 * r], ivory, false, [0, 0, 1], feather);
-  P.patch(at(0.77, 1.04, 0.43), [0.23 * r, 0.23 * r, 0.3 * r], ivory, false, [0, 0, 1], feather);
-  P.heart(surface(f, at(0.75, 0.94, 0.36), [0.12, 0.12, 1]), 0.095 * r, '#ff8c94');
+  const paw = surface(f, head, [0.86, -0.02, 0.5]);
+  const [pu, pv] = frame(paw.n);
+  P.patch(paw.p, [0.21 * r, 0.27 * r, 0.24 * r], ivory, true, paw.n);
+  P.heart(paw, 0.085 * r, '#ff8c94');
+  for (const [x, y] of [[-0.11, 0.1], [0, 0.155], [0.11, 0.1]]) {
+    P.oval(surface(f, head, sub(add(add(paw.p, mul(pu, x * r)), mul(pv, y * r)), head)), 0.036 * r, 0.042 * r, '#ff8c94');
+  }
   for (const s of [-1, 1]) P.patch(at(s * 0.53, 1.71, 0.16), [0.13 * r, 0.21 * r, 0.18 * r], red, false, [0, 0, 1], { spin: -s * 0.25 });
 
   const eyesAt = eyeSpots(f, head, 0.47, -0.02);
@@ -668,7 +673,7 @@ function neko(spec, shape, r) {
     T.band(collar, 0.085 * r, 0.025 * r, 'satin', red, true);
     if (!T.lo) for (const line of edges) T.tube(line, 0.016 * r, 'metal', GOLD, true);
     // the bell
-    const bell = at(0, 0.34, 0.84);
+    const bell = at(0, 0.34, 0.77);
     T.ball(bell, [0, 0, 1], 0.165 * r, 0.165 * r, 0.155 * r, 'metal', GOLD, { w: 16, h: 12 });
     if (!T.lo) {
     T.torus(add(bell, at(0, 0.17, -0.02)), [1, 0, 0.2], 0.045 * r, 0.016 * r, 'metal', GOLD, { seg: 10 });
@@ -680,14 +685,14 @@ function neko(spec, shape, r) {
     // the koban coin
     const n = norm(add(medal.n, [0, 0, 1]));
     const [u, v] = frame(n);
-    const c = add(medal.p, mul(n, 0.02 * r));
+    const c = add(medal.p, mul(n, -0.015 * r));
     T.ball(c, n, 0.27 * r, 0.37 * r, 0.055 * r, 'metal', GOLD, { w: 16, h: 10 });
     T.torus(add(c, mul(n, 0.035 * r)), n, 0.25 * r, 0.02 * r, 'metal', '#ffe39a', { sy: 1.36, seg: 18 });
     for (const [y, w] of [[0.15, 0.1], [0, 0.135], [-0.15, 0.1]]) {
       const m = add(add(c, mul(v, y * r)), mul(n, 0.056 * r));
       T.tube([add(m, mul(u, -w * r)), add(m, mul(u, w * r))], 0.022 * r, 'satin', red);
     }
-    crown(T, add(head, at(0, 0.68, 0.06)), [-0.1, 1, 0.14], 0.17 * r, ['#e8294f', '#2fbfa8']);
+    crown(T, add(head, at(-0.2, 0.66, 0.1)), [-0.28, 1, 0.2], 0.17 * r, ['#e8294f', '#2fbfa8']);
   };
 
   return {
@@ -702,8 +707,15 @@ const BUILDERS = { pillow: shiba, mochi: frog, 'tall-ears': bunny, 'pear-wings':
 export function designPlush(spec, shape, r) {
   const gold = spec.type === 'golden';
   const build = gold ? neko : BUILDERS[spec.shapeVariant] ?? bear;
-  const d = build(spec, shape, r);
+  const at = (part) => part.spheres.map((c) => ({ r: c.r, p: c.p.map((v, i) => v + part.pivot[i]) }));
+  // the golden cat's colliders as physics.js builds them
+  const core = gold
+    ? [[0.95, 0, -0.04, 0], [0.76, 0, r * 1.05, 0], [0.26, -r * 0.52, r * 1.65, 0], [0.26, r * 0.52, r * 1.65, 0]].map(([k, ...p]) => ({ r: k * r, p }))
+    : [...shape.core, ...shape.support];
+  const d = build(spec, { ...shape, limit: gold ? core : [...core, ...shape.parts.flatMap(at)] }, r);
   d.base ??= spec.color;
   d.parts ??= [];
+  d.limit = gold ? core : [...core, ...shape.parts.flatMap(at)];
+  for (const part of d.parts) part.limit = [...core, ...at(shape.parts.find((p) => p.key === part.key))];
   return d;
 }
