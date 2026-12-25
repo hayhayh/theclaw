@@ -252,7 +252,14 @@ export function createUI(callbacks = {}, options = {}) {
   const winBannerProgressFill = doc.getElementById('win-banner-progress-fill');
   const winBannerProgressText = doc.getElementById('win-banner-progress-text');
   const btnWinPlayAgain = doc.getElementById('btn-win-play-again');
+  const btnWinReplay = doc.getElementById('btn-win-replay');
   const btnWinOpenShelf = doc.getElementById('btn-win-open-shelf');
+
+  const replayBar = doc.getElementById('replay-bar');
+  const replayProgressFill = doc.getElementById('replay-progress-fill');
+  const btnReplaySpeed = doc.getElementById('btn-replay-speed');
+  const btnReplayRestart = doc.getElementById('btn-replay-restart');
+  const btnReplayExit = doc.getElementById('btn-replay-exit');
 
   const arcadeToast = doc.getElementById('arcade-toast');
 
@@ -351,11 +358,20 @@ export function createUI(callbacks = {}, options = {}) {
     e?.stopPropagation?.();
     hideWinBanner();
   });
+  btnWinReplay?.addEventListener('click', (e) => {
+    e?.stopPropagation?.();
+    hideWinBanner();
+    callbacks.onWatchReplay?.();
+  });
   btnWinOpenShelf?.addEventListener('click', (e) => {
     e?.stopPropagation?.();
     hideWinBanner();
     openTrophyShelf();
   });
+
+  btnReplaySpeed?.addEventListener('click', () => callbacks.onReplayToggleSpeed?.());
+  btnReplayRestart?.addEventListener('click', () => callbacks.onReplayRestart?.());
+  btnReplayExit?.addEventListener('click', () => callbacks.onReplayExit?.());
 
   function readSliders() {
     return {
@@ -693,10 +709,23 @@ export function createUI(callbacks = {}, options = {}) {
       }
     }
 
+    setVisible(btnWinReplay, Boolean(meta.hasReplay));
     setVisible(winBanner, true);
     winBannerTimer = setTimeout(() => {
       hideWinBanner();
     }, winBannerDurationMs);
+  }
+
+  function setReplayBarState({ active = false, progress = 0, speed = 0.65 } = {}) {
+    setVisible(replayBar, Boolean(active));
+    if (replayProgressFill) {
+      const pct = Math.max(0, Math.min(100, Math.round(progress * 100)));
+      replayProgressFill.style.width = `${pct}%`;
+      replayProgressFill.style.setProperty?.('width', `${pct}%`);
+    }
+    if (btnReplaySpeed) {
+      btnReplaySpeed.textContent = speed < 0.9 ? `${speed.toFixed(2)}× Slow` : '1.0× Normal';
+    }
   }
 
   function showToast(message, variant = 'info') {
@@ -788,6 +817,7 @@ export function createUI(callbacks = {}, options = {}) {
     updateTelemetry,
     setMuted,
     showWinBanner,
+    setReplayBarState,
     showToast,
     openTrophyShelf,
     closeTrophyShelf,

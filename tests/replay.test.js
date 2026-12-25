@@ -1,0 +1,79 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createReplayRecorder } from '../src/replay.js';
+import { STATES } from '../src/config.js';
+
+function makeSnapshot(x, y, state = STATES.LIFTING) {
+  return {
+    state,
+    gantry: { x, z: 0.2 },
+    head: { p: [x, y, 0.2], q: [0, 0, 0, 1] },
+    prongs: [{ p: [x, y - 0.2, 0.2], q: [0, 0, 0, 1] }],
+    prongYaws: [0],
+    prizes: [{ spec: { id: 'plush-shiba', type: 'plushie' }, p: [x, y - 0.3, 0.2], q: [0, 0, 0, 1] }],
+  };
+}
+
+test('createReplayRecorder samples frames at target Hz, freezes win replay, and plays back smoothly', () => {
+  const rec = createReplayRecorder({ sampleHz: 20, maxFrames: 200 });
+  assert.equal(rec.hasWinReplay(), false);
+
+  rec.startRecording();
+  // Simulate 1.5s of turn action at 60fps
+  for (let i = 0; i < 90; i++) {
+    const t = i / 60;
+    const st = t < 0.4 ? STATES.MOVING_X : t < 0.7 ? STATES.DROPPING : STATES.LIFTING;
+    rec.captureFrame(1 / 60, makeSnapshot(-0.5 + t * 0.4, 1.5 - t * 0.5, st));
+  }
+
+  const frozen = rec.freezeWinReplay({ id: 'plush-shiba', name: 'BIG Mochi Shiba' });
+  assert.ok(frozen, 'freezeWinReplay should return recorded replay data');
+  assert.equal(rec.hasWinReplay(), true);
+  assert.ok(frozen.frames.length >= 20, `Expected >= 20 sampled frames, got ${frozen.frames.length}`);
+  assert.equal(frozen.wonPrize.id, 'plush-shiba');
+
+  // Playback at 0.5x slow-mo
+  const player = rec.createPlayer({ speed: 0.5 });
+  assert.ok(player, 'createPlayer returns active player');
+  assert.equal(player.isFinished(), false);
+  assert.equal(player.getSpeed(), 0.5);
+
+  const f0 = player.getCurrentFrame();
+  assert.ok(f0 && f0.head && f0.prizes.length === 1);
+
+  player.step(0.5);
+  assert.ok(player.getProgress() > 0 && player.getProgress() < 1);
+
+  player.setSpeed(1.0);
+  assert.equal(player.getSpeed(), 1.0);
+
+  // Advance to end
+  for (let i = 0; i < 60; i++) player.step(0.1);
+  assert.equal(player.isFinished(), true);
+  assert.equal(player.getProgress(), 1);
+
+  // Restart works cleanly
+  player.restart();
+  assert.equal(player.isFinished(), false);
+  assert.equal(player.getProgress(), 0);
+});
+
+test('createReplayRecorder trims long pre-drop idle lead-in while preserving full grab-to-win action', () => {
+  const rec = createReplayRecorder({ sampleHz: 20, maxFrames: 400 });
+  rec.startRecording();
+
+  // 4 seconds of MOVING_X, then 2 seconds of DROPPING -> LIFTING -> RELEASING
+  for (let i = 0; i < 240; i++) {
+    rec.captureFrame(1 / 60, makeSnapshot(-0.7 + i * 0.002, 1.58, STATES.MOVING_X));
+  }
+  for (let i = 0; i < 120; i++) {
+    const st = i < 40 ? STATES.DROPPING : i < 80 ? STATES.GRABBING : STATES.LIFTING;
+    rec.captureFrame(1 / 60, makeSnapshot(0.1, 1.58 - i * 0.005, st));
+  }
+
+  const frozen = rec.freezeWinReplay({ id: 'plush-frog', name: 'BIG Matcha Keroppi' });
+  // Should trim early MOVING_X lead-in to ~0.6s before DROPPING starts!
+  assert.ok(frozen.frames.length < 75, `Should trim long lead-in before drop, got ${frozen.frames.length} frames`);
+  assert.ok(frozen.frames.some((f) => f.state === STATES.DROPPING));
+  assert.ok(frozen.frames.some((f) => f.state === STATES.LIFTING));
+});

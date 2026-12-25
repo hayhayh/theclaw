@@ -2204,29 +2204,50 @@ export function createArcadeScene(canvas) {
   let trackedPrizeId = null;
   let trackedPrizeDropped = false;
   let postDropHoldTimer = 0;
+  let trackedDropTotalTimer = 0;
   let lastMachineState = STATES.IDLE;
 
   const raycaster = new THREE.Raycaster();
   const pointerNdc = new THREE.Vector2();
 
+  function clearZoomAndTracking() {
+    inspectMode = 'wide';
+    zoomLevel = 0;
+    focusedPrizeId = null;
+    trackedPrizeId = null;
+    trackedPrizeDropped = false;
+    postDropHoldTimer = 0;
+    trackedDropTotalTimer = 0;
+  }
+
   function setInspectMode(mode) {
     if (mode === 'wide' || mode === 'prizes' || mode === 'claw') {
-      inspectMode = mode;
       if (mode === 'wide') {
-        zoomLevel = 0;
-        focusedPrizeId = null;
-      } else if (mode === 'claw') {
-        focusedPrizeId = null;
+        clearZoomAndTracking();
+      } else {
+        // Explicit user inspect always overrides any lingering post-drop hold!
+        trackedPrizeDropped = false;
+        trackedPrizeId = null;
+        inspectMode = mode;
+        if (mode === 'claw') {
+          focusedPrizeId = null;
+        }
       }
     }
     return inspectMode;
   }
 
   function adjustZoom(delta) {
-    zoomLevel = THREE.MathUtils.clamp(zoomLevel + delta * 0.22, 0, 1);
+    // Explicit user zoom always breaks out of any lingering post-drop hold!
+    trackedPrizeDropped = false;
+    trackedPrizeId = null;
+    zoomLevel = THREE.MathUtils.clamp(zoomLevel + delta * 0.24, 0, 1);
     if (zoomLevel > 0.08 && inspectMode === 'wide') {
       inspectMode = 'prizes';
-    } else if (zoomLevel <= 0.02 && inspectMode === 'prizes' && !focusedPrizeId) {
+    } else if (zoomLevel <= 0.04) {
+      // Zooming all the way out ALWAYS resets cleanly to full wide view even if a prize was focused!
+      zoomLevel = 0;
+      focusedPrizeId = null;
       inspectMode = 'wide';
     }
     return zoomLevel;
@@ -2249,11 +2270,17 @@ export function createArcadeScene(canvas) {
       let obj = hits[0].object;
       while (obj && !obj.userData?.prizeId) obj = obj.parent;
       if (obj?.userData?.prizeId) {
+        trackedPrizeDropped = false;
+        trackedPrizeId = null;
         focusedPrizeId = obj.userData.prizeId;
         inspectMode = 'prizes';
         zoomLevel = Math.max(zoomLevel, 0.55);
         return physics.getPrizes().find((p) => p.spec.id === focusedPrizeId)?.spec ?? null;
       }
+    }
+    // Tapping empty space while zoomed in smoothly resets back to wide view!
+    if (inspectMode !== 'wide' || zoomLevel > 0 || focusedPrizeId || trackedPrizeDropped) {
+      clearZoomAndTracking();
     }
     return null;
   }
@@ -2322,33 +2349,34 @@ export function createArcadeScene(canvas) {
       const fellBelowClaw = trackedPrize.body.position.y < tipY - 0.34 && trackedPrize.body.velocity.y < -0.22;
       if (!trackedPrizeDropped && (distFromTips > 0.56 || fellBelowClaw || machineState === STATES.RELEASING)) {
         trackedPrizeDropped = true;
-        postDropHoldTimer = 1.65;
+        postDropHoldTimer = 1.45;
+        trackedDropTotalTimer = 0;
       }
     }
 
     if (trackedPrizeDropped) {
-      if (!trackedPrize) {
-        // Won into chute — pull back cleanly once celebration takes over
-        postDropHoldTimer = Math.max(0, postDropHoldTimer - dt * 2.5);
-        if (postDropHoldTimer <= 0) {
-          trackedPrizeDropped = false;
-          trackedPrizeId = null;
-        }
+      trackedDropTotalTimer += dt;
+      // Hard cap (3.0s) guarantees camera NEVER gets stuck zoomed in if a plushie micro-jitters!
+      if (!trackedPrize || trackedDropTotalTimer >= 3.0) {
+        trackedPrizeDropped = false;
+        trackedPrizeId = null;
+        postDropHoldTimer = 0;
+        trackedDropTotalTimer = 0;
       } else {
         const speed = Math.hypot(
           trackedPrize.body.velocity.x,
           trackedPrize.body.velocity.y,
           trackedPrize.body.velocity.z
         );
-        // Keep holding on the plushie while it's still tumbling/rolling, then linger ~1.3s after it settles!
-        if (speed < 0.14) {
+        if (speed < 0.18) {
           postDropHoldTimer = Math.max(0, postDropHoldTimer - dt);
         } else {
-          postDropHoldTimer = Math.max(postDropHoldTimer, 1.3);
+          postDropHoldTimer = Math.max(postDropHoldTimer, 0.9);
         }
         if (postDropHoldTimer <= 0 && machineState === STATES.IDLE) {
           trackedPrizeDropped = false;
           trackedPrizeId = null;
+          trackedDropTotalTimer = 0;
         }
       }
     }
@@ -2857,11 +2885,94 @@ export function createArcadeScene(canvas) {
 
   window.addEventListener('resize', resize);
 
+  function renderReplayFrame(dt, frame, wonPrizeId = null) {
+    if (!frame) return;
+    elapsed += dt;
+
+    // Sync gantry & claw head from recorded replay snapshot
+    const gx = frame.gantry.x;
+    const gz = frame.gantry.z;
+    gantryBridge.position.z = gz;
+    carriageGroup.position.set(gx, railY - 0.02, gz);
+
+    const [hx, hy, hz] = frame.head.p;
+    const [hqx, hqy, hqz, hqw] = frame.head.q;
+    clawHeadGroup.position.set(hx, hy, hz);
+    clawHeadGroup.quaternion.set(hqx, hqy, hqz, hqw);
+
+    // Sync 2 or 3 prongs from replay snapshot
+    const fakeBodies = frame.prongs.map((pr) => ({
+      position: { x: pr.p[0], y: pr.p[1], z: pr.p[2] },
+      quaternion: { x: pr.q[0], y: pr.q[1], z: pr.q[2], w: pr.q[3] },
+    }));
+    syncProngMeshes(fakeBodies, frame.prongYaws);
+
+    // Stretch cable cleanly
+    const topAnchor = new THREE.Vector3(gx, railY - 0.06, gz);
+    const botAnchor = new THREE.Vector3(hx, hy + CLAW_GEOM.headHeight / 2, hz);
+    const cableVec = botAnchor.clone().sub(topAnchor);
+    const cableLen = Math.max(0.05, cableVec.length());
+    cableMesh.position.copy(topAnchor).addScaledVector(cableVec, 0.5);
+    cableMesh.scale.set(1, cableLen, 1);
+    cableMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), cableVec.normalize());
+
+    // Sync all recorded prizes (including the won prize falling into the chute!)
+    const fakePrizes = frame.prizes.map((pr) => ({
+      spec: pr.spec,
+      body: {
+        position: { x: pr.p[0], y: pr.p[1], z: pr.p[2] },
+        quaternion: { x: pr.q[0], y: pr.q[1], z: pr.q[2], w: pr.q[3] },
+      },
+    }));
+    syncPrizeMeshes(fakePrizes);
+
+    // Dramatic replay close-up tracking camera following the winning prize (and claw) in Front or Side view!
+    const wonPr = wonPrizeId ? frame.prizes.find((p) => p.spec.id === wonPrizeId) : null;
+    const fx = wonPr
+      ? THREE.MathUtils.clamp((hx * 0.35 + wonPr.p[0] * 0.65), -0.95, 0.95)
+      : THREE.MathUtils.clamp(hx, -0.90, 0.90);
+    const fy = wonPr
+      ? THREE.MathUtils.clamp((hy - 0.16) * 0.35 + wonPr.p[1] * 0.65, 0.15, 1.35)
+      : THREE.MathUtils.clamp(hy - 0.18, 0.25, 1.35);
+    const fz = wonPr
+      ? THREE.MathUtils.clamp((hz * 0.35 + wonPr.p[2] * 0.65), -0.72, 0.72)
+      : THREE.MathUtils.clamp(hz, -0.68, 0.68);
+    desiredLookAt.set(fx, fy, fz);
+    if (activeView === CAMERA_VIEWS.SIDE) {
+      desiredCamPos.set(fx + 2.75, fy + 0.48, fz * 0.72);
+    } else {
+      desiredCamPos.set(fx * 0.72, fy + 0.50, fz + 2.65);
+    }
+    const camLerp = 1 - Math.exp(-6.0 * dt);
+    currentCamPos.lerp(desiredCamPos, camLerp);
+    currentLookAt.lerp(desiredLookAt, camLerp);
+    camera.position.copy(currentCamPos);
+    camera.lookAt(currentLookAt);
+
+    // Update confetti if celebrating at end of replay
+    for (const c of confettiPool) {
+      if (c.life <= 0) continue;
+      c.life -= dt;
+      if (c.life <= 0) {
+        c.mesh.visible = false;
+        continue;
+      }
+      c.vel.y -= 5.2 * dt;
+      c.mesh.position.addScaledVector(c.vel, dt);
+      c.mesh.rotation.x += c.rot.x * dt;
+      c.mesh.rotation.y += c.rot.y * dt;
+      c.mesh.rotation.z += c.rot.z * dt;
+    }
+
+    renderer.render(scene, camera);
+  }
+
   return {
     scene,
     camera,
     renderer,
     update,
+    renderReplayFrame,
     resize,
     setCameraView,
     getCameraView: () => activeView,
@@ -2869,6 +2980,7 @@ export function createArcadeScene(canvas) {
     getInspectMode: () => inspectMode,
     adjustZoom,
     getZoomLevel: () => zoomLevel,
+    clearZoomAndTracking,
     pickPrizeAtClientPoint,
     getCameraFocusState: () => ({
       inspectMode,

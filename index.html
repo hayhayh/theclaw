@@ -12,7 +12,7 @@
         }
       }
     </script>
-    <link rel="stylesheet" href="./style.css?v=1.9" />
+    <link rel="stylesheet" href="./style.css?v=1.10" />
   </head>
   <body>
     <canvas id="game-canvas" data-testid="game-canvas"></canvas>
@@ -23,7 +23,7 @@
         <div class="brand-badge">
           <span class="brand-star" aria-hidden="true">●</span>
           <span class="brand-title">UFO CATCHER DX</span>
-          <span id="app-version" class="brand-version" data-testid="app-version">v1.9</span>
+          <span id="app-version" class="brand-version" data-testid="app-version">v1.10</span>
         </div>
         <span
           id="status-pill"
@@ -164,13 +164,44 @@
             type="button"
           >PLAY AGAIN! ★</button>
           <button
+            id="btn-win-replay"
+            class="win-btn win-btn-replay hidden"
+            data-testid="btn-win-replay"
+            type="button"
+            hidden
+          >▶ REPLAY</button>
+          <button
             id="btn-win-open-shelf"
             class="win-btn win-btn-secondary"
             data-testid="btn-win-open-shelf"
             type="button"
-          >VIEW TROPHY SHELF</button>
+          >TROPHY SHELF</button>
         </div>
         <div class="win-dismiss">Click outside to dismiss</div>
+      </div>
+    </div>
+
+    <!-- Floating Live 3D Win Replay Bar -->
+    <div
+      id="replay-bar"
+      class="replay-bar hidden"
+      data-testid="replay-bar"
+      role="region"
+      aria-label="Win Replay Playback"
+      aria-hidden="true"
+      hidden
+    >
+      <div class="replay-pill">
+        <span class="replay-dot" aria-hidden="true">●</span>
+        <span class="replay-label">WIN REPLAY</span>
+      </div>
+      <div class="replay-progress-track">
+        <div id="replay-progress-fill" class="replay-progress-fill" data-testid="replay-progress-fill"></div>
+      </div>
+      <div class="replay-controls">
+        <button id="btn-replay-speed" class="replay-btn" data-testid="btn-replay-speed" type="button">0.65× Slow</button>
+        <button id="btn-replay-restart" class="replay-btn" data-testid="btn-replay-restart" type="button">↺ Again</button>
+        <button id="btn-replay-exit" class="replay-btn replay-btn-exit" data-testid="btn-replay-exit" type="button">■ Done</button>
       </div>
     </div>
 
@@ -452,6 +483,6 @@
       </div>
     </aside>
 
-    <script type="module" src="./main.js?v=1.9"></script>
+    <script type="module" src="./main.js?v=1.10"></script>
   </body>
 </html>

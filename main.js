@@ -5,11 +5,17 @@ import { createPhysicsWorld } from './src/physics.js';
 import { createArcadeScene } from './src/scene.js';
 import { createAudioEngine } from './src/audio.js';
 import { createUI } from './src/ui.js';
+import { createReplayRecorder } from './src/replay.js';
 
 const canvas = document.getElementById('game-canvas');
 const audio = createAudioEngine();
 const economy = createEconomy();
 const scene = createArcadeScene(canvas);
+const replayRecorder = createReplayRecorder({ sampleHz: 30, maxFrames: 480 });
+
+let activeReplayPlayer = null;
+let replayConfettiFired = false;
+let lastWinMeta = null;
 
 let ui = null;
 let sm = null;
@@ -66,20 +72,31 @@ const physics = createPhysicsWorld({
   },
   onPrizeWon: (prize) => {
     turnWonPrize = true;
+    // Capture final winning frame & freeze instant 3D replay!
+    captureReplaySnapshot(1 / 30);
+    replayRecorder.freezeWinReplay(prize);
+    replayRecorder.stopRecording();
+    const hasReplay = replayRecorder.hasWinReplay();
+
     const entry = economy.recordWin(prize);
     const eco = economy.getState();
     const shelf = economy.getTrophyShelf();
     const collectedCount = shelf.filter((item) => item.won || item.count > 0).length;
     audio.playWinJingle();
     scene.triggerWinCelebration(5.2);
-    if (ui) {
-      ui.showWinBanner(prize, {
+    lastWinMeta = {
+      prize,
+      meta: {
         isNew: entry.count === 1,
         count: entry.count,
         collectedCount,
         totalCatalog: shelf.length,
         totalWins: eco.totalWins,
-      });
+        hasReplay,
+      },
+    };
+    if (ui) {
+      ui.showWinBanner(prize, lastWinMeta.meta);
       // Mount live zoomed-in rotating 3D prize turntable inside the GET celebration showcase!
       const emblemEl = document.getElementById('win-banner-emblem');
       if (emblemEl) {
@@ -88,6 +105,48 @@ const physics = createPhysicsWorld({
     }
   },
 });
+
+function captureReplaySnapshot(dt) {
+  if (!replayRecorder.isRecording()) return;
+  const claw = physics.getClawBodies();
+  const target = sm ? sm.getGantryTarget() : physics.getGantryTarget();
+  replayRecorder.captureFrame(dt, {
+    state: sm ? sm.getState() : STATES.IDLE,
+    gantry: { x: target.x, z: target.z },
+    head: {
+      p: [claw.head.position.x, claw.head.position.y, claw.head.position.z],
+      q: [claw.head.quaternion.x, claw.head.quaternion.y, claw.head.quaternion.z, claw.head.quaternion.w],
+    },
+    prongs: claw.prongs.map((b) => ({
+      p: [b.position.x, b.position.y, b.position.z],
+      q: [b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w],
+    })),
+    prongYaws: claw.prongYaws,
+    prizes: physics.getPrizes().map((p) => ({
+      spec: p.spec,
+      p: [p.body.position.x, p.body.position.y, p.body.position.z],
+      q: [p.body.quaternion.x, p.body.quaternion.y, p.body.quaternion.z, p.body.quaternion.w],
+    })),
+  });
+}
+
+function startWinReplay() {
+  if (!replayRecorder.hasWinReplay()) return;
+  unlockAndStartAudio();
+  activeReplayPlayer = replayRecorder.createPlayer({ speed: 0.65 });
+  replayConfettiFired = false;
+  audio.playCameraSwitch?.();
+  ui?.setReplayBarState({ active: true, progress: 0, speed: activeReplayPlayer.getSpeed() });
+}
+
+function exitWinReplay() {
+  if (!activeReplayPlayer) return;
+  activeReplayPlayer = null;
+  replayConfettiFired = false;
+  scene.clearZoomAndTracking();
+  ui?.setReplayBarState({ active: false });
+  ui?.updateInspectMode('wide');
+}
 
 function syncAudioForState(nextState) {
   audio.stopMotor();
@@ -123,11 +182,14 @@ function syncAudioForState(nextState) {
 sm = createStateMachine({
   canStartPlay: () => economy.canAffordPlay(),
   onStartPlay: () => {
+    exitWinReplay();
     economy.spendForPlay();
     turnWonPrize = false;
     turnMaxLiftByPrize = new Map(
       physics.getPrizes().map((p) => [p.spec.id, { startY: p.body.position.y, maxY: p.body.position.y }])
     );
+    replayRecorder.startRecording();
+    captureReplaySnapshot(1 / 30);
   },
   onNoFunds: () => {
     audio.playNoFunds();
@@ -157,6 +219,7 @@ sm = createStateMachine({
     if (nextState !== STATES.MOVING_X) heldButtons.btn1 = false;
     if (nextState !== STATES.MOVING_Z) heldButtons.btn2 = false;
     if (nextState === STATES.IDLE && prevState === STATES.RELEASING && !turnWonPrize) {
+      replayRecorder.stopRecording();
       // Check if a prize was lifted meaningfully and slipped/dropped near the chute lip!
       let wasClose = false;
       for (const p of physics.getPrizes()) {
@@ -316,6 +379,21 @@ ui = createUI({
   onToggleMute: handleToggleMute,
   onTuningChange: handleTuningChange,
   onProngCountChange: handleProngCountChange,
+  onWatchReplay: startWinReplay,
+  onReplayToggleSpeed: () => {
+    if (!activeReplayPlayer) return;
+    const nextSpeed = activeReplayPlayer.getSpeed() < 0.9 ? 1.0 : 0.65;
+    activeReplayPlayer.setSpeed(nextSpeed);
+    audio.playButtonClick();
+    ui.setReplayBarState({ active: true, progress: activeReplayPlayer.getProgress(), speed: nextSpeed });
+  },
+  onReplayRestart: () => {
+    if (!activeReplayPlayer) return;
+    activeReplayPlayer.restart();
+    replayConfettiFired = false;
+    audio.playButtonClick();
+  },
+  onReplayExit: exitWinReplay,
   onWinBannerClose: () => scene.unmountPrizeShowcase(),
   onTrophyShelfOpen: (stageEl) => {
     audio.playButtonClick();
@@ -346,10 +424,15 @@ ui.updateTuning(physics.getTuning());
 ui.updateProngCount(physics.getProngCount());
 ui.setMuted(audio.isMuted());
 
-// Prevent accidental iOS Safari double-tap & pinch-to-zoom while tapping arcade controls rapidly
+// Prevent accidental iOS Safari double-tap & multi-touch pinch-to-zoom (which can get stuck zoomed on iOS!)
 for (const evt of ['gesturestart', 'gesturechange', 'gestureend']) {
   document.addEventListener(evt, (e) => e.preventDefault(), { passive: false });
 }
+document.addEventListener('touchstart', (e) => {
+  if (e.touches && e.touches.length > 1) {
+    e.preventDefault();
+  }
+}, { passive: false });
 let lastTouchEndAt = 0;
 document.addEventListener('touchend', (e) => {
   const now = performance.now();
@@ -369,11 +452,11 @@ canvas.addEventListener('wheel', (e) => {
 }, { passive: false });
 
 canvas.addEventListener('click', (e) => {
-  if (sm.getState() !== STATES.IDLE) return;
+  if (sm.getState() !== STATES.IDLE || activeReplayPlayer) return;
   unlockAndStartAudio();
   const picked = scene.pickPrizeAtClientPoint(e.clientX, e.clientY, physics);
+  ui.updateInspectMode(scene.getInspectMode());
   if (picked) {
-    ui.updateInspectMode(scene.getInspectMode());
     audio.playCameraSwitch?.();
     ui.showToast(`INSPECTING: ${picked.name}`, 'info');
   }
@@ -386,6 +469,10 @@ window.addEventListener('keydown', (e) => {
   const isRangeInput = tag === 'INPUT' && e.target.type === 'range';
 
   if (e.code === 'Escape') {
+    if (activeReplayPlayer) {
+      exitWinReplay();
+      return;
+    }
     ui.closeTrophyShelf();
     if (sm.getState() === STATES.IDLE && scene.getInspectMode() !== 'wide') {
       handleInspectModeChange('wide');
@@ -446,6 +533,20 @@ function tick(now) {
 
   const frameDt = Math.min((now - lastTime) / 1000, 0.05);
   lastTime = now;
+
+  // Live 3D Win Replay playback mode (pauses live physics & replays recorded grab in full 3D!)
+  if (activeReplayPlayer) {
+    const frame = activeReplayPlayer.step(frameDt);
+    const progress = activeReplayPlayer.getProgress();
+    if (progress >= 0.92 && !replayConfettiFired) {
+      replayConfettiFired = true;
+      scene.triggerWinCelebration(2.4);
+    }
+    scene.renderReplayFrame(frameDt, frame, activeReplayPlayer.wonPrize?.id);
+    ui.setReplayBarState({ active: true, progress, speed: activeReplayPlayer.getSpeed() });
+    return;
+  }
+
   accumulator += frameDt;
 
   // Step state machine & sync gantry target into physics
@@ -464,6 +565,8 @@ function tick(now) {
     }
     accumulator -= FIXED_DT;
   }
+
+  captureReplaySnapshot(frameDt);
 
   // Track lift progress for near-miss detection & update live operator telemetry
   const st = sm.getState();
@@ -510,6 +613,9 @@ window.__GAME__ = {
   setProngCount: (n) => handleProngCountChange(n),
   setInspectMode: (m) => handleInspectModeChange(m),
   getCameraFocusState: () => scene.getCameraFocusState(),
+  hasWinReplay: () => replayRecorder.hasWinReplay(),
+  startWinReplay,
+  exitWinReplay,
   getClawPos: () => {
     const p = physics.getClawBodies().head.position;
     return { x: p.x, y: p.y, z: p.z };

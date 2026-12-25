@@ -188,7 +188,15 @@ function createMockDocument() {
   reg('win-banner-progress-fill', 'div');
   reg('win-banner-progress-text', 'div');
   reg('btn-win-play-again', 'button');
+  reg('btn-win-replay', 'button');
   reg('btn-win-open-shelf', 'button');
+
+  const replayBar = reg('replay-bar', 'div', { classes: ['hidden'], attrs: { 'aria-hidden': 'true' } });
+  replayBar.hidden = true;
+  reg('replay-progress-fill', 'div');
+  reg('btn-replay-speed', 'button');
+  reg('btn-replay-restart', 'button');
+  reg('btn-replay-exit', 'button');
 
   const toast = reg('arcade-toast', 'div', { classes: ['hidden'], attrs: { 'aria-hidden': 'true' } });
   toast.hidden = true;
@@ -633,7 +641,12 @@ test('win banner showcase renders SVG emblem, NEW/duplicate status, progress bar
     'win-banner-progress-fill',
     'win-banner-progress-text',
     'btn-win-play-again',
+    'btn-win-replay',
     'btn-win-open-shelf',
+    'replay-bar',
+    'btn-replay-speed',
+    'btn-replay-restart',
+    'btn-replay-exit',
   ]) {
     assert.match(html, new RegExp(`id="${id}"`), `index.html missing id="${id}"`);
   }
@@ -697,4 +710,29 @@ test('win banner showcase renders SVG emblem, NEW/duplicate status, progress bar
   assert.equal(banner.hidden, true);
   assert.equal(trophyModal.hidden, false);
   assert.equal(trophyModal.getAttribute('aria-hidden'), 'false');
+});
+
+test('createUI wires Win Replay button and floating replay playback bar', () => {
+  const doc = createMockDocument();
+  const events = [];
+  const ui = createUI({
+    onWatchReplay: () => events.push('watch'),
+    onReplayToggleSpeed: () => events.push('speed'),
+    onReplayRestart: () => events.push('restart'),
+    onReplayExit: () => events.push('exit'),
+  }, { document: doc });
+
+  ui.showWinBanner(PRIZE_CATALOG[0], { hasReplay: true });
+  assert.equal(doc.getElementById('btn-win-replay').hidden, false);
+  doc.getElementById('btn-win-replay').dispatchEvent({ type: 'click' });
+  assert.deepEqual(events, ['watch']);
+
+  ui.setReplayBarState({ active: true, progress: 0.45, speed: 0.65 });
+  assert.equal(doc.getElementById('replay-bar').hidden, false);
+  assert.match(doc.getElementById('btn-replay-speed').textContent, /0\.65×|0\.6×|Slow/i);
+
+  doc.getElementById('btn-replay-speed').dispatchEvent({ type: 'click' });
+  doc.getElementById('btn-replay-restart').dispatchEvent({ type: 'click' });
+  doc.getElementById('btn-replay-exit').dispatchEvent({ type: 'click' });
+  assert.deepEqual(events, ['watch', 'speed', 'restart', 'exit']);
 });
