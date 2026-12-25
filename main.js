@@ -288,12 +288,29 @@ function handleProngCountChange(count) {
   ui.showToast(`${resolved}-PRONG CLAW ACTIVE`, 'info');
 }
 
+function handleInspectModeChange(mode) {
+  unlockAndStartAudio();
+  if (sm.getState() !== STATES.IDLE) return;
+  const resolved = scene.setInspectMode(mode);
+  ui.updateInspectMode(resolved);
+  audio.playCameraSwitch?.();
+}
+
+function handleZoomStep(delta) {
+  unlockAndStartAudio();
+  if (sm.getState() !== STATES.IDLE) return;
+  scene.adjustZoom(delta);
+  ui.updateInspectMode(scene.getInspectMode());
+}
+
 ui = createUI({
   onButton1Down: handleButton1Down,
   onButton1Up: handleButton1Up,
   onButton2Down: handleButton2Down,
   onButton2Up: handleButton2Up,
   onToggleCamera: handleToggleCamera,
+  onInspectModeChange: handleInspectModeChange,
+  onZoomStep: handleZoomStep,
   onInsertCoin: handleInsertCoin,
   onStaffReset: handleStaffReset,
   onToggleMute: handleToggleMute,
@@ -329,6 +346,24 @@ ui.updateTuning(physics.getTuning());
 ui.updateProngCount(physics.getProngCount());
 ui.setMuted(audio.isMuted());
 
+// Mouse wheel zoom & click-a-plushie to inspect up close while observing in IDLE!
+canvas.addEventListener('wheel', (e) => {
+  if (sm.getState() !== STATES.IDLE) return;
+  e.preventDefault();
+  handleZoomStep(e.deltaY < 0 ? 1 : -1);
+}, { passive: false });
+
+canvas.addEventListener('click', (e) => {
+  if (sm.getState() !== STATES.IDLE) return;
+  unlockAndStartAudio();
+  const picked = scene.pickPrizeAtClientPoint(e.clientX, e.clientY, physics);
+  if (picked) {
+    ui.updateInspectMode(scene.getInspectMode());
+    audio.playCameraSwitch?.();
+    ui.showToast(`INSPECTING: ${picked.name}`, 'info');
+  }
+});
+
 // Keyboard controls
 window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
@@ -337,6 +372,9 @@ window.addEventListener('keydown', (e) => {
 
   if (e.code === 'Escape') {
     ui.closeTrophyShelf();
+    if (sm.getState() === STATES.IDLE && scene.getInspectMode() !== 'wide') {
+      handleInspectModeChange('wide');
+    }
     return;
   }
 
@@ -349,6 +387,17 @@ window.addEventListener('keydown', (e) => {
   }
 
   if (isRangeInput) return;
+
+  if (sm.getState() === STATES.IDLE) {
+    if (e.code === 'Equal' || e.code === 'NumpadAdd') {
+      handleZoomStep(1);
+      return;
+    }
+    if (e.code === 'Minus' || e.code === 'NumpadSubtract') {
+      handleZoomStep(-1);
+      return;
+    }
+  }
 
   if (e.code === 'KeyD' || e.code === 'ArrowRight') {
     e.preventDefault();
@@ -444,6 +493,8 @@ window.__GAME__ = {
   setTuning: (t) => handleTuningChange(t),
   getProngCount: () => physics.getProngCount(),
   setProngCount: (n) => handleProngCountChange(n),
+  setInspectMode: (m) => handleInspectModeChange(m),
+  getCameraFocusState: () => scene.getCameraFocusState(),
   getClawPos: () => {
     const p = physics.getClawBodies().head.position;
     return { x: p.x, y: p.y, z: p.z };

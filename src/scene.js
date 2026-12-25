@@ -797,8 +797,8 @@ export function buildPrizeMesh(spec) {
       root.add(body);
 
       const belly = new THREE.Mesh(new THREE.SphereGeometry(r * 0.64, 16, 12), accentMat);
-      belly.scale.set(0.9, 1.0, 0.65);
-      belly.position.set(0, -0.04, r * 0.46);
+      belly.scale.set(0.92, 0.96, 0.72);
+      belly.position.set(0, -0.04, r * 0.56);
       root.add(belly);
 
       const headR = r * 0.78;
@@ -2184,36 +2184,251 @@ export function createArcadeScene(canvas) {
   const desiredCamPos = new THREE.Vector3();
   const desiredLookAt = new THREE.Vector3();
 
+  // Pre-play observation & zoom state + dynamic plushie-fall tracking state
+  let inspectMode = 'wide'; // 'wide' | 'prizes' | 'claw'
+  let zoomLevel = 0; // 0 (base) -> 1 (deep zoom)
+  let focusedPrizeId = null;
+
+  let trackedPrizeId = null;
+  let trackedPrizeDropped = false;
+  let postDropHoldTimer = 0;
+  let lastMachineState = STATES.IDLE;
+
+  const raycaster = new THREE.Raycaster();
+  const pointerNdc = new THREE.Vector2();
+
+  function setInspectMode(mode) {
+    if (mode === 'wide' || mode === 'prizes' || mode === 'claw') {
+      inspectMode = mode;
+      if (mode === 'wide') {
+        zoomLevel = 0;
+        focusedPrizeId = null;
+      } else if (mode === 'claw') {
+        focusedPrizeId = null;
+      }
+    }
+    return inspectMode;
+  }
+
+  function adjustZoom(delta) {
+    zoomLevel = THREE.MathUtils.clamp(zoomLevel + delta * 0.22, 0, 1);
+    if (zoomLevel > 0.08 && inspectMode === 'wide') {
+      inspectMode = 'prizes';
+    } else if (zoomLevel <= 0.02 && inspectMode === 'prizes' && !focusedPrizeId) {
+      inspectMode = 'wide';
+    }
+    return zoomLevel;
+  }
+
+  function pickPrizeAtClientPoint(clientX, clientY, physics) {
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointerNdc, camera);
+
+    const targets = [];
+    for (const [id, group] of prizeMeshes.entries()) {
+      group.userData.prizeId = id;
+      targets.push(group);
+    }
+    const hits = raycaster.intersectObjects(targets, true);
+    if (hits.length > 0) {
+      let obj = hits[0].object;
+      while (obj && !obj.userData?.prizeId) obj = obj.parent;
+      if (obj?.userData?.prizeId) {
+        focusedPrizeId = obj.userData.prizeId;
+        inspectMode = 'prizes';
+        zoomLevel = Math.max(zoomLevel, 0.55);
+        return physics.getPrizes().find((p) => p.spec.id === focusedPrizeId)?.spec ?? null;
+      }
+    }
+    return null;
+  }
+
   function update(dt, physics, machineState = STATES.IDLE) {
     elapsed += dt;
 
     // Sync claw & overhead gantry visuals 1:1 from physics
     const { head, prongs: prongBodies, prongYaws } = physics.getClawBodies();
     const gantryTarget = physics.getGantryTarget();
+    const prizesList = physics.getPrizes();
 
-    // Locked Front/Side camera with dramatic smooth close-up & tracking during GRABBING / LIFTING / RETURNING!
-    const isActionZoom =
+    // Detect state transitions for grab/fall camera tracking & auto-resetting pre-play inspect
+    if (machineState !== lastMachineState) {
+      if (machineState === STATES.MOVING_X) {
+        inspectMode = 'wide';
+        zoomLevel = 0;
+        focusedPrizeId = null;
+        trackedPrizeId = null;
+        trackedPrizeDropped = false;
+        postDropHoldTimer = 0;
+      } else if (machineState === STATES.GRABBING) {
+        // Lock onto the prize nearest the claw tips so we can follow it even if it falls off!
+        const tipX = head.position.x;
+        const tipY = head.position.y - 0.28;
+        const tipZ = head.position.z;
+        let bestId = null;
+        let bestDist = 0.56;
+        for (const p of prizesList) {
+          const d = Math.hypot(
+            p.body.position.x - tipX,
+            p.body.position.y - tipY,
+            p.body.position.z - tipZ
+          );
+          if (d < bestDist) {
+            bestDist = d;
+            bestId = p.spec.id;
+          }
+        }
+        trackedPrizeId = bestId;
+        trackedPrizeDropped = false;
+        postDropHoldTimer = 0;
+      } else if (machineState === STATES.IDLE && !trackedPrizeDropped) {
+        trackedPrizeId = null;
+      }
+      lastMachineState = machineState;
+    }
+
+    // Track whether the grabbed plushie slipped out of the claw mid-lift/return!
+    const trackedPrize = trackedPrizeId
+      ? prizesList.find((p) => p.spec.id === trackedPrizeId) ?? null
+      : null;
+
+    if (
+      trackedPrize &&
+      (machineState === STATES.LIFTING || machineState === STATES.RETURNING || machineState === STATES.RELEASING)
+    ) {
+      const tipX = head.position.x;
+      const tipY = head.position.y - 0.30;
+      const tipZ = head.position.z;
+      const distFromTips = Math.hypot(
+        trackedPrize.body.position.x - tipX,
+        trackedPrize.body.position.y - tipY,
+        trackedPrize.body.position.z - tipZ
+      );
+      const fellBelowClaw = trackedPrize.body.position.y < tipY - 0.34 && trackedPrize.body.velocity.y < -0.22;
+      if (!trackedPrizeDropped && (distFromTips > 0.56 || fellBelowClaw || machineState === STATES.RELEASING)) {
+        trackedPrizeDropped = true;
+        postDropHoldTimer = 1.65;
+      }
+    }
+
+    if (trackedPrizeDropped) {
+      if (!trackedPrize) {
+        // Won into chute — pull back cleanly once celebration takes over
+        postDropHoldTimer = Math.max(0, postDropHoldTimer - dt * 2.5);
+        if (postDropHoldTimer <= 0) {
+          trackedPrizeDropped = false;
+          trackedPrizeId = null;
+        }
+      } else {
+        const speed = Math.hypot(
+          trackedPrize.body.velocity.x,
+          trackedPrize.body.velocity.y,
+          trackedPrize.body.velocity.z
+        );
+        // Keep holding on the plushie while it's still tumbling/rolling, then linger ~1.3s after it settles!
+        if (speed < 0.14) {
+          postDropHoldTimer = Math.max(0, postDropHoldTimer - dt);
+        } else {
+          postDropHoldTimer = Math.max(postDropHoldTimer, 1.3);
+        }
+        if (postDropHoldTimer <= 0 && machineState === STATES.IDLE) {
+          trackedPrizeDropped = false;
+          trackedPrizeId = null;
+        }
+      }
+    }
+
+    // Determine locked Front/Side camera framing:
+    // 1) Falling/tumbled plushie tracking (STAY ON PLUSHIE if it falls off!)
+    // 2) Active grab/lift/return close-up tracking
+    // 3) Pre-play observation zoom (WIDE / PRIZES / CLAW + wheel zoom + click-to-focus prize)
+    const isActionPhase =
       machineState === STATES.GRABBING ||
       machineState === STATES.LIFTING ||
       machineState === STATES.RETURNING;
 
-    if (isActionZoom) {
-      const fx = THREE.MathUtils.clamp(head.position.x, -0.90, 0.90);
-      const fy = THREE.MathUtils.clamp(head.position.y - 0.18, 0.30, 1.38);
-      const fz = THREE.MathUtils.clamp(head.position.z, -0.68, 0.68);
+    let camSpeed = 7.2;
+
+    if (trackedPrizeDropped && trackedPrize) {
+      // Keep camera smoothly focused right on the falling & landing plushie!
+      const px = THREE.MathUtils.clamp(trackedPrize.body.position.x, -0.95, 0.95);
+      const py = THREE.MathUtils.clamp(trackedPrize.body.position.y, 0.18, 1.30);
+      const pz = THREE.MathUtils.clamp(trackedPrize.body.position.z, -0.72, 0.72);
+      desiredLookAt.set(px, py, pz);
+      if (activeView === CAMERA_VIEWS.SIDE) {
+        desiredCamPos.set(px + 2.65, py + 0.56, pz * 0.72);
+      } else {
+        desiredCamPos.set(px * 0.72, py + 0.58, pz + 2.55);
+      }
+      camSpeed = 5.4;
+    } else if (isActionPhase) {
+      // Zoomed-in close-up tracking claw tips + grabbed plushie!
+      const fx = trackedPrize
+        ? THREE.MathUtils.clamp((head.position.x + trackedPrize.body.position.x) * 0.5, -0.90, 0.90)
+        : THREE.MathUtils.clamp(head.position.x, -0.90, 0.90);
+      const fy = trackedPrize
+        ? THREE.MathUtils.clamp((head.position.y - 0.18 + trackedPrize.body.position.y) * 0.5, 0.28, 1.38)
+        : THREE.MathUtils.clamp(head.position.y - 0.18, 0.28, 1.38);
+      const fz = trackedPrize
+        ? THREE.MathUtils.clamp((head.position.z + trackedPrize.body.position.z) * 0.5, -0.68, 0.68)
+        : THREE.MathUtils.clamp(head.position.z, -0.68, 0.68);
       desiredLookAt.set(fx, fy, fz);
       if (activeView === CAMERA_VIEWS.SIDE) {
-        desiredCamPos.set(fx + 2.85, fy + 0.44, fz * 0.72);
+        desiredCamPos.set(fx + 2.75, fy + 0.44, fz * 0.72);
       } else {
-        desiredCamPos.set(fx * 0.74, fy + 0.48, fz + 2.65);
+        desiredCamPos.set(fx * 0.74, fy + 0.48, fz + 2.60);
       }
+      camSpeed = 5.5;
+    } else if (machineState === STATES.IDLE && inspectMode === 'claw') {
+      // Pre-play close-up inspection of the UFO claw head & curved 3-prong / 2-prong arms!
+      const zAdj = zoomLevel * 0.55;
+      const hx = head.position.x;
+      const hy = head.position.y;
+      const hz = head.position.z;
+      desiredLookAt.set(hx, hy - 0.14, hz);
+      if (activeView === CAMERA_VIEWS.SIDE) {
+        desiredCamPos.set(hx + (1.88 - zAdj), hy + 0.04, hz * 0.85);
+      } else {
+        desiredCamPos.set(hx * 0.82, hy + 0.04, hz + (1.76 - zAdj));
+      }
+      camSpeed = 6.2;
+    } else if (machineState === STATES.IDLE && (inspectMode === 'prizes' || zoomLevel > 0.02)) {
+      // Pre-play zoomed-in strategy view of the plushie pile & chute lip (or specific clicked prize!)
+      const focusPrize = focusedPrizeId
+        ? prizesList.find((p) => p.spec.id === focusedPrizeId) ?? null
+        : null;
+      const t = inspectMode === 'prizes' ? Math.max(0.55, zoomLevel) : zoomLevel;
+      if (focusPrize) {
+        const px = THREE.MathUtils.clamp(focusPrize.body.position.x, -0.95, 0.95);
+        const py = THREE.MathUtils.clamp(focusPrize.body.position.y, 0.18, 0.95);
+        const pz = THREE.MathUtils.clamp(focusPrize.body.position.z, -0.72, 0.72);
+        const dist = THREE.MathUtils.lerp(2.75, 1.65, t);
+        desiredLookAt.set(px, py + 0.06, pz);
+        if (activeView === CAMERA_VIEWS.SIDE) {
+          desiredCamPos.set(px + dist, py + 0.52, pz * 0.75);
+        } else {
+          desiredCamPos.set(px * 0.75, py + 0.54, pz + dist);
+        }
+      } else {
+        const base = cameraPresets[activeView];
+        const closePos = activeView === CAMERA_VIEWS.SIDE
+          ? new THREE.Vector3(2.85, 1.02, 0.04)
+          : new THREE.Vector3(-0.04, 1.06, 2.62);
+        const closeLook = new THREE.Vector3(-0.04, 0.34, 0.08);
+        desiredCamPos.copy(base.pos).lerp(closePos, t);
+        desiredLookAt.copy(base.lookAt).lerp(closeLook, t);
+      }
+      camSpeed = 6.4;
     } else {
       const targetPreset = cameraPresets[activeView];
       desiredCamPos.copy(targetPreset.pos);
       desiredLookAt.copy(targetPreset.lookAt);
     }
 
-    const camLerp = 1 - Math.exp((isActionZoom ? -5.6 : -7.5) * dt);
+    const camLerp = 1 - Math.exp(-camSpeed * dt);
     currentCamPos.lerp(desiredCamPos, camLerp);
     currentLookAt.lerp(desiredLookAt, camLerp);
     camera.position.copy(currentCamPos);
@@ -2449,8 +2664,8 @@ export function createArcadeScene(canvas) {
     try {
       if (!shelfState.renderer) {
         const shCanvas = document.createElement('canvas');
-        shCanvas.width = 740;
-        shCanvas.height = 230;
+        shCanvas.width = 780;
+        shCanvas.height = 275;
         shCanvas.className = 'shelf-3d-canvas';
 
         const shRenderer = new THREE.WebGLRenderer({
@@ -2459,20 +2674,20 @@ export function createArcadeScene(canvas) {
           antialias: true,
         });
         shRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-        shRenderer.setSize(740, 230, false);
+        shRenderer.setSize(780, 275, false);
         shRenderer.toneMapping = THREE.ACESFilmicToneMapping;
-        shRenderer.toneMappingExposure = 1.12;
+        shRenderer.toneMappingExposure = 1.18;
 
         const shScene = new THREE.Scene();
         shScene.environment = scene.environment;
 
-        const shCam = new THREE.PerspectiveCamera(32, 740 / 230, 0.1, 20);
-        shScene.add(new THREE.HemisphereLight('#ffffff', '#334155', 0.95));
-        const key = new THREE.DirectionalLight('#fffaf0', 2.35);
-        key.position.set(1.8, 3.2, 2.8);
+        const shCam = new THREE.PerspectiveCamera(26, 780 / 275, 0.1, 20);
+        shScene.add(new THREE.HemisphereLight('#ffffff', '#334155', 1.25));
+        const key = new THREE.DirectionalLight('#fffaf0', 2.65);
+        key.position.set(1.6, 3.0, 2.8);
         shScene.add(key);
-        const rim = new THREE.DirectionalLight('#38bdf8', 0.95);
-        rim.position.set(-2.2, 1.4, -1.6);
+        const rim = new THREE.DirectionalLight('#93c5fd', 0.95);
+        rim.position.set(-2.0, 1.4, -1.6);
         shScene.add(rim);
 
         shelfState.renderer = shRenderer;
@@ -2495,11 +2710,11 @@ export function createArcadeScene(canvas) {
         : null;
 
       if (focusItem) {
-        // ZOOMED-IN LARGE 3D INSPECT MODE for a single won prize!
+        // HUGE CLOSE-UP 3D TURNTABLE INSPECT MODE when clicking any won prize on the shelf!
         shelfState.mode = 'single';
-        shelfState.camera.fov = 30;
-        shelfState.camera.position.set(0, 0.18, 1.48);
-        shelfState.camera.lookAt(0, 0.04, 0);
+        shelfState.camera.fov = 26;
+        shelfState.camera.position.set(0, 0.14, 1.24);
+        shelfState.camera.lookAt(0, 0.02, 0);
         shelfState.camera.updateProjectionMatrix();
 
         const focusGroup = new THREE.Group();
@@ -2508,85 +2723,91 @@ export function createArcadeScene(canvas) {
         const center = box.getCenter(new THREE.Vector3());
         const size = box.getSize(new THREE.Vector3());
         const maxDim = Math.max(size.x, size.y, size.z, 0.25);
-        const scale = 0.68 / maxDim;
+        // Scale generously so even tall-eared bunnies & wide pillows fit cleanly top-to-bottom without clipping!
+        const scale = Math.min(0.46 / Math.max(size.y, 0.25), 0.72 / maxDim);
         mesh.position.sub(center);
         const inner = new THREE.Group();
         inner.add(mesh);
         inner.scale.setScalar(scale);
+        inner.position.y = 0.04;
         focusGroup.add(inner);
 
-        // Glowing golden collector turntable pedestal beneath the zoomed-in prize
+        // Sleek collector turntable pedestal beneath the zoomed-in prize
         const disc = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.36, 0.40, 0.05, 32),
-          new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.25, metalness: 0.65 })
+          new THREE.CylinderGeometry(0.32, 0.36, 0.045, 32),
+          new THREE.MeshStandardMaterial({ color: '#272c38', roughness: 0.28, metalness: 0.55 })
         );
-        disc.position.y = -0.35;
+        disc.position.y = -0.23;
         focusGroup.add(disc);
         const discRing = new THREE.Mesh(
-          new THREE.TorusGeometry(0.37, 0.012, 8, 36),
-          new THREE.MeshBasicMaterial({ color: focusItem.rarity === 'Ultra Rare' ? '#fde047' : '#00e5ff' })
+          new THREE.TorusGeometry(0.33, 0.009, 8, 36),
+          new THREE.MeshBasicMaterial({ color: focusItem.rarity === 'Ultra Rare' ? '#f59e0b' : '#38bdf8' })
         );
         discRing.rotation.x = Math.PI / 2;
-        discRing.position.y = -0.325;
+        discRing.position.y = -0.208;
         focusGroup.add(discRing);
 
         shelfState.scene.add(focusGroup);
         shelfState.focusGroup = focusGroup;
       } else {
-        // FULL GROUP SHELF PHOTO MODE — ALL 10 prizes lined up on a 2-tier backlit collector's shelf!
+        // BIG ZOOMED-IN GROUP SHELF PHOTO — all 5 front & 5 back prizes framed cleanly without edge clipping!
         shelfState.mode = 'group';
-        shelfState.camera.fov = 28;
-        shelfState.camera.position.set(0, 0.56, 3.65);
-        shelfState.camera.lookAt(0, 0.14, 0);
+        shelfState.camera.fov = 26;
+        shelfState.camera.position.set(0, 0.44, 2.48);
+        shelfState.camera.lookAt(0, 0.11, 0);
         shelfState.camera.updateProjectionMatrix();
 
         const groupRoot = new THREE.Group();
         const shelfWoodMat = new THREE.MeshStandardMaterial({
-          color: '#1e293b',
-          roughness: 0.32,
-          metalness: 0.35,
+          color: '#2d3340',
+          roughness: 0.34,
+          metalness: 0.28,
         });
-        const shelfGlowMat = new THREE.MeshBasicMaterial({ color: '#38bdf8' });
+        const shelfTrimMat = new THREE.MeshStandardMaterial({
+          color: '#d97706',
+          roughness: 0.3,
+          metalness: 0.5,
+        });
 
-        // Lower front tier & elevated back tier planks
-        const frontPlank = new THREE.Mesh(new THREE.BoxGeometry(3.45, 0.055, 0.68), shelfWoodMat);
-        frontPlank.position.set(0, -0.26, 0.28);
+        // Compact 2-tier museum collector shelf filling the camera frame
+        const frontPlank = new THREE.Mesh(new THREE.BoxGeometry(2.72, 0.055, 0.58), shelfWoodMat);
+        frontPlank.position.set(0, -0.24, 0.25);
         groupRoot.add(frontPlank);
-        const frontStrip = new THREE.Mesh(new THREE.BoxGeometry(3.45, 0.014, 0.015), shelfGlowMat);
-        frontStrip.position.set(0, -0.23, 0.62);
+        const frontStrip = new THREE.Mesh(new THREE.BoxGeometry(2.72, 0.014, 0.015), shelfTrimMat);
+        frontStrip.position.set(0, -0.21, 0.54);
         groupRoot.add(frontStrip);
 
-        const backPlank = new THREE.Mesh(new THREE.BoxGeometry(3.45, 0.055, 0.68), shelfWoodMat);
-        backPlank.position.set(0, 0.12, -0.34);
+        const backPlank = new THREE.Mesh(new THREE.BoxGeometry(2.72, 0.055, 0.58), shelfWoodMat);
+        backPlank.position.set(0, 0.15, -0.30);
         groupRoot.add(backPlank);
-        const backStrip = new THREE.Mesh(new THREE.BoxGeometry(3.45, 0.014, 0.015), new THREE.MeshBasicMaterial({ color: '#ff3b9a' }));
-        backStrip.position.set(0, 0.15, 0.0);
+        const backStrip = new THREE.Mesh(new THREE.BoxGeometry(2.72, 0.014, 0.015), shelfTrimMat);
+        backStrip.position.set(0, 0.18, -0.01);
         groupRoot.add(backStrip);
 
-        // Arrange all prizes across 2 neat rows (5 front, 5 back) so EVERY prize is clearly visible!
+        // Arrange all prizes big & proud across 2 tight rows (5 front, 5 back)
         const halfCount = Math.ceil(trophyShelf.length / 2);
         trophyShelf.forEach((item, idx) => {
           const isBack = idx >= halfCount;
           const rowIdx = isBack ? idx - halfCount : idx;
           const rowTotal = isBack ? trophyShelf.length - halfCount : halfCount;
-          const spanX = 2.68;
+          const spanX = 2.02;
           const x = rowTotal > 1 ? -spanX / 2 + (rowIdx / (rowTotal - 1)) * spanX : 0;
-          const baseY = isBack ? 0.15 : -0.23;
-          const z = isBack ? -0.32 : 0.28;
+          const baseY = isBack ? 0.18 : -0.21;
+          const z = isBack ? -0.28 : 0.25;
 
           const won = Boolean(item.won || (item.count ?? 0) > 0);
           const mesh = won ? buildPrizeMesh(item) : makeSilhouettePrizeMesh(item);
           const box = new THREE.Box3().setFromObject(mesh);
           const size = box.getSize(new THREE.Vector3());
           const maxDim = Math.max(size.x, size.y, size.z, 0.25);
-          const scale = 0.50 / maxDim;
+          const scale = 0.64 / maxDim;
           mesh.scale.setScalar(scale);
 
           // Rest each prize cleanly on top of its shelf plank!
           const scaledBox = new THREE.Box3().setFromObject(mesh);
           const center = scaledBox.getCenter(new THREE.Vector3());
           mesh.position.set(x - center.x, baseY - scaledBox.min.y, z - center.z);
-          mesh.rotation.y = (idx % 2 === 0 ? 0.14 : -0.14);
+          mesh.rotation.y = (idx % 2 === 0 ? 0.16 : -0.16);
           groupRoot.add(mesh);
         });
 
@@ -2633,6 +2854,18 @@ export function createArcadeScene(canvas) {
     resize,
     setCameraView,
     getCameraView: () => activeView,
+    setInspectMode,
+    getInspectMode: () => inspectMode,
+    adjustZoom,
+    getZoomLevel: () => zoomLevel,
+    pickPrizeAtClientPoint,
+    getCameraFocusState: () => ({
+      inspectMode,
+      zoomLevel,
+      focusedPrizeId,
+      trackedPrizeId,
+      trackedPrizeDropped,
+    }),
     triggerWinCelebration,
     setButtonVisualState,
     mountPrizeShowcase,

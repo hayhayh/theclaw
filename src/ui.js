@@ -232,6 +232,11 @@ export function createUI(callbacks = {}, options = {}) {
 
   const btnCameraToggle = doc.getElementById('btn-camera-toggle');
   const cameraViewLabel = doc.getElementById('camera-view-label');
+  const btnInspectWide = doc.getElementById('btn-inspect-wide');
+  const btnInspectPrizes = doc.getElementById('btn-inspect-prizes');
+  const btnInspectClaw = doc.getElementById('btn-inspect-claw');
+  const btnZoomIn = doc.getElementById('btn-zoom-in');
+  const btnZoomOut = doc.getElementById('btn-zoom-out');
   const btnMoveX = doc.getElementById('btn-move-x');
   const btnMoveZ = doc.getElementById('btn-move-z');
   const btnMoveZTitle = doc.getElementById('btn-move-z-title');
@@ -309,6 +314,11 @@ export function createUI(callbacks = {}, options = {}) {
   const holdZ = bindHoldButton(btnMoveZ, callbacks.onButton2Down, callbacks.onButton2Up);
 
   btnCameraToggle?.addEventListener('click', () => callbacks.onToggleCamera?.());
+  btnInspectWide?.addEventListener('click', () => callbacks.onInspectModeChange?.('wide'));
+  btnInspectPrizes?.addEventListener('click', () => callbacks.onInspectModeChange?.('prizes'));
+  btnInspectClaw?.addEventListener('click', () => callbacks.onInspectModeChange?.('claw'));
+  btnZoomIn?.addEventListener('click', () => callbacks.onZoomStep?.(1));
+  btnZoomOut?.addEventListener('click', () => callbacks.onZoomStep?.(-1));
   btnInsertCoin?.addEventListener('click', () => callbacks.onInsertCoin?.());
   btnStaffReset?.addEventListener('click', () => callbacks.onStaffReset?.());
   btnMute?.addEventListener('click', () => callbacks.onToggleMute?.());
@@ -434,10 +444,30 @@ export function createUI(callbacks = {}, options = {}) {
     });
   }
 
+  function updateInspectMode(mode = 'wide') {
+    const map = [
+      [btnInspectWide, mode === 'wide'],
+      [btnInspectPrizes, mode === 'prizes'],
+      [btnInspectClaw, mode === 'claw'],
+    ];
+    for (const [btn, active] of map) {
+      btn?.classList?.toggle('is-active', active);
+      btn?.setAttribute?.('aria-pressed', active ? 'true' : 'false');
+    }
+  }
+
   function updateMachineState(state, cameraView) {
     if (statusPill) {
       statusPill.textContent = STATUS_LABELS[state] ?? String(state);
       statusPill.setAttribute('data-state', String(state));
+    }
+
+    const canInspect = state === STATES.IDLE;
+    for (const btn of [btnInspectWide, btnInspectPrizes, btnInspectClaw, btnZoomIn, btnZoomOut]) {
+      if (btn) btn.disabled = !canInspect;
+    }
+    if (!canInspect) {
+      updateInspectMode('wide');
     }
 
     const mode1 = state === STATES.IDLE
@@ -751,6 +781,7 @@ export function createUI(callbacks = {}, options = {}) {
 
   return {
     updateMachineState,
+    updateInspectMode,
     updateEconomy,
     updateTuning,
     updateProngCount,

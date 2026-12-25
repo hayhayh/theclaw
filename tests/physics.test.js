@@ -54,29 +54,36 @@ test('prizes settle stably on playfield floor without falling into chute or expl
   }
 });
 
-test('hinged 2-prong claw uses HingeConstraints (no magnetic snapping/welding) and opens/closes smoothly', () => {
+test('hinged default 3-prong claw uses HingeConstraints (no magnetic snapping/welding) and opens/closes smoothly', () => {
   const sim = createPhysicsWorld();
   const claw = sim.getClawBodies();
 
   assert.ok(claw.head, 'Claw head body exists');
-  assert.ok(claw.leftProng, 'Left prong body exists');
-  assert.ok(claw.rightProng, 'Right prong body exists');
-  assert.equal(claw.hinges.length, 2, 'Exactly 2 HingeConstraints for the 2 prongs');
-  assert.ok(claw.leftProng.mass > 0 && claw.rightProng.mass > 0, 'Prongs must be dynamic bodies');
+  assert.equal(sim.getProngCount(), 3, 'Default claw should be 3-prong');
+  assert.equal(claw.prongs.length, 3, '3 dynamic prong bodies by default');
+  assert.equal(claw.hinges.length, 3, 'Exactly 3 HingeConstraints for default 3-prong claw');
+  for (const p of claw.prongs) {
+    assert.ok(p.mass > 0, 'Every prong must be a dynamic body');
+  }
 
   // Open prongs wide
   sim.setClawDesiredOpen(true);
   stepMany(sim, 120, 1 / 120);
   const openAngles = sim.getProngAngles();
-  assert.ok(openAngles.left > 0.25, `Left prong should open outward, got ${openAngles.left}`);
-  assert.ok(openAngles.right > 0.25, `Right prong should open outward, got ${openAngles.right}`);
+  for (let i = 0; i < 3; i++) {
+    assert.ok(openAngles.angles[i] > 0.25, `Prong[${i}] should open outward, got ${openAngles.angles[i]}`);
+  }
 
   // Close prongs
   sim.setClawDesiredOpen(false);
   stepMany(sim, 140, 1 / 120);
   const closedAngles = sim.getProngAngles();
-  assert.ok(closedAngles.left < openAngles.left - 0.2, `Left prong should close inward: open=${openAngles.left} closed=${closedAngles.left}`);
-  assert.ok(closedAngles.right < openAngles.right - 0.2, `Right prong should close inward: open=${openAngles.right} closed=${closedAngles.right}`);
+  for (let i = 0; i < 3; i++) {
+    assert.ok(
+      closedAngles.angles[i] < openAngles.angles[i] - 0.2,
+      `Prong[${i}] should close inward: open=${openAngles.angles[i]} closed=${closedAngles.angles[i]}`
+    );
+  }
 });
 
 test('claw grip strength and friction sliders dynamically update physics and affect holding capability', () => {
@@ -132,7 +139,7 @@ test('claw grip strength and friction sliders dynamically update physics and aff
   const brutal = runGrabTrial(0.08, 0.12, 0);
 
   // Ensure NO extra constraints (no welding / locking prizes to claw!)
-  assert.equal(generous.constraintsCount, 2, 'World must ONLY have the 2 prong HingeConstraints (never weld prizes)');
+  assert.equal(generous.constraintsCount, 3, 'World must ONLY have the 3 prong HingeConstraints (never weld prizes)');
 
   // Generous grip on centered plushie lifts significantly higher than brutal weak slippery grip
   assert.ok(
@@ -274,16 +281,24 @@ test('Namco Clena 4-stage voltage drop loosens grip mid-lift and presets stay mo
   );
 });
 
-test('claw supports live switching between 2-prong and 3-prong HingeConstraint configurations', () => {
+test('claw defaults to 3-prong and supports live switching between 2-prong and 3-prong HingeConstraint configurations', () => {
   const sim = createPhysicsWorld();
-  assert.equal(sim.getProngCount(), 2, 'Default prong count should be 2');
-  assert.equal(sim.getClawBodies().prongs.length, 2);
-  assert.equal(sim.getClawBodies().hinges.length, 2);
+  assert.equal(sim.getProngCount(), 3, 'Default prong count should be 3');
+  assert.equal(sim.getClawBodies().prongs.length, 3);
+  assert.equal(sim.getClawBodies().hinges.length, 3);
 
-  // Switch live to 3-prong claw
+  // Switch live to 2-prong claw
+  sim.setProngCount(2);
+  assert.equal(sim.getProngCount(), 2);
+  assert.equal(sim.getTuning().prongCount, 2);
+  const claw2 = sim.getClawBodies();
+  assert.equal(claw2.prongs.length, 2, 'Must create 2 dynamic prong bodies');
+  assert.equal(claw2.hinges.length, 2, 'Must create 2 HingeConstraints');
+  assert.equal(sim.world.constraints.length, 2, 'World must have exactly 2 HingeConstraints');
+
+  // Switch back to 3-prong claw
   sim.setProngCount(3);
   assert.equal(sim.getProngCount(), 3);
-  assert.equal(sim.getTuning().prongCount, 3);
   const claw3 = sim.getClawBodies();
   assert.equal(claw3.prongs.length, 3, 'Must create 3 dynamic prong bodies');
   assert.equal(claw3.hinges.length, 3, 'Must create 3 HingeConstraints');
@@ -309,12 +324,39 @@ test('claw supports live switching between 2-prong and 3-prong HingeConstraint c
       `3-prong[${i}] should close inward: open=${open3.angles[i].toFixed(3)} closed=${closed3.angles[i].toFixed(3)}`
     );
   }
+});
 
-  // Switch back to 2-prong and ensure old 3rd prong & constraint are cleanly removed
-  sim.setProngCount(2);
-  assert.equal(sim.getProngCount(), 2);
-  assert.equal(sim.getClawBodies().prongs.length, 2);
-  assert.equal(sim.world.constraints.length, 2, 'Old 3rd hinge constraint must be removed');
+test('mid-lift voltage loosening is subtle (empty prongs do NOT visibly spring open mid-air)', () => {
+  const sim = createPhysicsWorld({ catalog: [] });
+  sim.setTuning(TUNING_PRESETS.standard);
+  sim.setGantryTarget(0, 0);
+  stepMany(sim, 100, 1 / 120);
+
+  // Close empty claw in GRABBING
+  sim.setClawState(STATES.GRABBING);
+  stepMany(sim, 100, 1 / 120);
+  const closedBeforeLift = sim.getProngAngles().angles.slice();
+
+  // Enter LIFTING through LOOSENED voltage-drop phase with empty claw
+  sim.setClawState(STATES.LIFTING);
+  let maxOutwardFlare = 0;
+  let sawLoosened = false;
+  for (let i = 0; i < 240; i++) {
+    sim.step(1 / 120);
+    if (sim.getGripPhase() === 'LOOSENED') {
+      sawLoosened = true;
+      const cur = sim.getProngAngles().angles;
+      for (let j = 0; j < cur.length; j++) {
+        maxOutwardFlare = Math.max(maxOutwardFlare, cur[j] - closedBeforeLift[j]);
+      }
+    }
+  }
+
+  assert.ok(sawLoosened, 'Empty lift must still pass through LOOSENED phase');
+  assert.ok(
+    maxOutwardFlare < 0.08,
+    `Empty prongs must NOT visibly pop/spring open during LOOSENED phase, got flare=${maxOutwardFlare.toFixed(3)} rad`
+  );
 });
 
 test('plushies land with soft cotton-stuffed damping instead of rubber-ball bounce', () => {

@@ -167,6 +167,11 @@ function createMockDocument() {
 
   reg('btn-camera-toggle', 'button');
   reg('camera-view-label', 'span');
+  reg('btn-inspect-wide', 'button', { attrs: { 'data-inspect': 'wide' } });
+  reg('btn-inspect-prizes', 'button', { attrs: { 'data-inspect': 'prizes' } });
+  reg('btn-inspect-claw', 'button', { attrs: { 'data-inspect': 'claw' } });
+  reg('btn-zoom-in', 'button');
+  reg('btn-zoom-out', 'button');
   reg('btn-move-x', 'button');
   reg('btn-move-z', 'button');
   reg('btn-move-z-title', 'span');
@@ -268,6 +273,11 @@ test('index.html contains required title, importmap, canvas, script, and all HUD
     'btn-mute',
     'btn-operator-toggle',
     'btn-camera-toggle',
+    'btn-inspect-wide',
+    'btn-inspect-prizes',
+    'btn-inspect-claw',
+    'btn-zoom-in',
+    'btn-zoom-out',
     'btn-move-x',
     'btn-move-z',
     'win-banner',
@@ -538,6 +548,29 @@ test('createUI manages operator drawer, tuning sliders, and presets', () => {
   ui2.updateProngCount(2);
   assert.ok(doc.getElementById('btn-prongs-2').classList.contains('is-active'));
   assert.ok(!doc.getElementById('btn-prongs-3').classList.contains('is-active'));
+});
+
+test('createUI wires pre-play observation inspect modes (wide/prizes/claw) and zoom buttons', () => {
+  const doc = createMockDocument();
+  const inspectCalls = [];
+  const zoomCalls = [];
+  const ui = createUI({
+    onInspectModeChange: (m) => inspectCalls.push(m),
+    onZoomStep: (d) => zoomCalls.push(d),
+  }, { document: doc });
+
+  doc.getElementById('btn-inspect-prizes').dispatchEvent({ type: 'click' });
+  doc.getElementById('btn-inspect-claw').dispatchEvent({ type: 'click' });
+  doc.getElementById('btn-inspect-wide').dispatchEvent({ type: 'click' });
+  assert.deepEqual(inspectCalls, ['prizes', 'claw', 'wide']);
+
+  ui.updateInspectMode('claw');
+  assert.ok(doc.getElementById('btn-inspect-claw').classList.contains('is-active'));
+  assert.ok(!doc.getElementById('btn-inspect-wide').classList.contains('is-active'));
+
+  doc.getElementById('btn-zoom-in').dispatchEvent({ type: 'click' });
+  doc.getElementById('btn-zoom-out').dispatchEvent({ type: 'click' });
+  assert.deepEqual(zoomCalls, [1, -1]);
 });
 
 test('createUI handles mute state, win banner auto-dismiss/click dismiss, and toasts', async () => {

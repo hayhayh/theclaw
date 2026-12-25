@@ -73,7 +73,7 @@ export const TUNING_DEFAULTS = {
   gripStrength: 0.27,   // 0.02 (brutal weak) -> 1.0 (generous strong)
   clawFriction: 0.52,   // 0.15 (slippery) -> 1.5 (high grip rubber)
   dropDepth: 0.84,      // 0.0 (shallow) -> 1.0 (full floor sweep)
-  prongCount: 2,        // 2 (classic Japanese UFO Catcher) or 3 (UFO Catcher Triple)
+  prongCount: 3,        // 3 (SEGA UFO Catcher Triple default) or 2 (classic 2-prong)
 };
 
 export const TUNING_PRESETS = {

@@ -28,8 +28,8 @@ export const CLAW_GEOM = {
     { cx: 0.118, cy: 0.125, hx: 0.014, hy: 0.158, hz: 0.032, rotZ: 0.82 },
     // Slender curved lower stainless-steel blade: (0.235, 0.02) -> (0.165, -0.23)
     { cx: 0.200, cy: -0.105, hx: 0.014, hy: 0.138, hz: 0.034, rotZ: -0.28 },
-    // Compact silicone-rubber grip tip sleeve (gently curved inward, authentic slip under voltage drop!)
-    { cx: 0.126, cy: -0.256, hx: 0.036, hy: 0.019, hz: 0.052, rotZ: -0.22 },
+    // Compact silicone-rubber grip tip sleeve (gently sloped inward like SEGA Triple tines so weak passive hold allows natural weight-driven slip!)
+    { cx: 0.126, cy: -0.256, hx: 0.036, hy: 0.019, hz: 0.052, rotZ: -0.30 },
   ],
 };
 
@@ -387,7 +387,7 @@ export function createPhysicsWorld(options = {}) {
 
   // Tuning parameters
   const tuning = { ...TUNING_DEFAULTS };
-  tuning.prongCount = rebuildProngs(tuning.prongCount ?? 2);
+  tuning.prongCount = rebuildProngs(tuning.prongCount ?? 3);
 
   function setProngCount(count) {
     const resolved = Number(count) === 3 ? 3 : 2;
@@ -596,8 +596,8 @@ export function createPhysicsWorld(options = {}) {
 
   function getCloseTorqueNm() {
     // Base initial bite torque (C1 GRAB voltage) in N*m per prong:
-    // Strong enough to cleanly close and bite into BIG plushies before the Namco Clena lift voltage drop!
-    return 0.78 + Math.pow(tuning.gripStrength, 1.55) * 4.2;
+    // Closes snugly around BIG plushies before transitioning to passive holding current!
+    return 0.68 + Math.pow(tuning.gripStrength, 1.55) * 4.2;
   }
 
   function getActiveTorqueAndPhase() {
@@ -605,28 +605,26 @@ export function createPhysicsWorld(options = {}) {
       return { torqueNm: 0, phase: 'OPEN' };
     }
     const grabTorqueNm = getCloseTorqueNm();
-    // Authentic Japanese Namco Clena / SEGA C1-C4 Multi-Stage Voltage Drop ("Grip Loosening")!
-    // 1) GRABBING (C1): Full bite voltage so slender curved arms wrap cleanly around BIG plushies.
-    // 2) Early LIFTING (C2, first 0.44s): Strong pickup voltage (0.94x) -> hoists plushie dramatically off the mound!
-    // 3) Mid-to-Top LIFTING (C3, >= 0.44s): Programmed VOLTAGE DROP loosens solenoid grip so heavy BIG plushies
-    //    wobble, slip, and flip/tumble closer to the chute unless hooked by neck/ears or near the lip!
-    // 4) RETURNING (C4): Transit holding voltage (0.82x of loosened hold) -> nail-biting carry!
-    const looseRatio = clamp(0.24 + 0.76 * Math.pow(tuning.gripStrength, 1.35), 0.26, 0.96);
+    // Authentic SEGA UFO Catcher Triple / Namco Clena Passive Holding Current:
+    // NO artificial outward spring! Prongs stay quietly closed when empty, while weak holding
+    // torque during C3/C4 lets a heavy BIG plushie's own weight & slight cable sway naturally
+    // pry/slide it out between the tips unless hooked cleanly or on Generous!
+    const looseRatio = clamp(0.05 + 0.90 * Math.pow(tuning.gripStrength, 1.55), 0.06, 0.95);
 
     if (clawState === STATES.GRABBING) {
       return { torqueNm: grabTorqueNm, phase: 'GRAB' };
     }
     if (clawState === STATES.LIFTING) {
-      if (liftElapsed < 0.44) {
-        return { torqueNm: grabTorqueNm * 0.94, phase: 'LIFT' };
+      if (liftElapsed < 0.42) {
+        return { torqueNm: grabTorqueNm * 0.90, phase: 'LIFT' };
       }
-      // Smoothly ramp voltage down over 0.26s as Namco PCB loosens the solenoid mid-lift!
-      const dropProgress = clamp((liftElapsed - 0.44) / 0.26, 0, 1);
-      const factor = 0.94 - (0.94 - looseRatio) * dropProgress;
+      // Smoothly drop holding current over 0.28s — imperceptible on empty prongs, gradual slip on heavy plushies!
+      const dropProgress = clamp((liftElapsed - 0.42) / 0.28, 0, 1);
+      const factor = 0.90 - (0.90 - looseRatio) * dropProgress;
       return { torqueNm: grabTorqueNm * factor, phase: dropProgress > 0.35 ? 'LOOSENED' : 'LIFT' };
     }
     if (clawState === STATES.RETURNING) {
-      return { torqueNm: grabTorqueNm * looseRatio * 0.82, phase: 'TRANSIT' };
+      return { torqueNm: grabTorqueNm * looseRatio * 0.80, phase: 'TRANSIT' };
     }
     return { torqueNm: grabTorqueNm, phase: 'GRAB' };
   }
@@ -648,16 +646,11 @@ export function createPhysicsWorld(options = {}) {
     const openMaxImpulse = 14.0 * dt;
     const stopMaxImpulse = 16.0 * dt;
 
-    // Authentic UFO Catcher outward return spring offsetting the prong arm's self-closing gravity torque
-    // When Namco voltage drop reduces closeTorqueNm below ~0.88 N*m, prongs visibly loosen & yield!
-    const returnSpringTorque = 0.88;
-
     for (const prong of prongs) {
-      const { body, hinge, axisA } = prong;
-      // Apply outward return spring torque around this prong's radial hinge axisA (+axisA opens prong)
-      body.torque.x += axisA.x * returnSpringTorque;
-      body.torque.z += axisA.z * returnSpringTorque;
-
+      const { body, hinge } = prong;
+      // Authentic passive hold: NO artificial outward spring flaring empty prongs open!
+      // Light natural gravity + low solenoid holding torque keep empty prongs quietly closed,
+      // while a heavy plushie's own weight & off-center CoM gently pry/slide past the weakly held tips!
       const currentOpenAngle = measureProngOpenAngle(prong);
       const err = targetOpenAngle - currentOpenAngle;
 
@@ -737,13 +730,14 @@ export function createPhysicsWorld(options = {}) {
 
     headHitPrize = false;
 
-    // Spring-damped suspension with velocity feedforward from gantry target (x, targetHeadY, z)
+    // Spring-damped suspension with subtle realistic cable sway during LIFTING & RETURNING
     const errX = gantryTarget.x - clawHead.position.x;
     const errY = targetHeadY - clawHead.position.y;
     const errZ = gantryTarget.z - clawHead.position.z;
 
-    const kpXZ = 240;
-    const kdXZ = 28;
+    const isCarrying = clawState === STATES.LIFTING || clawState === STATES.RETURNING;
+    const kpXZ = isCarrying ? 125 : 240;
+    const kdXZ = isCarrying ? 14 : 28;
     const kpY = 280;
     const kdY = 34;
 

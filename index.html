@@ -12,7 +12,7 @@
         }
       }
     </script>
-    <link rel="stylesheet" href="./style.css?v=1.5" />
+    <link rel="stylesheet" href="./style.css?v=1.6" />
   </head>
   <body>
     <canvas id="game-canvas" data-testid="game-canvas"></canvas>
@@ -23,7 +23,7 @@
         <div class="brand-badge">
           <span class="brand-star" aria-hidden="true">●</span>
           <span class="brand-title">UFO CATCHER DX</span>
-          <span id="app-version" class="brand-version" data-testid="app-version">v1.5</span>
+          <span id="app-version" class="brand-version" data-testid="app-version">v1.6</span>
         </div>
         <span
           id="status-pill"
@@ -176,18 +176,65 @@
 
     <!-- Bottom Arcade Control Deck -->
     <footer id="control-deck" class="control-deck" data-testid="control-deck">
-      <button
-        id="btn-camera-toggle"
-        class="cam-btn"
-        data-testid="btn-camera-toggle"
-        type="button"
-      >
-        <span class="cam-top">
-          <span class="cam-icon" aria-hidden="true">📷</span>
-          <span id="camera-view-label" class="cam-label">FRONT VIEW</span>
-        </span>
-        <span class="cam-hint">(Space / V)</span>
-      </button>
+      <div class="cam-controls">
+        <button
+          id="btn-camera-toggle"
+          class="cam-btn"
+          data-testid="btn-camera-toggle"
+          type="button"
+        >
+          <span class="cam-top">
+            <span class="cam-icon" aria-hidden="true">📷</span>
+            <span id="camera-view-label" class="cam-label">FRONT VIEW</span>
+          </span>
+          <span class="cam-hint">(Space / V)</span>
+        </button>
+
+        <div class="inspect-bar" role="group" aria-label="Observe and Zoom Camera">
+          <button
+            id="btn-inspect-wide"
+            class="inspect-btn is-active"
+            data-testid="btn-inspect-wide"
+            data-inspect="wide"
+            type="button"
+            title="Full cabinet view"
+          >Wide</button>
+          <button
+            id="btn-inspect-prizes"
+            class="inspect-btn"
+            data-testid="btn-inspect-prizes"
+            data-inspect="prizes"
+            type="button"
+            title="Zoom in on prizes to strategize (or click any plushie)"
+          >Prizes</button>
+          <button
+            id="btn-inspect-claw"
+            class="inspect-btn"
+            data-testid="btn-inspect-claw"
+            data-inspect="claw"
+            type="button"
+            title="Inspect the claw up close"
+          >Claw</button>
+          <div class="zoom-step-group">
+            <button
+              id="btn-zoom-out"
+              class="zoom-step-btn"
+              data-testid="btn-zoom-out"
+              type="button"
+              aria-label="Zoom Out"
+              title="Zoom Out (-)"
+            >−</button>
+            <button
+              id="btn-zoom-in"
+              class="zoom-step-btn"
+              data-testid="btn-zoom-in"
+              type="button"
+              aria-label="Zoom In"
+              title="Zoom In (+)"
+            >+</button>
+          </div>
+        </div>
+      </div>
 
       <div class="arcade-buttons">
         <button
@@ -294,14 +341,14 @@
         <div class="prong-toggle" role="group" aria-label="Claw Prong Count">
           <button
             id="btn-prongs-2"
-            class="prong-btn is-active"
+            class="prong-btn"
             data-testid="btn-prongs-2"
             data-prongs="2"
             type="button"
           >2-Prong</button>
           <button
             id="btn-prongs-3"
-            class="prong-btn"
+            class="prong-btn is-active"
             data-testid="btn-prongs-3"
             data-prongs="3"
             type="button"
@@ -405,6 +452,6 @@
       </div>
     </aside>
 
-    <script type="module" src="./main.js?v=1.5"></script>
+    <script type="module" src="./main.js?v=1.6"></script>
   </body>
 </html>
