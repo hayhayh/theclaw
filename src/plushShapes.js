@@ -1,0 +1,105 @@
+// Single source of truth for plushie anatomy, shared by physics colliders and the renderer.
+//
+// "Model space" is the coordinate frame the plush meshes are authored in (metres, +Y up, +Z = face).
+// A plush body's origin is its centre of mass, so:  bodyLocal = model - com
+// `parts` are floppy limbs: separate small bodies jointed to the torso at `pivot` (model space).
+// A part body's origin is its pivot, and `spheres` are given relative to that pivot.
+// `support` spheres are extra torso colliders for details the renderer draws itself.
+// All numbers are multiples of spec.radius until getPlushShape() scales them.
+
+const VARIANTS = {
+  // Long lounging shiba: heavy head at the +X end
+  pillow: {
+    com: [0.42, 0.06, 0],
+    core: [
+      { r: 0.84, p: [-1.15, -0.05, 0] },
+      { r: 0.9, p: [0, 0, 0] },
+      { r: 0.86, p: [1.15, -0.05, 0] },
+      { r: 0.84, p: [1.65, 0.5, 0] },
+      { r: 0.28, p: [1.52, 1.32, -0.44] },
+      { r: 0.28, p: [1.52, 1.32, 0.44] },
+    ],
+    parts: [],
+  },
+  // Squat frog: weight forward, toward the face and eyes
+  mochi: {
+    com: [0, 0.08, 0.16],
+    core: [
+      { r: 0.98, p: [0, -0.12, 0.62] },
+      { r: 0.98, p: [-0.92, -0.12, -0.48] },
+      { r: 0.98, p: [0.92, -0.12, -0.48] },
+      { r: 0.48, p: [-0.68, 0.98, 0.42] },
+      { r: 0.48, p: [0.68, 0.98, 0.42] },
+    ],
+    parts: [],
+  },
+  'tall-ears': {
+    com: [0, 0.62, 0],
+    core: [
+      { r: 0.92, p: [0, -0.23, 0] },
+      { r: 0.78, p: [0, 1.15, 0.06] },
+    ],
+    // fills the groove at the neck
+    support: [{ r: 0.76, p: [0, 0.55, 0.03] }],
+    parts: [
+      { key: 'earL', pivot: [-0.42, 1.72, 0], massFrac: 0.03, maxAngle: 1.1, spheres: [{ r: 0.28, p: [-0.1, 0.26, 0] }, { r: 0.26, p: [-0.36, 0.8, 0.1] }] },
+      { key: 'earR', pivot: [0.42, 1.72, 0], massFrac: 0.03, maxAngle: 1.1, spheres: [{ r: 0.28, p: [0.1, 0.26, 0] }, { r: 0.26, p: [0.36, 0.8, 0.1] }] },
+    ],
+  },
+  'pear-wings': {
+    com: [0, 0.42, 0.02],
+    core: [
+      { r: 1.02, p: [0, -0.2, 0] },
+      { r: 0.78, p: [0, 0.96, 0.05] },
+    ],
+    // feet and the flattened seat behind them, so it sits upright
+    support: [
+      { r: 0.2, p: [-0.46, -1.06, 0.66] },
+      { r: 0.2, p: [0.46, -1.06, 0.66] },
+      { r: 0.5, p: [-0.25, -0.76, -0.45] },
+      { r: 0.5, p: [0.25, -0.76, -0.45] },
+    ],
+    parts: [
+      { key: 'armL', pivot: [-0.92, 0.3, 0.05], massFrac: 0.03, maxAngle: 1.0, spheres: [{ r: 0.44, p: [-0.32, -0.16, 0.05] }] },
+      { key: 'armR', pivot: [0.92, 0.3, 0.05], massFrac: 0.03, maxAngle: 1.0, spheres: [{ r: 0.44, p: [0.32, -0.16, 0.05] }] },
+    ],
+  },
+  // Seated bear: big heavy head, soft arms
+  'seated-arms': {
+    com: [0, 0.6, 0.06],
+    core: [
+      { r: 0.95, p: [0, -0.11, 0] },
+      { r: 0.78, p: [0, 1.12, 0.05] },
+      { r: 0.28, p: [-0.52, 1.72, 0] },
+      { r: 0.28, p: [0.52, 1.72, 0] },
+      { r: 0.38, p: [-0.58, -0.62, 0.85] },
+      { r: 0.38, p: [0.58, -0.62, 0.85] },
+    ],
+    parts: [
+      { key: 'armL', pivot: [-0.82, 0.4, 0.15], massFrac: 0.03, maxAngle: 1.0, spheres: [{ r: 0.38, p: [-0.33, -0.15, 0.15] }] },
+      { key: 'armR', pivot: [0.82, 0.4, 0.15], massFrac: 0.03, maxAngle: 1.0, spheres: [{ r: 0.38, p: [0.33, -0.15, 0.15] }] },
+    ],
+  },
+};
+
+const scale3 = (v, k) => [v[0] * k, v[1] * k, v[2] * k];
+const scaleSpheres = (list, k) => list.map((s) => ({ r: s.r * k, p: scale3(s.p, k) }));
+
+/** Returns metre-scaled { com, core, support, parts } for a plushie spec, or null for non-plushies. */
+export function getPlushShape(spec) {
+  if (!spec || spec.type !== 'plushie') return null;
+  const v = VARIANTS[spec.shapeVariant] ?? VARIANTS['seated-arms'];
+  const k = spec.radius || 0.155;
+  return {
+    com: scale3(v.com, k),
+    core: scaleSpheres(v.core, k),
+    support: scaleSpheres(v.support ?? [], k),
+    parts: v.parts.map((p) => ({
+      key: p.key,
+      pivot: scale3(p.pivot, k),
+      massFrac: p.massFrac,
+      maxAngle: p.maxAngle,
+      spheres: scaleSpheres(p.spheres, k),
+    })),
+  };
+}

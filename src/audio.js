@@ -1,6 +1,6 @@
 const DEFAULT_MASTER_VOLUME = 0.85;
 
-// Japanese Namco/SEGA UFO Catcher servo presets (bright laptop-audible harmonics + rhythmic gear pulse)
+// Japanese crane game servo presets (bright laptop-audible harmonics + rhythmic gear pulse)
 const MOTOR_PRESETS = {
   X: {
     mainFreq: 185,
@@ -22,7 +22,7 @@ const MOTOR_PRESETS = {
   }
 };
 
-// Upbeat 132 BPM C-major Japanese UFO Catcher / Namco Clena synth-pop BGM loop
+// Upbeat 132 BPM C-major arcade synth-pop BGM loop
 const BGM_STEP_MS = Math.round((60 / 132 / 2) * 1000); // ~227ms eighth notes
 const BGM_MELODY = [
   523.25, // C5
@@ -55,7 +55,7 @@ const BGM_SPARKLE = [
   null, 1174.66, null, 1567.98
 ];
 
-// Iconic Japanese UFO Catcher stepped synth patterns for DROP & LIFT
+// Arcade style stepped synth patterns for DROP & LIFT
 const DROP_ARPEGGIO = [880.0, 783.99, 698.46, 659.25, 587.33, 523.25, 440.0, 392.0];
 const LIFT_ARPEGGIO = [392.0, 440.0, 493.88, 523.25, 587.33, 659.25, 783.99, 880.0];
 
@@ -173,7 +173,7 @@ function rampLoopStop(ctx, loopState) {
 }
 
 /**
- * Authentic procedural Japanese Namco / SEGA UFO Catcher Web Audio API synthesizer.
+ * Procedural arcade Web Audio API synthesizer.
  * Zero external audio files; safe before unlock(), when headless, muted, or after dispose().
  */
 export function createAudioEngine(options = {}) {
@@ -507,7 +507,7 @@ export function createAudioEngine(options = {}) {
     filter.Q.setValueAtTime(1.6, now);
 
     if (normalizedMode === 'DROP') {
-      // Iconic Japanese UFO Catcher stepped descending melody + crisp synth glide!
+      // Arcade style stepped descending melody + crisp synth glide!
       mainOsc.type = 'square';
       mainOsc.frequency.setValueAtTime(987.77, now);
       mainOsc.frequency.setValueAtTime(880.0, now + 0.14);
@@ -586,7 +586,7 @@ export function createAudioEngine(options = {}) {
   }
 
   function playAxisLock(axis = 'X') {
-    // Iconic Japanese UFO Catcher sharp confirmation beep when releasing Button 1 or Button 2!
+    // Arcade style sharp confirmation beep when releasing Button 1 or Button 2!
     if (!canPlay()) return;
     const now = ctx.currentTime;
     if (axis === 'Z') {
@@ -658,7 +658,7 @@ export function createAudioEngine(options = {}) {
   }
 
   function playGripLoosen() {
-    // Subtle authentic Namco Clena solenoid voltage-drop relay click mid-lift!
+    // Subtle solenoid voltage-drop relay click mid-lift!
     if (!canPlay()) return;
     const now = ctx.currentTime;
     scheduleNoiseBurst(ctx, masterGain, {
@@ -865,7 +865,7 @@ export function createAudioEngine(options = {}) {
       filterFreq: 3800
     });
 
-    // Celebratory Namco / SEGA "CONGRATULATIONS! PRIZE GET!!" brassy fanfare + sparkle bells!
+    // Celebratory brassy fanfare + sparkle bells!
     const melody = [
       { freq: 523.25, offset: 0.10, dur: 0.09 },  // C5
       { freq: 659.25, offset: 0.18, dur: 0.09 },  // E5

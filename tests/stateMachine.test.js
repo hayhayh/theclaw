@@ -413,4 +413,53 @@ describe('createStateMachine', () => {
     assert.equal(sm.pressButton2(), false);
     assert.equal(sm.getState(), STATES.GRABBING);
   });
+
+  it('has a 30 s move limit by default, started by the first press', () => {
+    const sm = createStateMachine();
+    assert.equal(sm.getTimeLeft(), null);
+    sm.step(5);
+    sm.pressButton1();
+    assert.equal(sm.getTimeLeft(), 30);
+    sm.step(0.5);
+    sm.releaseButton1();
+    sm.step(9.5);
+    assert.equal(sm.getTimeLeft(), 20);
+  });
+
+  it('drops from wherever the claw is when time expires in any aiming state', () => {
+    for (const phase of [STATES.MOVING_X, STATES.WAIT_Z, STATES.MOVING_Z]) {
+      const sm = createStateMachine({ moveTimeLimit: 0.6 });
+      sm.pressButton1();
+      sm.step(0.2);
+      if (phase !== STATES.MOVING_X) sm.releaseButton1();
+      if (phase === STATES.MOVING_Z) sm.pressButton2();
+      assert.equal(sm.getState(), phase);
+      const before = sm.getGantryTarget();
+      sm.step(5);
+      assert.equal(sm.getState(), STATES.DROPPING);
+      assert.equal(sm.getTimeLeft(), null);
+
+      // Travel stops at the deadline, not at the end of the long step
+      const after = sm.getGantryTarget();
+      const { speedX, speedZ } = CABINET.gantry;
+      const movedX = phase === STATES.MOVING_X ? speedX * 0.4 : 0;
+      const movedZ = phase === STATES.MOVING_Z ? speedZ * 0.4 : 0;
+      assert.ok(Math.abs(after.x - (before.x + movedX)) < 1e-9);
+      assert.ok(Math.abs(after.z - (before.z - movedZ)) < 1e-9);
+
+      // Letting go of a held button afterwards does nothing
+      assert.equal(sm.releaseButton1(), false);
+      assert.equal(sm.releaseButton2(), false);
+      assert.equal(sm.getState(), STATES.DROPPING);
+    }
+  });
+
+  it('gives each turn a fresh clock', () => {
+    const sm = createStateMachine({ moveTimeLimit: 1 });
+    sm.pressButton1();
+    sm.step(2);
+    sm.resetToIdle();
+    sm.pressButton1();
+    assert.equal(sm.getTimeLeft(), 1);
+  });
 });

@@ -154,7 +154,7 @@ export function createEconomy(options = {}) {
       type: prize.type ?? existing?.type ?? 'box',
       color: prize.color ?? existing?.color ?? '#ffffff',
       accent: prize.accent ?? existing?.accent ?? '#ffffff',
-      count: (existing?.count ?? 0) + 1,
+      count: (Number(existing?.count) || 0) + 1,
       lastWonAt: now,
     };
     state.totalWins += 1;

@@ -1,7 +1,7 @@
 import { CABINET, CAMERA_VIEWS, STATES } from './config.js';
 
 /**
- * Creates the deterministic UFO catcher turn state machine.
+ * Creates the deterministic crane game turn state machine.
  * Enforces one-way Japanese arcade controls (X -> Z -> drop -> grab -> lift -> return -> release)
  * with no undo and rail-limit auto-locking.
  */
@@ -15,6 +15,7 @@ export function createStateMachine(options = {}) {
     gantryConfig = CABINET.gantry,
     grabDuration = 0.8,
     releaseDuration = 0.95,
+    moveTimeLimit = 30,
   } = options;
 
   const {
@@ -32,6 +33,16 @@ export function createStateMachine(options = {}) {
   let gantryZ = homeZ;
   let cameraView = CAMERA_VIEWS.FRONT;
   let stateTimer = 0;
+  // Seconds left to aim; counts down from the first press.
+  let timeLeft = moveTimeLimit;
+
+  function isAiming() {
+    return state === STATES.MOVING_X || state === STATES.WAIT_Z || state === STATES.MOVING_Z;
+  }
+
+  function getTimeLeft() {
+    return isAiming() ? timeLeft : null;
+  }
 
   function transition(nextState) {
     if (nextState === state) return;
@@ -68,6 +79,7 @@ export function createStateMachine(options = {}) {
       return false;
     }
     onStartPlay();
+    timeLeft = moveTimeLimit;
     transition(STATES.MOVING_X);
     return true;
   }
@@ -113,16 +125,24 @@ export function createStateMachine(options = {}) {
   function step(dt) {
     if (typeof dt !== 'number' || !Number.isFinite(dt) || dt <= 0) return;
 
+    // The gantry only travels for the part of dt that is still on the clock.
+    const aiming = isAiming();
+    const moveDt = aiming ? Math.min(dt, timeLeft) : dt;
+    if (aiming) {
+      timeLeft -= moveDt;
+      if (timeLeft < 1e-9) timeLeft = 0;
+    }
+
     switch (state) {
       case STATES.MOVING_X: {
-        gantryX = Math.min(maxX, gantryX + speedX * dt);
+        gantryX = Math.min(maxX, gantryX + speedX * moveDt);
         if (gantryX >= maxX) {
           transition(STATES.WAIT_Z);
         }
         break;
       }
       case STATES.MOVING_Z: {
-        gantryZ = Math.max(minZ, gantryZ - speedZ * dt);
+        gantryZ = Math.max(minZ, gantryZ - speedZ * moveDt);
         if (gantryZ <= minZ) {
           transition(STATES.DROPPING);
         }
@@ -165,6 +185,10 @@ export function createStateMachine(options = {}) {
       }
       default:
         break;
+    }
+
+    if (aiming && timeLeft === 0 && isAiming()) {
+      transition(STATES.DROPPING);
     }
   }
 
@@ -209,6 +233,7 @@ export function createStateMachine(options = {}) {
     isButton2Enabled,
     isTurnActive,
     getStateTimer,
+    getTimeLeft,
     resetToIdle,
   };
 }

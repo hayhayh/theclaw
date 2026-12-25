@@ -1,5 +1,8 @@
 import * as CANNON from 'cannon-es';
-import { CABINET, PRIZE_CATALOG, STATES, TUNING_DEFAULTS } from './config.js';
+import { CABINET, CLAW_GEOM, STATES, TUNING_DEFAULTS } from './config.js';
+import { getMachine } from './machines.js';
+import { installCoulombFriction } from './coulombSolver.js';
+import { getPlushShape } from './plushShapes.js';
 
 export const COLLISION_GROUPS = Object.freeze({
   STATIC: 1,
@@ -8,35 +11,105 @@ export const COLLISION_GROUPS = Object.freeze({
   CLAW_PRONG: 8,
 });
 
-// Prong geometry constants (shared with 3D renderer so visuals match physics 1:1)
-// Authentic Japanese Namco Clena / SEGA UFO Catcher slender curved C-blade arms with silicone tip sleeves:
-// long reach (~0.50m) & wide open span (~0.74m) for BIG stacked plushies; gentle -0.22 tip angle so high torque
-// grips cleanly while Namco Clena mid-lift voltage drop causes dramatic, realistic wobbles and slips!
-export const CLAW_GEOM = {
-  headRadius: 0.14,
-  headHeight: 0.125,
-  pivotOffsetX: 0.092,
-  pivotOffsetY: -0.04,
-  prongPivotLocalY: 0.23,
-  prongDepthZ: 0.095,
-  openAngle: 0.56,
-  closedAngle: -0.06,
-  // Segments defined in prong-local coords (+X outward, +Y up):
-  // Real SEGA UFO Catcher Triple curved C-arms with downward-tapered silicone tips (NOT flat L-hooks!)
-  // Even when spread ~25° around a BIG plushie, the tip maintains a real downward slope so weak
-  // passive holding current lets the plushie's own weight smoothly slip out without empty-claw flaring!
-  segments: [
-    // Slender curved upper stainless-steel blade: (0, 0.23) -> (0.195, 0.02)
-    { cx: 0.098, cy: 0.125, hx: 0.014, hy: 0.148, hz: 0.032, rotZ: 0.76 },
-    // Slender curved lower stainless-steel blade: (0.195, 0.02) -> (0.125, -0.21)
-    { cx: 0.160, cy: -0.095, hx: 0.014, hy: 0.130, hz: 0.034, rotZ: -0.32 },
-    // Downward-tapered silicone-rubber grip tip sleeve (steep -0.92 rad slope prevents self-locking ice-tongs!)
-    { cx: 0.104, cy: -0.246, hx: 0.022, hy: 0.036, hz: 0.044, rotZ: -0.92 },
-  ],
-};
+export { CLAW_GEOM };
+
+// Grip power schedule, torque per prong in N*m.
+// Every preset grabs and lifts at full power. After a short hold at the top the power drops, and in
+// transit it flutters between medium and weak like the voltage on a real machine.
+export const GRIP = Object.freeze({
+  grabTorque: 10.0,
+  topHold: 0.35,     // s at full power once the claw reaches the top
+  topFade: 0.15,     // s to fall to the holding power
+  topPause: 0.5,     // s spent at the top in total before the return trip
+  holdSpread: 0.3,    // the holding power differs from play to play by up to this fraction
+  flutterHz: 2.4,
+  flutterDepth: 0.35, // transit power swings between (1 - depth) and (1 + depth) times the holding power
+});
+
+/** Holding torque per prong after the top of the lift, for a gripStrength in 0..1. */
+export function holdTorqueFor(gripStrength) {
+  return 0.2 + 9.8 * Math.pow(gripStrength, 1.5);
+}
+
+const LIMB = Object.freeze({
+  springRate: 10,    // rad/s, how fast a limb swings back to rest
+  damping: 0.45,     // fraction of critical
+  resetDistance: 0.35, // m of joint separation that only a teleport can cause
+});
 
 function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
+}
+
+// Diagonal inertia of overlapping solid spheres of equal density about the body origin.
+function sphereInertia(spheres, mass) {
+  let vol = 0;
+  for (const s of spheres) vol += s.r ** 3;
+  const I = new CANNON.Vec3();
+  for (const { r, p } of spheres) {
+    const m = (mass * r ** 3) / vol;
+    const own = 0.4 * r * r;
+    I.x += m * (own + p[1] * p[1] + p[2] * p[2]);
+    I.y += m * (own + p[0] * p[0] + p[2] * p[2]);
+    I.z += m * (own + p[0] * p[0] + p[1] * p[1]);
+  }
+  return I;
+}
+
+// cannon-es takes inertia from the axis-aligned bounding box, which is well off for a compound of spheres.
+function setInertia(body, I) {
+  body.inertia.copy(I);
+  body.invInertia.set(1 / I.x, 1 / I.y, 1 / I.z);
+  body.updateInertiaWorld(true);
+}
+
+// One-sided stop on the total bend angle of a limb joint, solved together with the contacts.
+class BendLimitEquation extends CANNON.Equation {
+  constructor(torso, limb, maxAngle) {
+    super(torso, limb, 0, 1e6);
+    this.maxAngle = maxAngle;
+    this.angle = 0;
+    this.axis = new CANNON.Vec3(1, 0, 0);
+    this.setSpookParams(1e5, 4, 1 / 120);
+  }
+
+  computeB(h) {
+    this.jacobianElementA.rotational.copy(this.axis);
+    this.axis.negate(this.jacobianElementB.rotational);
+    return -(this.maxAngle - this.angle) * this.a - this.computeGW() * this.b - h * this.computeGiMf();
+  }
+}
+
+// Ball joint for a floppy limb: pivot rows plus the bend limit. The soft spring is applied as a plain torque.
+class LimbJoint extends CANNON.PointToPointConstraint {
+  constructor(torso, pivot, limb, maxAngle) {
+    super(torso, pivot, limb, new CANNON.Vec3(0, 0, 0));
+    this.collideConnected = false;
+    this.limit = new BendLimitEquation(torso, limb, maxAngle);
+    this.equations.push(this.limit);
+  }
+
+  update() {
+    super.update();
+    // Bend = limb rotation relative to the torso, as a world-space axis and angle.
+    const qa = this.bodyA.quaternion;
+    const qb = this.bodyB.quaternion;
+    let w = qb.w * qa.w + qb.x * qa.x + qb.y * qa.y + qb.z * qa.z;
+    let x = -qb.w * qa.x + qb.x * qa.w - qb.y * qa.z + qb.z * qa.y;
+    let y = -qb.w * qa.y + qb.x * qa.z + qb.y * qa.w - qb.z * qa.x;
+    let z = -qb.w * qa.z - qb.x * qa.y + qb.y * qa.x + qb.z * qa.w;
+    if (w < 0) {
+      w = -w;
+      x = -x;
+      y = -y;
+      z = -z;
+    }
+    const s = Math.hypot(x, y, z);
+    this.limit.angle = 2 * Math.atan2(s, w);
+    if (s > 1e-6) this.limit.axis.set(x / s, y / s, z / s);
+    // Only a joint close to its stop needs the row.
+    this.limit.enabled = this.limit.angle > this.limit.maxAngle * 0.8;
+  }
 }
 
 function getZRotation(q) {
@@ -51,8 +124,12 @@ export function createPhysicsWorld(options = {}) {
     onClawContact = () => {},
     onPrizeBounce = () => {},
     onGripLoosen = () => {},
-    catalog = PRIZE_CATALOG,
+    machine = null,
+    rng = Math.random,
   } = options;
+  let currentMachineId = machine?.id ?? null;
+  let holdScale = machine?.holdScale ?? 1;
+  let catalog = machine?.catalog ?? options.catalog ?? getMachine('mix').catalog;
 
   const world = new CANNON.World({
     gravity: new CANNON.Vec3(0, -9.82, 0),
@@ -61,6 +138,7 @@ export function createPhysicsWorld(options = {}) {
   world.allowSleep = false;
   world.solver.iterations = 24;
   world.solver.tolerance = 0.0005;
+  installCoulombFriction(world);
 
   // Materials
   const floorMat = new CANNON.Material('floor');
@@ -78,7 +156,7 @@ export function createPhysicsWorld(options = {}) {
     golden: goldenMat,
   };
 
-  // Floor & wall contacts (soft cotton-stuffed compliance for plushMat, zero rubber-ball bounce!)
+  // Friction values are real Coulomb coefficients
   const addCM = (m1, m2, friction, restitution, opts = {}) => {
     const cm = new CANNON.ContactMaterial(m1, m2, {
       friction,
@@ -86,21 +164,23 @@ export function createPhysicsWorld(options = {}) {
       contactEquationStiffness: opts.stiffness ?? 1e7,
       contactEquationRelaxation: opts.relaxation ?? 3,
       frictionEquationStiffness: 1e7,
-      frictionEquationRelaxation: 3,
+      frictionEquationRelaxation: 30, // high = a sticking contact does not creep
     });
     world.addContactMaterial(cm);
     return cm;
   };
 
-  const softPlushContact = { stiffness: 1.8e6, relaxation: 5.0 };
+  // Stuffing on a bed of cushion balls gives way a little: about 1500 N/m per contact, well damped.
+  const softPlushContact = { stiffness: 1500, relaxation: 9 };
+  const softBed = { stiffness: 4000, relaxation: 8 };
 
-  addCM(floorMat, boxMat, 0.48, 0.10);
+  addCM(floorMat, boxMat, 0.48, 0.06, softBed);
   addCM(floorMat, plushMat, 0.78, 0.03, softPlushContact);
-  addCM(floorMat, capsuleMat, 0.22, 0.35);
-  addCM(floorMat, goldenMat, 0.45, 0.14);
+  addCM(floorMat, capsuleMat, 0.22, 0.25, softBed);
+  addCM(floorMat, goldenMat, 0.45, 0.06, softBed);
 
   addCM(wallMat, boxMat, 0.20, 0.15);
-  addCM(wallMat, plushMat, 0.34, 0.04, softPlushContact);
+  addCM(wallMat, plushMat, 0.2, 0.04, softPlushContact);
   addCM(wallMat, capsuleMat, 0.10, 0.35);
   addCM(wallMat, goldenMat, 0.20, 0.18);
 
@@ -115,11 +195,10 @@ export function createPhysicsWorld(options = {}) {
   addCM(goldenMat, plushMat, 0.48, 0.06, softPlushContact);
   addCM(goldenMat, capsuleMat, 0.18, 0.28);
 
-  // Claw-to-prize ContactMaterials (dynamically scaled by Claw Friction slider!)
-  // Prong tips have soft silicone rubber sleeves -> cushioned, high-grip compliant contact on fleece plushies!
+  // Claw to prize. Friction is set from the Claw Friction slider in applyFrictionTuning().
   const clawContactMaterials = {
     box: addCM(clawMat, boxMat, 0.65, 0.04),
-    plushie: addCM(clawMat, plushMat, 0.95, 0.01, { stiffness: 2.2e6, relaxation: 4.5 }),
+    plushie: addCM(clawMat, plushMat, 0.42, 0.01, { stiffness: 3000, relaxation: 4 }),
     capsule: addCM(clawMat, capsuleMat, 0.24, 0.08),
     golden: addCM(clawMat, goldenMat, 0.62, 0.04),
   };
@@ -142,8 +221,10 @@ export function createPhysicsWorld(options = {}) {
     return body;
   }
 
-  const { halfW, halfD, height, wallThickness, chute } = CABINET;
-  const floorThick = 0.12;
+  const { halfW, halfD, height, chute } = CABINET;
+  // Much thicker than the visible panels (outward only), so a light limb pressed on the glass cannot pop through
+  const wallThickness = 0.6;
+  const floorThick = 0.5;
 
   // L-shaped playfield floor (top surface at Y = 0)
   // 1) Right slab: X in [chute.maxX, +halfW], Z in [-halfD, +halfD]
@@ -244,11 +325,30 @@ export function createPhysicsWorld(options = {}) {
   // Front-right edge bumper (right of drop chute, slopes inward toward -Z)
   const frontRightW = halfW - chute.maxX;
   addSlopedBumper(frontRightW / 2, 0.03, 0.12, chute.maxX + frontRightW / 2, 0.055, halfD - 0.06, new CANNON.Vec3(1, 0, 0), -0.68);
-  // Back edge bumper (slopes inward toward +Z)
-  addSlopedBumper(halfW, 0.03, 0.10, 0, 0.05, -halfD + 0.05, new CANNON.Vec3(1, 0, 0), 0.68);
+  // Ramp along the back wall: the gantry stops short of it, so prizes must roll forward
+  {
+    const { width, angle } = CABINET.backRamp;
+    const thick = 0.03;
+    addSlopedBumper(
+      halfW, thick, width / 2 / Math.cos(angle),
+      0, (width / 2) * Math.tan(angle) - thick * Math.cos(angle), -halfD + width / 2 - thick * Math.sin(angle),
+      new CANNON.Vec3(1, 0, 0), angle
+    );
+  }
 
-  // Namco Clena style gently sloped raised plushie mound on the back-right playfield!
-  // Elevates the stacked BIG plushie pile and rewards nudges/flips down toward the front-left drop chute.
+  // Left wall behind the chute: the gantry cannot go further left than the chute, so this ramp has to be wider
+  {
+    const { width, angle } = CABINET.leftRamp;
+    const depthZ = chute.minZ - bT / 2 + halfD;
+    const thick = 0.03;
+    addSlopedBumper(
+      width / 2 / Math.cos(angle), thick, depthZ / 2,
+      -halfW + width / 2 - thick * Math.sin(angle), (width / 2) * Math.tan(angle) - thick * Math.cos(angle), -halfD + depthZ / 2,
+      new CANNON.Vec3(0, 0, 1), -angle
+    );
+  }
+
+  // Optional sloped stage (not used at the moment)
   if (CABINET.mound) {
     const m = CABINET.mound;
     const moundBody = new CANNON.Body({
@@ -266,7 +366,7 @@ export function createPhysicsWorld(options = {}) {
     staticBodies.push(moundBody);
   }
 
-  // --- Build Hinged 2-Prong UFO Claw ---
+  // --- Hinged claw ---
   const gantryTarget = {
     x: CABINET.gantry.homeX,
     z: CABINET.gantry.homeZ,
@@ -277,14 +377,18 @@ export function createPhysicsWorld(options = {}) {
   let dropStallTimer = 0;
   let dropElapsed = 0;
   let liftElapsed = 0;
+  let topElapsed = 0;     // time since the claw reached the top of the lift
+  let transitElapsed = 0;
+  let payoutBoost = false;
+  let playPower = 1;      // this play's holding power relative to nominal
 
-  // Dynamic claw head suspended by spring-damped cable from gantry
+  // Claw head on a rigid telescoping cylinder: it never tilts and tracks the gantry stiffly
   const clawHead = new CANNON.Body({
-    mass: 2.6,
+    mass: 3.4,
     material: clawMat,
     linearDamping: 0.45,
     angularDamping: 0.95,
-    angularFactor: new CANNON.Vec3(0, 0, 0), // head stays level vertically on gantry rod
+    fixedRotation: true,
     collisionFilterGroup: COLLISION_GROUPS.CLAW_HEAD,
     collisionFilterMask: COLLISION_GROUPS.PRIZE | COLLISION_GROUPS.STATIC,
   });
@@ -300,14 +404,13 @@ export function createPhysicsWorld(options = {}) {
     }
   });
 
-  const PRONG_MASS = 0.32;
+  const PRONG_MASS = 0.5;
   let prongs = [];
 
   function getYawsForProngCount(count) {
     if (count === 3) {
-      // Authentic SEGA UFO Catcher Triple 3-prong radial symmetry:
-      // front-left (210°), front-right (-30°), and straight back (+90° -> -Z)
-      // Keeps clean wall clearance at home (front-left) and symmetric front view!
+      // front-left (210 deg), front-right (-30 deg) and straight back (+90 deg, toward -Z):
+      // clears the walls at home and looks symmetric from the front
       return [(7 * Math.PI) / 6, -Math.PI / 6, Math.PI / 2];
     }
     // Classic 2-prong: index 0 = left (-X, yaw = π), index 1 = right (+X, yaw = 0)
@@ -318,8 +421,7 @@ export function createPhysicsWorld(options = {}) {
     const body = new CANNON.Body({
       mass: PRONG_MASS,
       material: clawMat,
-      // Loose arcade steel hinge pins (not thick viscous molasses!) so heavy plushies
-      // can genuinely pry & slip past weakly held prongs during LOOSENED / TRANSIT!
+      // Loose steel hinge pins: a weakly held prong is easy to push open
       linearDamping: 0.06,
       angularDamping: 0.06,
       collisionFilterGroup: COLLISION_GROUPS.CLAW_PRONG,
@@ -405,18 +507,13 @@ export function createPhysicsWorld(options = {}) {
     return prongs.length;
   }
 
-  let activeFrictionScale = 1.0;
-
-  function applyFrictionTuning(phaseScale = 1.0) {
-    // Scale claw contact friction by clawFriction slider (default ~0.52)
-    // During weak-hold LOOSENED/TRANSIT, gantry motor vibration breaks static friction on smooth
-    // minky plushie fabric -> kinetic slip (zero visual prong popping!)
-    activeFrictionScale = phaseScale;
+  // Slider value is the friction coefficient of the rubber tips on plush, scaled per prize surface.
+  function applyFrictionTuning() {
     const f = clamp(tuning.clawFriction, 0.05, 1.5);
-    clawContactMaterials.plushie.friction = f * 0.96 * phaseScale;
-    clawContactMaterials.box.friction = f * 0.85 * (0.45 + 0.55 * phaseScale);
-    clawContactMaterials.golden.friction = f * 0.82 * (0.45 + 0.55 * phaseScale);
-    clawContactMaterials.capsule.friction = f * 0.32 * phaseScale; // capsules stay noticeably slipperier!
+    clawContactMaterials.plushie.friction = f * 0.96;
+    clawContactMaterials.box.friction = f * 0.85;
+    clawContactMaterials.golden.friction = f * 0.82;
+    clawContactMaterials.capsule.friction = f * 0.55;
   }
 
   function setTuning(partial) {
@@ -442,22 +539,22 @@ export function createPhysicsWorld(options = {}) {
   applyFrictionTuning();
 
   function getMinDropHeadY() {
-    // Wide ~0.54m BIG-plushie tubular arms: dropDepth = 1.0 -> 0.56 (tips skim cleanly above floor without jamming)
-    // dropDepth = 0.0 -> 0.85 (shallow brutal drop)
-    return 0.85 - tuning.dropDepth * 0.29;
+    // dropDepth 1 puts the closed tips just above the bed
+    return CABINET.gantry.minHeadY + (1 - tuning.dropDepth) * 0.35;
   }
 
   // --- Prize Spawning ---
   let prizes = [];
   const wonIdsThisRun = new Set();
 
-  function buildPrizeBody(spec) {
+  function buildPrizeBody(spec, pose = null) {
+    const shape = getPlushShape(spec);
+    const torsoMass = shape ? spec.mass * (1 - shape.parts.reduce((sum, p) => sum + p.massFrac, 0)) : spec.mass;
     const mat = prizeMaterials[spec.type] || boxMat;
-    // Stuffed cotton plushies have higher linear & angular damping so they settle softly without rubber bounce!
-    const linearDamping = spec.type === 'plushie' ? 0.36 : spec.type === 'capsule' ? 0.08 : 0.18;
+    const linearDamping = spec.type === 'plushie' ? 0.12 : spec.type === 'capsule' ? 0.08 : 0.18;
     const angularDamping = spec.type === 'plushie' ? 0.46 : spec.type === 'capsule' ? 0.12 : 0.25;
     const body = new CANNON.Body({
-      mass: spec.mass,
+      mass: torsoMass,
       material: mat,
       linearDamping,
       angularDamping,
@@ -483,72 +580,37 @@ export function createPhysicsWorld(options = {}) {
         new CANNON.Vec3(0, 0, 0)
       );
     } else if (spec.type === 'plushie') {
-      const r = spec.radius || 0.155;
-      const variant = spec.shapeVariant || 'seated-arms';
-
-      if (variant === 'pillow') {
-        // Long horizontal lounging Shiba bolster pillow (hook an end or drag lengthwise!)
-        body.addShape(new CANNON.Sphere(r * 0.96), new CANNON.Vec3(-r * 1.15, -0.01, 0));
-        body.addShape(new CANNON.Sphere(r * 1.04), new CANNON.Vec3(0, 0, 0));
-        body.addShape(new CANNON.Sphere(r * 0.98), new CANNON.Vec3(r * 1.15, -0.01, 0));
-        // Slightly raised snout/head at front (+X) end + perky ears
-        body.addShape(new CANNON.Sphere(r * 0.86), new CANNON.Vec3(r * 1.65, r * 0.55, 0));
-        body.addShape(new CANNON.Sphere(r * 0.28), new CANNON.Vec3(r * 1.52, r * 1.32, -r * 0.44));
-        body.addShape(new CANNON.Sphere(r * 0.28), new CANNON.Vec3(r * 1.52, r * 1.32, r * 0.44));
-      } else if (variant === 'mochi') {
-        // Wide, flat, low-CoM frog mochi cushion with two big protruding top eye bulges!
-        body.addShape(new CANNON.Sphere(r * 0.98), new CANNON.Vec3(0, -0.02, r * 0.62));
-        body.addShape(new CANNON.Sphere(r * 0.98), new CANNON.Vec3(-r * 0.92, -0.02, -r * 0.48));
-        body.addShape(new CANNON.Sphere(r * 0.98), new CANNON.Vec3(r * 0.92, -0.02, -r * 0.48));
-        // Prominent bulging top frog eyes (great snag targets!)
-        body.addShape(new CANNON.Sphere(r * 0.48), new CANNON.Vec3(-r * 0.68, r * 0.98, r * 0.42));
-        body.addShape(new CANNON.Sphere(r * 0.48), new CANNON.Vec3(r * 0.68, r * 0.98, r * 0.42));
-      } else if (variant === 'tall-ears') {
-        // Tall upright slender bunny with extra-long hookable protruding ears!
-        body.addShape(new CANNON.Sphere(r * 0.92), new CANNON.Vec3(0, -0.04, 0));
-        body.addShape(new CANNON.Sphere(r * 0.78), new CANNON.Vec3(0, r * 1.15, 0.01));
-        // Lower & upper long ear segments (players can literally hook between/under the ears!)
-        body.addShape(new CANNON.Sphere(r * 0.28), new CANNON.Vec3(-r * 0.52, r * 1.98, 0));
-        body.addShape(new CANNON.Sphere(r * 0.28), new CANNON.Vec3(r * 0.52, r * 1.98, 0));
-        body.addShape(new CANNON.Sphere(r * 0.26), new CANNON.Vec3(-r * 0.78, r * 2.52, 0.02));
-        body.addShape(new CANNON.Sphere(r * 0.26), new CANNON.Vec3(r * 0.78, r * 2.52, 0.02));
-      } else if (variant === 'pear-wings') {
-        // Plump egg/pear penguin with wide protruding flipper wings (snag a wing or cradle with 3 prongs!)
-        body.addShape(new CANNON.Sphere(r * 1.02), new CANNON.Vec3(0, -0.04, 0));
-        body.addShape(new CANNON.Sphere(r * 0.78), new CANNON.Vec3(0, r * 0.96, 0.01));
-        body.addShape(new CANNON.Sphere(r * 0.44), new CANNON.Vec3(-r * 1.24, r * 0.14, 0.02));
-        body.addShape(new CANNON.Sphere(r * 0.44), new CANNON.Vec3(r * 1.24, r * 0.14, 0.02));
-      } else {
-        // 'seated-arms': Classic seated teddy bear with distinct outstretched arms & forward feet!
-        body.addShape(new CANNON.Sphere(r * 0.95), new CANNON.Vec3(0, -0.02, 0));
-        body.addShape(new CANNON.Sphere(r * 0.78), new CANNON.Vec3(0, r * 1.12, 0.01));
-        body.addShape(new CANNON.Sphere(r * 0.28), new CANNON.Vec3(-r * 0.52, r * 1.72, 0));
-        body.addShape(new CANNON.Sphere(r * 0.28), new CANNON.Vec3(r * 0.52, r * 1.72, 0));
-        // Outstretched arms (armpit hook targets!)
-        body.addShape(new CANNON.Sphere(r * 0.38), new CANNON.Vec3(-r * 1.15, r * 0.25, r * 0.30));
-        body.addShape(new CANNON.Sphere(r * 0.38), new CANNON.Vec3(r * 1.15, r * 0.25, r * 0.30));
-        // Forward seated feet
-        body.addShape(new CANNON.Sphere(r * 0.38), new CANNON.Vec3(-r * 0.58, -r * 0.62, r * 0.85));
-        body.addShape(new CANNON.Sphere(r * 0.38), new CANNON.Vec3(r * 0.58, -r * 0.62, r * 0.85));
-      }
+      // Body origin is the centre of mass
+      const spheres = [...shape.core, ...shape.support].map((c) => ({ r: c.r, p: c.p.map((v, k) => v - shape.com[k]) }));
+      for (const c of spheres) body.addShape(new CANNON.Sphere(c.r), new CANNON.Vec3(...c.p));
+      setInertia(body, sphereInertia(spheres, torsoMass));
     } else if (spec.type === 'capsule') {
       const r = spec.radius || 0.145;
       body.addShape(new CANNON.Sphere(r));
     } else if (spec.type === 'golden') {
       const r = spec.radius || 0.15;
       // Weighted lucky cat / golden idol compound shape (wider base, round head, ears)
-      body.addShape(new CANNON.Sphere(r * 0.95), new CANNON.Vec3(0, -0.04, 0));
-      body.addShape(new CANNON.Sphere(r * 0.76), new CANNON.Vec3(0, r * 1.05, 0));
-      body.addShape(new CANNON.Sphere(r * 0.26), new CANNON.Vec3(-r * 0.52, r * 1.65, 0));
-      body.addShape(new CANNON.Sphere(r * 0.26), new CANNON.Vec3(r * 0.52, r * 1.65, 0));
+      const spheres = [
+        { r: r * 0.95, p: [0, -0.04, 0] },
+        { r: r * 0.76, p: [0, r * 1.05, 0] },
+        { r: r * 0.26, p: [-r * 0.52, r * 1.65, 0] },
+        { r: r * 0.26, p: [r * 0.52, r * 1.65, 0] },
+      ];
+      for (const c of spheres) body.addShape(new CANNON.Sphere(c.r), new CANNON.Vec3(...c.p));
+      setInertia(body, sphereInertia(spheres, spec.mass));
     }
 
-    body.position.set(spec.spawn[0], spec.spawn[1], spec.spawn[2]);
-    if (spec.spawnYaw || spec.spawnTiltZ) {
+    if (pose) {
+      body.position.set(...pose.p);
+      body.quaternion.set(...pose.q);
+    } else {
+      body.position.set(...spec.spawn);
       const qy = new CANNON.Quaternion().setFromAxisAngle(new CANNON.Vec3(0, 1, 0), spec.spawnYaw || 0);
+      const qx = new CANNON.Quaternion().setFromAxisAngle(new CANNON.Vec3(1, 0, 0), spec.spawnTiltX || 0);
       const qz = new CANNON.Quaternion().setFromAxisAngle(new CANNON.Vec3(0, 0, 1), spec.spawnTiltZ || 0);
-      body.quaternion = qy.mult(qz);
+      body.quaternion.copy(qy.mult(qx).mult(qz));
     }
+    body.updateInertiaWorld(true);
 
     // Track chute floor thud + soft pearl-ball bed prize landings!
     body.addEventListener('collide', (ev) => {
@@ -565,21 +627,131 @@ export function createPhysicsWorld(options = {}) {
     });
 
     world.addBody(body);
-    return { spec, body, won: false };
+    const prize = { spec, body, won: false, parts: [] };
+    if (shape) {
+      for (const part of shape.parts) prize.parts.push(buildLimb(prize, shape, part, pose?.parts?.[part.key]));
+    }
+    return prize;
   }
 
-  function spawnAllPrizes() {
-    for (const p of prizes) {
-      world.removeBody(p.body);
+  // A limb is a light body whose origin is the shoulder, so gravity on its stuffing is added as a torque.
+  function buildLimb(prize, shape, part, pose) {
+    const mass = prize.spec.mass * part.massFrac;
+    const body = new CANNON.Body({
+      mass,
+      material: plushMat,
+      linearDamping: 0.12,
+      angularDamping: 0.3,
+      collisionFilterGroup: COLLISION_GROUPS.PRIZE,
+      collisionFilterMask: prize.body.collisionFilterMask,
+    });
+    const com = new CANNON.Vec3();
+    let vol = 0;
+    for (const c of part.spheres) {
+      body.addShape(new CANNON.Sphere(c.r), new CANNON.Vec3(...c.p));
+      com.addScaledVector(c.r ** 3, new CANNON.Vec3(...c.p), com);
+      vol += c.r ** 3;
     }
+    com.scale(1 / vol, com);
+    setInertia(body, sphereInertia(part.spheres, mass));
+    const pivot = new CANNON.Vec3(...part.pivot.map((v, k) => v - shape.com[k]));
+    const I = Math.max(body.inertia.x, body.inertia.y, body.inertia.z);
+    const limb = {
+      key: part.key,
+      body,
+      pivot,
+      com,
+      stiffness: I * LIMB.springRate ** 2,
+      damping: 2 * LIMB.damping * I * LIMB.springRate,
+      joint: new LimbJoint(prize.body, pivot, body, part.maxAngle),
+    };
+    placeLimbAtRest(prize, limb);
+    if (pose) body.quaternion.set(...pose);
+    body.updateInertiaWorld(true);
+    world.addBody(body);
+    world.addConstraint(limb.joint);
+    return limb;
+  }
+
+  function placeLimbAtRest(prize, limb) {
+    const torso = prize.body;
+    torso.pointToWorldFrame(limb.pivot, limb.body.position);
+    limb.body.quaternion.copy(torso.quaternion);
+    limb.body.velocity.copy(torso.velocity);
+    limb.body.angularVelocity.copy(torso.angularVelocity);
+  }
+
+  const vTorque = new CANNON.Vec3();
+  const vArm = new CANNON.Vec3();
+  const vPivot = new CANNON.Vec3();
+  function applyLimbForces() {
+    if (resting) return;
+    for (const prize of prizes) {
+      const torso = prize.body;
+      for (const limb of prize.parts) {
+        const { body, joint } = limb;
+        torso.pointToWorldFrame(limb.pivot, vPivot);
+        if (vPivot.distanceTo(body.position) > LIMB.resetDistance) placeLimbAtRest(prize, limb);
+        // Soft spring back to the rest pose, equal and opposite on the torso
+        joint.update();
+        joint.limit.axis.scale(-limb.stiffness * joint.limit.angle, vTorque);
+        vTorque.addScaledVector(-limb.damping, body.angularVelocity, vTorque);
+        vTorque.addScaledVector(limb.damping, torso.angularVelocity, vTorque);
+        body.torque.vadd(vTorque, body.torque);
+        torso.torque.vsub(vTorque, torso.torque);
+        // Weight of the stuffing about the shoulder: r x (0, -mg, 0)
+        body.quaternion.vmult(limb.com, vArm);
+        const mg = body.mass * 9.82;
+        body.torque.x += vArm.z * mg;
+        body.torque.z -= vArm.x * mg;
+      }
+    }
+  }
+
+  function removePrizeBodies(prize) {
+    for (const limb of prize.parts) {
+      world.removeConstraint(limb.joint);
+      world.removeBody(limb.body);
+    }
+    world.removeBody(prize.body);
+  }
+
+  // saved: Map of prize id -> pose; only those prizes come back
+  function spawnAllPrizes(saved = null) {
+    for (const p of prizes) removePrizeBodies(p);
     prizes = [];
     wonIdsThisRun.clear();
     for (const spec of catalog) {
-      prizes.push(buildPrizeBody(spec));
+      if (!saved) prizes.push(buildPrizeBody(spec));
+      else if (saved.has(spec.id)) prizes.push(buildPrizeBody(spec, saved.get(spec.id)));
     }
   }
 
   spawnAllPrizes();
+
+  // Where each machine's prizes were left, for this session only
+  const machineMemory = new Map();
+
+  function rememberPoses() {
+    const saved = new Map();
+    for (const p of prizes) {
+      const parts = {};
+      for (const limb of p.parts) parts[limb.key] = limb.body.quaternion.toArray();
+      saved.set(p.spec.id, { p: p.body.position.toArray(), q: p.body.quaternion.toArray(), parts });
+    }
+    return saved;
+  }
+
+  function loadMachine(next) {
+    if (!next || next.id === currentMachineId) return;
+    if (currentMachineId !== null) machineMemory.set(currentMachineId, rememberPoses());
+    currentMachineId = next.id;
+    catalog = next.catalog;
+    holdScale = next.holdScale ?? 1;
+    const saved = machineMemory.get(next.id);
+    // An empty machine has been restocked by the time the player comes back
+    spawnAllPrizes(saved && saved.size > 0 ? saved : null);
+  }
 
   function measureProngOpenAngle(prong) {
     // Undo head orientation & prong radial azimuth yaw to read signed open angle around local +Z
@@ -604,37 +776,54 @@ export function createPhysicsWorld(options = {}) {
   let loosenSoundFired = false;
 
   function getCloseTorqueNm() {
-    // Base initial bite torque (C1 GRAB voltage) in N*m per prong:
-    // Closes snugly around BIG plushies on C1, while scaling authentically from Brutal -> Standard -> Generous!
-    return 0.28 + Math.pow(tuning.gripStrength, 1.45) * 4.4;
+    return GRIP.grabTorque;
+  }
+
+  function getHoldTorqueNm() {
+    // holdScale is the staff's own adjustment of each machine to the prize inside it
+    return payoutBoost ? GRIP.grabTorque : Math.min(GRIP.grabTorque, holdTorqueFor(tuning.gripStrength) * holdScale * playPower);
   }
 
   function getActiveTorqueAndPhase() {
-    if (desiredOpen) {
-      return { torqueNm: 0, phase: 'OPEN' };
-    }
-    const grabTorqueNm = getCloseTorqueNm();
-    // Authentic SEGA UFO Catcher Triple / Namco Clena Passive Holding Current:
-    // NO artificial outward spring! Empty prongs stay quietly closed, while genuinely low passive
-    // holding torque during C3/C4 lets heavy BIG plushies pry & slip right out mid-lift or transit!
-    const looseRatio = clamp(0.02 + 0.90 * Math.pow(tuning.gripStrength, 1.75), 0.03, 0.94);
-
-    if (clawState === STATES.GRABBING) {
-      return { torqueNm: grabTorqueNm, phase: 'GRAB' };
-    }
+    if (desiredOpen) return { torqueNm: 0, phase: 'OPEN' };
+    const strong = GRIP.grabTorque;
+    const hold = getHoldTorqueNm();
     if (clawState === STATES.LIFTING) {
-      if (liftElapsed < 0.38) {
-        return { torqueNm: grabTorqueNm * 0.88, phase: 'LIFT' };
-      }
-      // Smoothly drop holding current over 0.24s — imperceptible on empty prongs, natural slip on heavy plushies!
-      const dropProgress = clamp((liftElapsed - 0.38) / 0.24, 0, 1);
-      const factor = 0.88 - (0.88 - looseRatio) * dropProgress;
-      return { torqueNm: grabTorqueNm * factor, phase: dropProgress > 0.35 ? 'LOOSENED' : 'LIFT' };
+      if (topElapsed <= 0) return { torqueNm: strong, phase: 'LIFT' };
+      const fade = clamp((topElapsed - GRIP.topHold) / GRIP.topFade, 0, 1);
+      return { torqueNm: strong + (hold - strong) * fade, phase: 'TOP' };
     }
     if (clawState === STATES.RETURNING) {
-      return { torqueNm: grabTorqueNm * looseRatio * 0.72, phase: 'TRANSIT' };
+      const swing = Math.sin(2 * Math.PI * GRIP.flutterHz * transitElapsed) >= 0 ? 1 : -1;
+      const flutter = payoutBoost ? 1 : 1 + GRIP.flutterDepth * swing;
+      return { torqueNm: Math.min(strong, hold * flutter), phase: 'TRANSIT' };
     }
-    return { torqueNm: grabTorqueNm, phase: 'GRAB' };
+    return { torqueNm: strong, phase: 'GRAB' };
+  }
+
+  // A big prize can stay hung up between the open arms and the glass. The release coils then pulse:
+  // the arms go limp and spring open in turn, and the gantry jogs away from the glass, until it falls through.
+  const JOG = 0.16;
+  const RELEASE_TORQUE = 4;
+  // On the way down an arm that lands on a prize is pushed further open and slides past it, up to this angle
+  const DROP_TORQUE = 5;
+  const DROP_GIVE = 0.3;
+  const PULSE_DELAY = 0.25;
+  let hangTime = 0;
+  function getOpenTorqueNm(dt) {
+    if (clawState === STATES.DROPPING) return DROP_TORQUE;
+    if (clawState !== STATES.RELEASING && clawState !== STATES.IDLE) {
+      hangTime = 0;
+      return 26;
+    }
+    const hanging = world.contacts.some((c) => {
+      const other = c.bi.collisionFilterGroup === COLLISION_GROUPS.CLAW_PRONG ? c.bj
+        : c.bj.collisionFilterGroup === COLLISION_GROUPS.CLAW_PRONG ? c.bi : null;
+      return other !== null && other.collisionFilterGroup === COLLISION_GROUPS.PRIZE;
+    });
+    hangTime = hanging ? hangTime + dt : Math.max(0, hangTime - dt * 0.25);
+    const limp = hangTime > PULSE_DELAY && Math.sin(2 * Math.PI * 2 * (hangTime - PULSE_DELAY)) >= 0;
+    return limp ? 0.05 : RELEASE_TORQUE;
   }
 
   function updateProngMotors(dt) {
@@ -643,43 +832,30 @@ export function createPhysicsWorld(options = {}) {
     // CRITICAL cannon-es physics detail: HingeConstraint.setMotorMaxForce() clamps the
     // velocity-level impulse (N*m*s per step), NOT torque (N*m)! Multiply torque by dt!
     const { torqueNm: closeTorqueNm, phase } = getActiveTorqueAndPhase();
-    if (phase === 'LOOSENED' && !loosenSoundFired) {
+    if (clawState === STATES.RETURNING) transitElapsed += dt;
+    if (phase === 'TOP' && topElapsed >= GRIP.topHold && !payoutBoost && !loosenSoundFired) {
       loosenSoundFired = true;
       onGripLoosen();
     }
     activeGripPhase = phase;
     activeTorqueNm = closeTorqueNm;
 
-    // Realistic static -> kinetic friction transition under lift/transit gantry vibration:
-    // On Generous (high clamp), stays grippy (~0.92x); on Standard/Brutal weak hold, smooth plush fabric
-    // breaks static friction (~0.32x–0.40x) so heavy plushies genuinely slide out without prongs visibly popping!
-    const desiredFrictionScale =
-      phase === 'LOOSENED' || phase === 'TRANSIT'
-        ? clamp(0.18 + 0.80 * Math.pow(tuning.gripStrength, 1.35), 0.20, 0.96)
-        : 1.0;
-    if (Math.abs(desiredFrictionScale - activeFrictionScale) > 0.01) {
-      applyFrictionTuning(desiredFrictionScale);
-    }
-
     const closeMaxImpulse = closeTorqueNm * dt;
-    const openMaxImpulse = 14.0 * dt;
-    const stopMaxImpulse = 16.0 * dt;
+    const openMaxImpulse = (desiredOpen ? getOpenTorqueNm(dt) : 26) * dt;
+    const stopMaxImpulse = 28.0 * dt;
 
-    // Authentic passive hold: NO artificial outward spring! Because the SEGA C-bow tip sits
-    // cleanly below the outer shoulder pivot (no self-locking ice-tongs), empty prongs stay
-    // 100% motionless and closed while a heavy plushie's own weight smoothly pries & slips out
-    // whenever holding current drops on Standard / Brutal!
     for (const prong of prongs) {
       const { hinge } = prong;
 
       const currentOpenAngle = measureProngOpenAngle(prong);
       const err = targetOpenAngle - currentOpenAngle;
 
-      const maxOpen = CLAW_GEOM.openAngle + 0.06;
+      const maxOpen = CLAW_GEOM.openAngle + (clawState === STATES.DROPPING ? DROP_GIVE : 0.06);
       const minClosed = CLAW_GEOM.closedAngle - 0.04;
 
-      // Gentle arcade closing speed so prongs cradle prizes instead of punting/extruding them!
-      let speed = clamp(err * 4.4, -2.5, 2.5);
+      // Gentle arcade closing speed so prongs cradle prizes instead of punting them,
+      // but let them spring open so that a prize falls between them instead of riding down on them.
+      let speed = desiredOpen ? clamp(err * 14, -7, 7) : clamp(err * 5.5, -2.5, 2.5);
       let maxImpulse = desiredOpen ? openMaxImpulse : closeMaxImpulse;
 
       if (currentOpenAngle > maxOpen && speed > 0) {
@@ -742,8 +918,10 @@ export function createPhysicsWorld(options = {}) {
       if (targetHeadY >= topY - 0.001) {
         targetVy = 0;
       }
-      if ((targetHeadY >= topY - 0.004 && clawHead.position.y >= topY - 0.045) || liftElapsed > 5.0) {
-        liftComplete = true;
+      if (topElapsed > 0 || (targetHeadY >= topY - 0.004 && clawHead.position.y >= topY - 0.045) || liftElapsed > 5.0) {
+        // Short pause at the top: full power first, then the holding power
+        topElapsed += dt;
+        liftComplete = topElapsed >= GRIP.topPause;
       }
     } else if (clawState === STATES.RETURNING || clawState === STATES.RELEASING || clawState === STATES.IDLE || clawState === STATES.MOVING_X || clawState === STATES.WAIT_Z || clawState === STATES.MOVING_Z) {
       targetHeadY = topY;
@@ -751,23 +929,20 @@ export function createPhysicsWorld(options = {}) {
 
     headHitPrize = false;
 
-    // Spring-damped suspension with subtle realistic cable sway during LIFTING & RETURNING
-    const errX = gantryTarget.x - clawHead.position.x;
     const errY = targetHeadY - clawHead.position.y;
-    const errZ = gantryTarget.z - clawHead.position.z;
+    const kpY = 700;
+    const kdY = 80;
 
-    const isCarrying = clawState === STATES.LIFTING || clawState === STATES.RETURNING;
-    const kpXZ = isCarrying ? 125 : 240;
-    const kdXZ = isCarrying ? 14 : 28;
-    const kpY = 280;
-    const kdY = 34;
-
-    const fx = clamp(kpXZ * errX - kdXZ * clawHead.velocity.x, -120, 120);
-    const fz = clamp(kpXZ * errZ - kdXZ * clawHead.velocity.z, -120, 120);
+    // Stiff horizontal servo: about 1 cm of lag at full gantry speed and no swing
+    const clawMass = clawHead.mass + prongs.length * PRONG_MASS;
+    const servo = (err, v) => clamp((clawMass * 0.6 * (clamp(err * 45, -2, 2) - v)) / dt, -300, 300);
+    const jog = hangTime > PULSE_DELAY ? (JOG / 2) * (1 - Math.cos(2 * Math.PI * 1.2 * (hangTime - PULSE_DELAY))) : 0;
+    const fx = servo(gantryTarget.x + jog - clawHead.position.x, clawHead.velocity.x);
+    const fz = servo(gantryTarget.z - jog - clawHead.position.z, clawHead.velocity.z);
 
     // Dynamic gravity compensation scales cleanly between 2-prong and 3-prong assemblies!
     // Cap downward force during DROPPING so the claw rests gently rather than crushing prizes!
-    const totalClawWeightN = (clawHead.mass + prongs.length * PRONG_MASS) * 9.82;
+    const totalClawWeightN = clawMass * 9.82;
     let fy = totalClawWeightN + kpY * errY + kdY * (targetVy - clawHead.velocity.y);
     if (clawState === STATES.DROPPING) {
       fy = clamp(fy, 4, 140);
@@ -796,7 +971,7 @@ export function createPhysicsWorld(options = {}) {
       if (inChuteXZ && y < chute.sensorY) {
         p.won = true;
         wonIdsThisRun.add(p.spec.id);
-        world.removeBody(p.body);
+        removePrizeBodies(p);
         prizes.splice(i, 1);
         wonThisStep.push(p.spec);
         onPrizeWon(p.spec);
@@ -816,6 +991,8 @@ export function createPhysicsWorld(options = {}) {
       dropStallTimer = 0;
       dropElapsed = 0;
       liftElapsed = 0;
+      topElapsed = 0;
+      transitElapsed = 0;
       loosenSoundFired = false;
       if (nextState === STATES.DROPPING) {
         targetHeadY = clawHead.position.y;
@@ -825,6 +1002,7 @@ export function createPhysicsWorld(options = {}) {
         targetHeadY = clamp(clawHead.position.y, getMinDropHeadY(), CABINET.gantry.topHeadY);
         clawHead.velocity.y = Math.max(0, clawHead.velocity.y * 0.15);
         desiredOpen = false;
+        playPower = 1 + GRIP.holdSpread * (2 * rng() - 1);
       } else if (nextState === STATES.RELEASING || nextState === STATES.IDLE) {
         desiredOpen = true;
       }
@@ -839,11 +1017,71 @@ export function createPhysicsWorld(options = {}) {
     spawnAllPrizes();
   }
 
+  // The cushion bed gives under a prize, so rolling costs energy: a torque of arm * normal force against the spin
+  const BED_ROLL_ARM = 0.025;
+  const rollArm = new CANNON.Vec3();
+  const rollV = new CANNON.Vec3();
+  function applyBedRollingResistance(dt) {
+    for (const c of world.contacts) {
+      const body = c.bi.material === floorMat ? c.bj : c.bj.material === floorMat ? c.bi : null;
+      if (!body || body.collisionFilterGroup !== COLLISION_GROUPS.PRIZE) continue;
+      const w = body.angularVelocity.length();
+      if (w < 1e-5) continue;
+      const brake = Math.min(1, (BED_ROLL_ARM * Math.max(0, c.multiplier) * body.invInertia.x * dt) / w);
+      // A body rolling or tipping about its contact point moves as v = w x r. Slowing the spin alone would leave
+      // it creeping sideways, so while it is not slipping the matching part of v goes too.
+      (c.bi === body ? c.ri : c.rj).negate(rollArm);
+      body.angularVelocity.cross(rollArm, rollV);
+      if (rollV.distanceTo(body.velocity) < 0.5 * body.velocity.length()) body.velocity.addScaledVector(-brake, rollV, body.velocity);
+      body.angularVelocity.scale(1 - brake, body.angularVelocity);
+    }
+  }
+
+  // Soft contacts creep about a millimetre a second for ever. Once every prize is calm, static friction holds
+  // them all where they are until something touches or moves one of them.
+  const CALM_TIME = 0.5;
+  let calmTime = 0;
+  let resting = false;
+  const restSpots = new Map();
+  const prizeBodies = () => prizes.flatMap((p) => [p.body, ...p.parts.map((l) => l.body)]);
+
+  function wakePrizes() {
+    calmTime = 0;
+    if (!resting) return;
+    resting = false;
+    for (const b of prizeBodies()) b.wakeUp();
+  }
+
+  function updateRest(dt) {
+    const bodies = prizeBodies();
+    const isClaw = (b) => b.collisionFilterGroup === COLLISION_GROUPS.CLAW_PRONG || b.collisionFilterGroup === COLLISION_GROUPS.CLAW_HEAD;
+    const isPrize = (b) => b.collisionFilterGroup === COLLISION_GROUPS.PRIZE;
+    const touched = world.contacts.some((c) => (isClaw(c.bi) && isPrize(c.bj)) || (isClaw(c.bj) && isPrize(c.bi)));
+    const calm = bodies.every((b) => b.velocity.lengthSquared() < 0.008 ** 2 && b.angularVelocity.lengthSquared() < 0.05 ** 2);
+    if (resting) {
+      // Moved from outside, or replaced by a respawn
+      const moved = bodies.some((b) => !restSpots.has(b) || restSpots.get(b).distanceTo(b.position) > 1e-6);
+      if (touched || moved || !calm) wakePrizes();
+      return;
+    }
+    calmTime = calm && !touched && bodies.length > 0 ? calmTime + dt : 0;
+    if (calmTime < CALM_TIME) return;
+    resting = true;
+    restSpots.clear();
+    for (const b of bodies) {
+      b.sleep();
+      restSpots.set(b, b.position.clone());
+    }
+  }
+
   function step(dt = 1 / 120) {
     const clampedDt = Math.min(dt, 1 / 60);
+    updateRest(clampedDt);
     const { dropComplete, liftComplete } = updateClawHeadSuspension(clampedDt);
     updateProngMotors(clampedDt);
+    applyLimbForces();
     world.step(clampedDt);
+    applyBedRollingResistance(clampedDt);
     const wonPrizes = checkChuteSensor();
     return { dropComplete, liftComplete, wonPrizes };
   }
@@ -857,6 +1095,7 @@ export function createPhysicsWorld(options = {}) {
     setClawDesiredOpen,
     getProngAngles,
     getCloseTorqueNm,
+    getHoldTorqueNm,
     getActiveTorqueNm: () => (activeGripPhase === 'OPEN' ? getCloseTorqueNm() : activeTorqueNm),
     getGripPhase: () => activeGripPhase,
     getMinDropHeadY,
@@ -864,6 +1103,11 @@ export function createPhysicsWorld(options = {}) {
     getTuning,
     setProngCount,
     getProngCount,
+    loadMachine,
+    getMachineId: () => currentMachineId,
+    setPayoutBoost: (on) => {
+      payoutBoost = Boolean(on);
+    },
     resetPrizes,
     getPrizes: () => prizes,
     getClawBodies: () => ({

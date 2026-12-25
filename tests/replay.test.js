@@ -71,9 +71,30 @@ test('createReplayRecorder trims long pre-drop idle lead-in while preserving ful
     rec.captureFrame(1 / 60, makeSnapshot(0.1, 1.58 - i * 0.005, st));
   }
 
-  const frozen = rec.freezeWinReplay({ id: 'plush-frog', name: 'BIG Matcha Keroppi' });
+  const frozen = rec.freezeWinReplay({ id: 'plush-frog', name: 'BIG Matcha Kaeru' });
   // Should trim early MOVING_X lead-in to ~0.6s before DROPPING starts!
   assert.ok(frozen.frames.length < 75, `Should trim long lead-in before drop, got ${frozen.frames.length} frames`);
   assert.ok(frozen.frames.some((f) => f.state === STATES.DROPPING));
   assert.ok(frozen.frames.some((f) => f.state === STATES.LIFTING));
+});
+
+test('replay keeps floppy limb poses and the machine it was recorded on', () => {
+  const rec = createReplayRecorder({ sampleHz: 10 });
+  const limb = (y) => [{ key: 'armL', p: [0, y, 0], q: [0, 0, 0, 1] }];
+  rec.startRecording();
+  for (const y of [0, 1]) {
+    const snap = makeSnapshot(0, 1);
+    snap.prizes[0].parts = limb(y);
+    rec.captureFrame(0.1, snap);
+    snap.prizes[0].parts[0].p[1] = 99; // the recorder must hold its own copy
+  }
+  const frozen = rec.freezeWinReplay({ id: 'plush-shiba' }, { machineId: 'shiba' });
+  assert.equal(frozen.machineId, 'shiba');
+  assert.equal(frozen.frames[1].prizes[0].parts[0].p[1], 1);
+
+  const player = rec.createPlayer({ speed: 1 });
+  assert.equal(player.machineId, 'shiba');
+  const half = player.step(frozen.duration / 2).prizes[0].parts[0];
+  assert.equal(half.key, 'armL');
+  assert.ok(Math.abs(half.p[1] - 0.5) < 1e-6, `expected the limb halfway, got ${half.p[1]}`);
 });

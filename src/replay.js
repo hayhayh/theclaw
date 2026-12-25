@@ -27,6 +27,15 @@ function nlerpQuat(a, b, t) {
   return [x / len, y / len, z / len, w / len];
 }
 
+// Floppy limbs, matched by key
+function interpolateParts(parts0, parts1, t) {
+  return parts0.map((a) => {
+    const b = parts1?.find((x) => x.key === a.key);
+    if (!b) return a;
+    return { key: a.key, p: lerpVec3(a.p, b.p, t), q: nlerpQuat(a.q, b.q, t) };
+  });
+}
+
 function interpolateFrames(f0, f1, t) {
   if (!f1 || t <= 0) return f0;
   if (t >= 1) return f1;
@@ -47,6 +56,7 @@ function interpolateFrames(f0, f1, t) {
       spec: pr0.spec,
       p: lerpVec3(pr0.p, pr1.p, t),
       q: nlerpQuat(pr0.q, pr1.q, t),
+      ...(pr0.parts && { parts: interpolateParts(pr0.parts, pr1.parts, t) }),
     };
   });
 
@@ -111,6 +121,9 @@ export function createReplayRecorder(options = {}) {
         spec: pr.spec,
         p: [...pr.p],
         q: [...pr.q],
+        ...(pr.parts && {
+          parts: pr.parts.map((part) => ({ key: part.key, p: [...part.p], q: [...part.q] })),
+        }),
       })),
     };
 
@@ -120,7 +133,7 @@ export function createReplayRecorder(options = {}) {
     }
   }
 
-  function freezeWinReplay(wonPrize) {
+  function freezeWinReplay(wonPrize, { machineId = null } = {}) {
     if (buffer.length < 2) return null;
 
     // Trim long pre-drop X/Z alignment lead-in so replay starts ~0.55s before DROPPING!
@@ -141,6 +154,7 @@ export function createReplayRecorder(options = {}) {
 
     winReplay = {
       wonPrize,
+      machineId,
       frames,
       duration,
       sampleHz,
@@ -211,6 +225,7 @@ export function createReplayRecorder(options = {}) {
 
     return {
       wonPrize: data.wonPrize,
+      machineId: data.machineId,
       duration: data.duration,
       step,
       getCurrentFrame,

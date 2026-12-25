@@ -6,92 +6,121 @@ import {
 } from './config.js';
 
 const STATUS_LABELS = Object.freeze({
-  [STATES.IDLE]: 'READY · HOLD ① (D/→)',
-  [STATES.MOVING_X]: 'MOVING X → (RELEASE TO LOCK)',
-  [STATES.WAIT_Z]: 'LOCKED X · HOLD ② (W/↑)',
-  [STATES.MOVING_Z]: 'MOVING Z ↑ (RELEASE TO DROP)',
-  [STATES.DROPPING]: 'DROPPING · TAP ② TO STOP!',
-  [STATES.GRABBING]: 'GRABBING!',
-  [STATES.LIFTING]: 'LIFTING!',
-  [STATES.RETURNING]: 'RETURNING',
-  [STATES.RELEASING]: 'RELEASING',
+  [STATES.IDLE]: 'Ready. Hold 1',
+  [STATES.MOVING_X]: 'Release to stop',
+  [STATES.WAIT_Z]: 'Now hold 2',
+  [STATES.MOVING_Z]: 'Release to drop',
+  [STATES.DROPPING]: 'Press 2 to stop',
+  [STATES.GRABBING]: 'Grabbing',
+  [STATES.LIFTING]: 'Lifting',
+  [STATES.RETURNING]: 'Returning',
+  [STATES.RELEASING]: 'Releasing',
 });
 
-function renderPlushieSvg(item, won, accent, stroke, fillSoft, fillAccent, dash) {
-  const species = item.species ?? 'bear';
-  const mouth = won
-    ? `<ellipse cx="14" cy="17.2" rx="2.7" ry="1.9" fill="${accent}"/><circle cx="11.2" cy="14.4" r="1.15" fill="#ffffff"/><circle cx="16.8" cy="14.4" r="1.15" fill="#ffffff"/><path d="M12.7 17.1c.7.9 1.9.9 2.6 0" stroke="#1e293b" stroke-width="1.2" stroke-linecap="round"/>`
-    : `<path d="M11 15h1.5m3 0H17" stroke="${stroke}" stroke-width="1.5" stroke-linecap="round"/>`;
+const FINE_POINTER_QUERY = '(hover: hover) and (pointer: fine)';
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+const PLAY_PRICE = 100;
+const LOW_TIME = 5;
 
-  switch (species) {
-    case 'shiba':
-      return `<svg viewBox="0 0 28 28" width="28" height="28" fill="none" aria-hidden="true">
-        <path d="M6.8 11.4L8.1 5.1l4.4 3.4M21.2 11.4l-1.3-6.3-4.4 3.4" fill="${fillAccent}" stroke="${stroke}" stroke-width="1.7" stroke-linejoin="round"${dash}/>
-        <ellipse cx="14" cy="15.8" rx="8.4" ry="7.1" fill="${fillSoft}" stroke="${stroke}" stroke-width="1.8"${dash}/>
-        ${won ? `<path d="M6.4 16.4c2.4-1.2 5-.4 7.6 1 2.6-1.4 5.2-2.2 7.6-1-.5 3.6-3.7 6.3-7.6 6.3s-7.1-2.7-7.6-6.3Z" fill="${accent}" opacity="0.9"/><circle cx="11" cy="14" r="1.15" fill="#ffffff"/><circle cx="17" cy="14" r="1.15" fill="#ffffff"/><circle cx="14" cy="16.3" r="1.1" fill="#1e293b"/><path d="M12.6 18c.7.7 2.1.7 2.8 0" stroke="#1e293b" stroke-width="1.2" stroke-linecap="round"/>` : `<path d="M11 15h1.5m3 0H17" stroke="${stroke}" stroke-width="1.5" stroke-linecap="round"/>`}
-      </svg>`;
-    case 'bunny':
-      return `<svg viewBox="0 0 28 28" width="28" height="28" fill="none" aria-hidden="true">
-        <ellipse cx="10.2" cy="7.2" rx="2.3" ry="4.9" transform="rotate(-10 10.2 7.2)" fill="${fillAccent}" stroke="${stroke}" stroke-width="1.6"${dash}/>
-        <ellipse cx="17.8" cy="7.2" rx="2.3" ry="4.9" transform="rotate(10 17.8 7.2)" fill="${fillAccent}" stroke="${stroke}" stroke-width="1.6"${dash}/>
-        <ellipse cx="14" cy="16.8" rx="7.9" ry="6.6" fill="${fillSoft}" stroke="${stroke}" stroke-width="1.8"${dash}/>
-        ${mouth}
-      </svg>`;
-    case 'frog':
-      return `<svg viewBox="0 0 28 28" width="28" height="28" fill="none" aria-hidden="true">
-        <circle cx="9.2" cy="9.6" r="3.1" fill="${fillAccent}" stroke="${stroke}" stroke-width="1.7"${dash}/>
-        <circle cx="18.8" cy="9.6" r="3.1" fill="${fillAccent}" stroke="${stroke}" stroke-width="1.7"${dash}/>
-        <ellipse cx="14" cy="16.2" rx="8.6" ry="6.6" fill="${fillSoft}" stroke="${stroke}" stroke-width="1.8"${dash}/>
-        ${won ? `<circle cx="9.2" cy="9.6" r="1.25" fill="#1e293b"/><circle cx="18.8" cy="9.6" r="1.25" fill="#1e293b"/><ellipse cx="14" cy="18.2" rx="4.8" ry="2.6" fill="${accent}" opacity="0.88"/><path d="M10.2 15.8c2.2 1.8 5.4 1.8 7.6 0" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round"/>` : `<path d="M10.8 16.4h6.4" stroke="${stroke}" stroke-width="1.5" stroke-linecap="round"/>`}
-      </svg>`;
-    case 'penguin':
-      return `<svg viewBox="0 0 28 28" width="28" height="28" fill="none" aria-hidden="true">
-        <ellipse cx="14" cy="14.5" rx="8.4" ry="8.8" fill="${fillSoft}" stroke="${stroke}" stroke-width="1.8"${dash}/>
-        ${won ? `<ellipse cx="14" cy="16.6" rx="5.8" ry="5.6" fill="${accent}" opacity="0.92"/><circle cx="10.8" cy="12.2" r="1.15" fill="#ffffff"/><circle cx="17.2" cy="12.2" r="1.15" fill="#ffffff"/><path d="M12.2 13.8h3.6L14 16.2l-1.8-2.4Z" fill="#fbbf24" stroke="#ffffff" stroke-width="0.9" stroke-linejoin="round"/>` : `<path d="M11 13.5h1.5m3 0H17" stroke="${stroke}" stroke-width="1.5" stroke-linecap="round"/>`}
-      </svg>`;
-    case 'bear':
-    default:
-      return `<svg viewBox="0 0 28 28" width="28" height="28" fill="none" aria-hidden="true">
-        <circle cx="8.5" cy="8.5" r="3.2" fill="${fillAccent}" stroke="${stroke}" stroke-width="1.7"${dash}/>
-        <circle cx="19.5" cy="8.5" r="3.2" fill="${fillAccent}" stroke="${stroke}" stroke-width="1.7"${dash}/>
-        <ellipse cx="14" cy="15.5" rx="8.2" ry="7.2" fill="${fillSoft}" stroke="${stroke}" stroke-width="1.8"${dash}/>
-        ${mouth}
-      </svg>`;
-  }
+// Prize glyphs: 28 px grid, one stroke weight. Silhouettes take --glyph-fill, faces stay as line.
+const GLYPHS = Object.freeze({
+  bear: `<circle cx="7.8" cy="8" r="3.4"/><circle cx="20.2" cy="8" r="3.4"/><ellipse cx="14" cy="15.5" rx="9.2" ry="8"/>
+    <ellipse class="line" cx="14" cy="18.2" rx="3.4" ry="2.5"/><path class="eye" d="M10 14v.01M18 14v.01M14 17.4v.01"/>`,
+  shiba: `<path d="M5.4 13 6.6 4.6l5 3.2a10 10 0 0 1 4.8 0l5-3.2L22.6 13c.6 6-3.2 10.5-8.6 10.500S4.8 19 5.4 13Z"/>
+    <path class="line" d="M6 17.200c2.8-1.2 5.8-1 8 1.2 2.2-2.2 5.2-2.4 8-1.2"/><path class="eye" d="M10 13.200v.01M18 13.200v.01M14 17.400v.01"/>`,
+  bunny: `<ellipse cx="10" cy="7" rx="2.5" ry="5" transform="rotate(-8 10 7)"/><ellipse cx="18" cy="7" rx="2.5" ry="5" transform="rotate(8 18 7)"/>
+    <ellipse cx="14" cy="17.3" rx="8.6" ry="7"/><path class="line" d="M12.6 19.2 14 20.200l1.4-1"/><path class="eye" d="M10.3 16.600v.01M17.7 16.600v.01"/>`,
+  frog: `<path d="M4.5 17c0-2.6 1-4.6 2.2-5.800a3.6 3.6 0 1 1 6.1-2.400h2.400a3.6 3.6 0 1 1 6.1 2.400c1.2 1.2 2.2 3.2 2.2 5.8 0 4.2-4.2 6.5-9.5 6.500S4.5 21.2 4.5 17Z"/>
+    <path class="line" d="M9 16.800c2.8 2.4 7.2 2.4 10 0"/><path class="eye" d="M9.3 8.700v.01M18.7 8.700v.01"/>`,
+  penguin: `<path d="M6.2 13.500C4.6 15 3.6 17 3.8 19.200c1.4 0 2.4-.6 3-1.400M21.8 13.500c1.6 1.5 2.6 3.5 2.4 5.7-1.4 0-2.4-.6-3-1.4"/>
+    <path d="M14 4c5 0 8 3.8 8 9.500s-2.5 10-8 10-8-4.3-8-10S9 4 14 4Z"/>
+    <path class="line" d="M9.2 22.300c-1-5 .8-8.3 4.8-8.300s5.8 3.3 4.8 8.3"/><path class="line" d="M12.4 10.800h3.200L14 12.500Z"/><path class="eye" d="M10.8 8.800v.01M17.2 8.800v.01"/>`,
+  golden: `<path d="M5.5 14 6.5 5l4.7 3.300a9.5 9.5 0 0 1 5.6 0L21.5 5l1 9c.5 5.5-3.5 9.5-8.5 9.500S5 19.5 5.5 14Z"/>
+    <path class="line" d="M12.2 18c.6.7 1.3.7 1.8 0 .5.7 1.2.7 1.8 0M8 16.500l-3.5-.5M8 19l-3 1M20 16.500l3.5-.5M20 19l3 1"/><path class="eye" d="M10.5 14.500v.01M17.5 14.500v.01"/>`,
+  box: `<path d="M4.5 9.500h19v13h-19zM4.5 9.5 7.5 5h13l3 4.5"/><path class="line" d="M11 9.500v5l3-1.7 3 1.700v-5"/>`,
+  capsule: `<circle cx="14" cy="14" r="9.5"/><path class="line" d="M4.5 14h19"/>`,
+  mix: `<ellipse cx="9" cy="19" rx="5.5" ry="4.5"/><ellipse cx="19.5" cy="19" rx="5" ry="4.5"/><circle cx="10.8" cy="7.8" r="2"/><circle cx="17.2" cy="7.8" r="2"/><ellipse cx="14" cy="12" rx="5.6" ry="5"/>
+    <path class="eye" d="M12 11.500v.01M16 11.500v.01"/>`,
+});
+
+function glyphKey(item) {
+  if (!item) return 'mix';
+  if (item.type === 'plushie') return GLYPHS[item.species] ? item.species : 'bear';
+  return GLYPHS[item.type] ? item.type : 'box';
 }
 
-function renderPrizeSvg(item, won) {
-  const accent = won ? (item.accent ?? '#ffffff') : 'currentColor';
-  const stroke = won ? '#ffffff' : 'currentColor';
-  const fillSoft = won ? 'rgba(255, 255, 255, 0.22)' : 'none';
-  const fillAccent = won ? accent : 'none';
-  const dash = won ? '' : ' stroke-dasharray="2.4 2"';
+function renderPrizeSvg(item) {
+  return `<svg class="glyph" viewBox="0 0 28 28" aria-hidden="true">${GLYPHS[glyphKey(item)]}</svg>`;
+}
 
-  switch (item.type) {
-    case 'box':
-      return `<svg viewBox="0 0 28 28" width="28" height="28" fill="none" aria-hidden="true">
-        <rect x="5" y="6" width="18" height="16" rx="2.5" fill="${fillSoft}" stroke="${stroke}" stroke-width="1.8"${dash}/>
-        <path d="M5 11.5h18M14 6v16" stroke="${stroke}" stroke-width="1.6"/>
-        <rect x="9.5" y="13.5" width="9" height="5.5" rx="1" fill="${fillAccent}" opacity="${won ? '0.9' : '0.45'}" stroke="${stroke}" stroke-width="1.2"/>
-        <path d="M11 6l3-2.5L17 6" stroke="${stroke}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>`;
-    case 'plushie':
-      return renderPlushieSvg(item, won, accent, stroke, fillSoft, fillAccent, dash);
-    case 'capsule':
-      return `<svg viewBox="0 0 28 28" width="28" height="28" fill="none" aria-hidden="true">
-        <circle cx="14" cy="14" r="9.2" fill="${fillSoft}" stroke="${stroke}" stroke-width="1.8"${dash}/>
-        ${won ? `<path d="M5 14a9 9 0 0 0 18 0H5Z" fill="${accent}" opacity="0.88"/>` : ''}
-        <line x1="4.8" y1="14" x2="23.2" y2="14" stroke="${stroke}" stroke-width="1.7"/>
-        <circle cx="14" cy="14" r="2.7" fill="${won ? '#ffffff' : 'none'}" stroke="${stroke}" stroke-width="1.6"/>
-        ${won ? `<path d="M9.5 8.5a5.5 5.5 0 0 1 4.2-1.8" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" opacity="0.85"/>` : ''}
-      </svg>`;
-    case 'golden':
-    default:
-      return `<svg viewBox="0 0 28 28" width="28" height="28" fill="none" aria-hidden="true">
-        <path d="M7 10.5L8.2 5.2l4.1 3.1a8 8 0 0 1 3.4 0l4.1-3.1L21 10.5c1.2 1.4 1.8 3.2 1.8 5 0 4.4-3.9 7.8-8.8 7.8S5.2 19.9 5.2 15.5c0-1.8.6-3.6 1.8-5Z" fill="${fillSoft}" stroke="${stroke}" stroke-width="1.8" stroke-linejoin="round"${dash}/>
-        ${won ? `<ellipse cx="14" cy="18.2" rx="3" ry="2.2" fill="${accent}" stroke="#ffffff" stroke-width="1.2"/><circle cx="11.2" cy="13.5" r="1.1" fill="#ffffff"/><circle cx="16.8" cy="13.5" r="1.1" fill="#ffffff"/><path d="M14 14.8l-.8 1h1.6l-.8-1Z" fill="#ffffff"/>` : `<path d="M11 18.2h6" stroke="${stroke}" stroke-width="1.5" stroke-linecap="round"/>`}
-      </svg>`;
+// A small front view of one machine, painted in its own colour.
+function renderCabinetSvg(machine) {
+  const accent = machine.theme?.accent ?? DEFAULT_ACCENT;
+  const glass = machine.theme?.backdrop ?? '#f4f0e6';
+  const prize = machine.featuredPrizeId ? machine.catalog?.[0] : null;
+  return `<svg class="cabinet" viewBox="0 0 64 92" aria-hidden="true">
+    <rect x="5" y="4" width="54" height="84" rx="5" fill="var(--shell-hi)"/>
+    <path d="M10 4h44a5 5 0 0 1 5 5v7H5V9a5 5 0 0 1 5-5Z" fill="${accent}"/>
+    <rect x="9" y="16" width="46" height="42" fill="${glass}"/>
+    <path class="line" d="M9 21h46M40 21v5M36 31l1-3.500h6l1 3.5"/>
+    <g class="glyph" transform="translate(13 27) scale(1.1)">${GLYPHS[glyphKey(prize)]}</g>
+    <rect x="5" y="58" width="54" height="8" fill="${accent}"/>
+    <rect x="11" y="71" width="15" height="11" rx="1.5" fill="var(--display)"/>
+    <path class="line" d="M37 62h.01M46 62h.01" stroke-width="4.5"/>
+    <rect class="line" x="5" y="4" width="54" height="84" rx="5"/>
+  </svg>`;
+}
+
+const DEFAULT_ACCENT = '#e28185';
+
+function mixHex(hex, target, amount) {
+  const parse = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const to = parse(target);
+  return `#${parse(hex)
+    .map((c, i) => Math.round(c + (to[i] - c) * amount).toString(16).padStart(2, '0'))
+    .join('')}`;
+}
+
+// Seven segment readout. Bits: top, top right, bottom right, bottom, bottom left, top left, middle.
+const DIGIT_BITS = Object.freeze({
+  0: 0b1111110, 1: 0b0110000, 2: 0b1101101, 3: 0b1111001, 4: 0b0110011,
+  5: 0b1011011, 6: 0b1011111, 7: 0b1110000, 8: 0b1111111, 9: 0b1111011, '-': 0b0000001, ' ': 0,
+});
+const SEGMENT_SHAPES = Object.freeze([
+  'M1.6 0h8.8L8 2.8H4Z',
+  'M12 1.3v8.1L10.6 10.6 9.2 9.4V3.8Z',
+  'M12 20.7v-8.1L10.6 11.4 9.2 12.6v5.6Z',
+  'M1.6 22h8.8L8 19.2H4Z',
+  'M0 20.7v-8.1l1.4-1.2 1.4 1.2v5.6Z',
+  'M0 1.3v8.1l1.4 1.2 1.4-1.2V3.8Z',
+  'M3.1 9.6h5.8L10.3 11l-1.4 1.4H3.1L1.7 11Z',
+]);
+
+// ghosts: also draw the unlit segments, on a fixed grid.
+export function renderSegments(text, { ghosts = false } = {}) {
+  let x = 1;
+  let out = '';
+  for (const ch of String(text)) {
+    if (ch === ',') {
+      out += `<path class="on" d="M${x - 1.5} 19.4h2.8L${x - 0.6} 24.5h-1.8Z"/>`;
+      x += 3.5;
+    } else if (ch === '\u00a5') {
+      out += `<path class="yen" d="M${x + 1} 5l4.5 6.5L${x + 10} 5M${x + 5.5} 11.5V21M${x + 1.5} 13h8M${x + 1.5} 17h8"/>`;
+      x += 15;
+    } else {
+      const bits = DIGIT_BITS[ch] ?? 0;
+      const narrow = !ghosts && ch === '1';
+      out += `<g transform="translate(${narrow ? x - 9 : x} 0)">${SEGMENT_SHAPES
+        .map((d, i) => {
+          const on = (bits >> (6 - i)) & 1;
+          return on || ghosts ? `<path class="${on ? 'on' : 'off'}" d="${d}"/>` : '';
+        })
+        .join('')}</g>`;
+      x += narrow ? 6.5 : 15.5;
+    }
   }
+  const width = Math.ceil(x);
+  return `<svg viewBox="0 0 ${width} 25" width="${width}" height="25">${out}</svg>`;
 }
 
 function formatYen(amount) {
@@ -209,7 +238,7 @@ function bindHoldButton(btn, onDown, onUp) {
 }
 
 /**
- * Creates the Japanese UFO Catcher HUD, controls, modals, and Operator drawer controller.
+ * Creates the claw game HUD, controls, modals, and Operator drawer controller.
  * @param {object} [callbacks]
  * @param {object} [options]
  */
@@ -219,6 +248,12 @@ export function createUI(callbacks = {}, options = {}) {
   const toastDurationMs = options.toastDurationMs ?? 2400;
 
   const statusPill = doc.getElementById('status-pill');
+  const hudYenSegments = doc.getElementById('hud-yen-segments');
+  const hudTime = doc.getElementById('hud-time');
+  const hudTimeSegments = doc.getElementById('hud-time-segments');
+  const controlDeck = doc.getElementById('control-deck');
+  const btnViewReset = doc.getElementById('btn-view-reset');
+  const machineTitle = doc.getElementById('machine-title');
   const hudYen = doc.getElementById('hud-yen');
   const hudSpent = doc.getElementById('hud-spent');
   const hudWins = doc.getElementById('hud-wins');
@@ -272,6 +307,31 @@ export function createUI(callbacks = {}, options = {}) {
   const trophyShowcaseCaption = doc.getElementById('trophy-showcase-caption');
   const btnShelfGroupView = doc.getElementById('btn-shelf-group-view');
 
+  const btnMoveXHint = doc.getElementById('btn-move-x-hint');
+
+  const btnMenu = doc.getElementById('btn-menu');
+  const menuSheet = doc.getElementById('menu-sheet');
+  const menuBackdrop = doc.getElementById('menu-backdrop');
+  const btnCloseMenu = doc.getElementById('btn-close-menu');
+
+  const machinePicker = doc.getElementById('machine-picker');
+  const btnMachinePrev = doc.getElementById('btn-machine-prev');
+  const btnMachineNext = doc.getElementById('btn-machine-next');
+  const btnMachineName = doc.getElementById('btn-machine-name');
+  const machineName = doc.getElementById('machine-name');
+  const machineJp = doc.getElementById('machine-jp');
+  const machineSheet = doc.getElementById('machine-sheet');
+  const machineBackdrop = doc.getElementById('machine-backdrop');
+  const btnCloseMachines = doc.getElementById('btn-close-machines');
+  const machineList = doc.getElementById('machine-list');
+
+  const sideInset = doc.getElementById('side-inset');
+  const sideInsetWindow = doc.getElementById('side-inset-window');
+
+  const btnPayoutArcade = doc.getElementById('btn-payout-arcade');
+  const btnPayoutSkill = doc.getElementById('btn-payout-skill');
+  const payoutStatus = doc.getElementById('payout-status');
+
   const operatorDrawer = doc.getElementById('operator-drawer');
   const btnCloseOperator = doc.getElementById('btn-close-operator');
   const sliderGrip = doc.getElementById('slider-grip');
@@ -289,18 +349,35 @@ export function createUI(callbacks = {}, options = {}) {
 
   let operatorOpen = false;
   let winBannerTimer = null;
+  let bannerOpener = null;
+  // Space/Enter presses that began inside the win dialog
+  const bannerKeys = new Set();
   let toastTimer = null;
   let lastTotalWins = null;
   let lastCollectedCount = null;
   let lastTotalCatalog = null;
   let lastPrizeCounts = new Map();
   let selectedTrophyId = null;
+  let currentState = STATES.IDLE;
+  let currentView = CAMERA_VIEWS.FRONT;
+  let inspectMode = 'wide';
+  let shownTime;
+  let machines = [];
+  let currentMachineId = null;
+  let machineSwitchEnabled = true;
+
+  const matchMedia = options.matchMedia ?? globalThis.matchMedia?.bind(globalThis);
+  const finePointer = matchMedia?.(FINE_POINTER_QUERY) ?? null;
+
+  const reducedMotion = matchMedia?.(REDUCED_MOTION_QUERY) ?? null;
+
+  const isTurnActive = () => currentState !== STATES.IDLE;
 
   function updateShelfShowcaseChrome(selectedItem) {
     if (trophyShowcaseCaption) {
       trophyShowcaseCaption.textContent = selectedItem
-        ? `★ Large 3D View: ${selectedItem.name} (${selectedItem.jpName || selectedItem.rarity})`
-        : '★ Full 3D Shelf View — Click any won prize below to zoom in large!';
+        ? selectedItem.name
+        : 'Pick a prize to look closer';
     }
     setVisible(btnShelfGroupView, Boolean(selectedItem));
     if (trophyGrid && trophyGrid.children) {
@@ -320,10 +397,21 @@ export function createUI(callbacks = {}, options = {}) {
   const holdX = bindHoldButton(btnMoveX, callbacks.onButton1Down, callbacks.onButton1Up);
   const holdZ = bindHoldButton(btnMoveZ, callbacks.onButton2Down, callbacks.onButton2Up);
 
-  btnCameraToggle?.addEventListener('click', () => callbacks.onToggleCamera?.());
-  btnInspectWide?.addEventListener('click', () => callbacks.onInspectModeChange?.('wide'));
-  btnInspectPrizes?.addEventListener('click', () => callbacks.onInspectModeChange?.('prizes'));
-  btnInspectClaw?.addEventListener('click', () => callbacks.onInspectModeChange?.('claw'));
+  // Choosing a view closes the menu so the machine can be seen.
+  btnCameraToggle?.addEventListener('click', () => {
+    closeSheet(menuSheet, btnMenu);
+    callbacks.onToggleCamera?.();
+  });
+  for (const [btn, mode] of [[btnInspectWide, 'wide'], [btnInspectPrizes, 'prizes'], [btnInspectClaw, 'claw']]) {
+    btn?.addEventListener('click', () => {
+      closeSheet(menuSheet, btnMenu);
+      callbacks.onInspectModeChange?.(mode);
+    });
+  }
+  btnViewReset?.addEventListener('click', () => {
+    if (inspectMode !== 'wide') callbacks.onInspectModeChange?.('wide');
+    if (currentView === CAMERA_VIEWS.SIDE) callbacks.onToggleCamera?.();
+  });
   btnZoomIn?.addEventListener('click', () => callbacks.onZoomStep?.(1));
   btnZoomOut?.addEventListener('click', () => callbacks.onZoomStep?.(-1));
   btnInsertCoin?.addEventListener('click', () => callbacks.onInsertCoin?.());
@@ -333,16 +421,127 @@ export function createUI(callbacks = {}, options = {}) {
   btnCloseTrophy?.addEventListener('click', () => closeTrophyShelf());
   trophyBackdrop?.addEventListener('click', () => closeTrophyShelf());
 
-  btnOperatorToggle?.addEventListener('click', () => setOperatorOpen(!operatorOpen));
-  btnCloseOperator?.addEventListener('click', () => setOperatorOpen(false));
+  btnOperatorToggle?.addEventListener('click', () => {
+    closeSheet(menuSheet, btnMenu, false);
+    setOperatorOpen(!operatorOpen);
+    if (operatorOpen) btnCloseOperator?.focus?.();
+  });
+  btnCloseOperator?.addEventListener('click', () => closeOperator());
 
-  doc.addEventListener?.('keydown', (e) => {
-    if (e.key !== 'Escape') return;
-    if (trophyModal && !trophyModal.hidden) {
-      closeTrophyShelf();
-    } else if (winBanner && !winBanner.hidden) {
-      hideWinBanner();
+  btnMenu?.addEventListener('click', () => {
+    setOperatorOpen(false);
+    openSheet(menuSheet, btnMenu, btnCloseMenu);
+  });
+  btnCloseMenu?.addEventListener('click', () => closeSheet(menuSheet, btnMenu));
+  menuBackdrop?.addEventListener('click', () => closeSheet(menuSheet, btnMenu));
+  btnStaffReset?.addEventListener('click', () => closeSheet(menuSheet, btnMenu));
+
+  btnMachinePrev?.addEventListener('click', () => stepMachine(-1));
+  btnMachineNext?.addEventListener('click', () => stepMachine(1));
+  btnMachineName?.addEventListener('click', () => {
+    if (!canSwitchMachine()) return;
+    openSheet(machineSheet, btnMachineName, btnCloseMachines);
+  });
+  btnCloseMachines?.addEventListener('click', () => closeSheet(machineSheet, btnMachineName));
+  machineBackdrop?.addEventListener('click', () => closeSheet(machineSheet, btnMachineName));
+
+  btnPayoutArcade?.addEventListener('click', () => choosePayoutMode('arcade'));
+  btnPayoutSkill?.addEventListener('click', () => choosePayoutMode('skill'));
+
+  const isOpen = (el) => Boolean(el && !el.hidden);
+
+  // While a panel covers the deck, CSS moves messages to the top edge.
+  function syncPanelFlag() {
+    const covered = [trophyModal, winBanner, machineSheet, menuSheet].some(isOpen);
+    doc.body?.setAttribute('data-panel', covered ? 'open' : operatorOpen ? 'operator' : 'closed');
+  }
+
+  function openSheet(sheet, opener, focusTarget) {
+    if (!sheet) return;
+    setVisible(sheet, true);
+    syncPanelFlag();
+    opener?.setAttribute('aria-expanded', 'true');
+    focusTarget?.focus?.();
+  }
+
+  function closeSheet(sheet, opener, returnFocus = true) {
+    if (!isOpen(sheet)) return;
+    setVisible(sheet, false);
+    syncPanelFlag();
+    opener?.setAttribute('aria-expanded', 'false');
+    if (returnFocus) opener?.focus?.();
+  }
+
+  function closeOperator(returnFocus = true) {
+    if (!operatorOpen) return;
+    setOperatorOpen(false);
+    if (returnFocus) btnMenu?.focus?.();
+  }
+
+  function openModal() {
+    return [trophyModal, winBanner, machineSheet, menuSheet].find(isOpen) ?? null;
+  }
+
+  function trapTab(e, container) {
+    const list = [...(container.querySelectorAll?.('button, input') ?? [])]
+      .filter((el) => !el.disabled && el.getClientRects?.().length);
+    if (!list.length) return;
+    const first = list[0];
+    const last = list[list.length - 1];
+    const inside = list.includes(doc.activeElement);
+    if (e.shiftKey && (doc.activeElement === first || !inside)) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && (doc.activeElement === last || !inside)) {
+      e.preventDefault();
+      first.focus();
     }
+  }
+
+  // Runs before the window-level game keys, so open dialogs can keep keys to themselves.
+  doc.addEventListener?.('keydown', (e) => {
+    const modal = openModal();
+    if (e.key === 'Escape') {
+      if (modal === trophyModal && modal) closeTrophyShelf();
+      else if (modal === winBanner && modal) hideWinBanner();
+      else if (modal === machineSheet && modal) closeSheet(machineSheet, btnMachineName);
+      else if (modal === menuSheet && modal) closeSheet(menuSheet, btnMenu);
+      else if (operatorOpen) closeOperator();
+      else return;
+      e.stopPropagation?.();
+      return;
+    }
+    if (modal === winBanner && modal) {
+      if (e.key === 'Tab') {
+        trapTab(e, winBanner);
+        e.stopPropagation?.();
+        return;
+      }
+      if ((e.key === ' ' || e.key === 'Enter') && winBanner.contains?.(e.target)) {
+        // A key still held from play must not press a button here
+        if (e.repeat) e.preventDefault();
+        else bannerKeys.add(e.key);
+        e.stopPropagation?.();
+        return;
+      }
+    }
+    // Otherwise game keys still work under the win banner.
+    if (modal && modal !== winBanner) {
+      if (e.key === 'Tab') trapTab(e, modal);
+      e.stopPropagation?.();
+      return;
+    }
+    const target = e.target;
+    const inDrawer = operatorOpen && operatorDrawer?.contains?.(target);
+    const keyboardFocused = target?.tagName === 'BUTTON' && target.matches?.(':focus-visible');
+    if (inDrawer || (e.key === ' ' && keyboardFocused)) {
+      e.stopPropagation?.();
+    }
+  });
+
+  doc.addEventListener?.('keyup', (e) => {
+    if (e.key !== ' ' && e.key !== 'Enter') return;
+    if (!bannerKeys.delete(e.key) && winBanner?.contains?.(e.target)) e.preventDefault();
   });
 
   winBannerBackdrop?.addEventListener('click', (e) => {
@@ -456,11 +655,18 @@ export function createUI(callbacks = {}, options = {}) {
         dropDepth: preset.dropDepth,
       };
       updateTuning(next);
+      callbacks.onDifficultyChange?.(key);
       callbacks.onTuningChange?.(next);
     });
   }
 
+  function syncViewReset() {
+    setVisible(btnViewReset, inspectMode !== 'wide' || currentView === CAMERA_VIEWS.SIDE);
+  }
+
   function updateInspectMode(mode = 'wide') {
+    inspectMode = mode;
+    syncViewReset();
     const map = [
       [btnInspectWide, mode === 'wide'],
       [btnInspectPrizes, mode === 'prizes'],
@@ -472,11 +678,49 @@ export function createUI(callbacks = {}, options = {}) {
     }
   }
 
-  function updateMachineState(state, cameraView) {
-    if (statusPill) {
-      statusPill.textContent = STATUS_LABELS[state] ?? String(state);
-      statusPill.setAttribute('data-state', String(state));
+  function renderPrompts() {
+    const keys = Boolean(finePointer?.matches);
+    if (statusPill) statusPill.textContent = STATUS_LABELS[currentState] ?? String(currentState);
+    const isEarlyStop = currentState === STATES.DROPPING;
+    if (btnMoveXHint) btnMoveXHint.textContent = keys ? 'Hold D / →' : 'Hold';
+    if (btnMoveZHint) {
+      btnMoveZHint.textContent = isEarlyStop
+        ? (keys ? 'Tap W / ↑' : 'Tap')
+        : (keys ? 'Hold W / ↑' : 'Hold');
     }
+  }
+
+  finePointer?.addEventListener?.('change', renderPrompts);
+
+  function isSideInsetShown() {
+    return (currentState === STATES.WAIT_Z || currentState === STATES.MOVING_Z)
+      && currentView === CAMERA_VIEWS.FRONT;
+  }
+
+  function getSideInsetRect() {
+    if (!isSideInsetShown() || !sideInset || sideInset.hidden) return null;
+    const rect = (sideInsetWindow ?? sideInset).getBoundingClientRect?.();
+    if (!rect || !(rect.width > 0) || !(rect.height > 0)) return null;
+    return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+  }
+
+  function updateMachineState(state, cameraView) {
+    currentState = state;
+    if (cameraView) currentView = cameraView;
+    syncViewReset();
+    const active = isTurnActive();
+
+    doc.body?.setAttribute('data-turn', active ? 'active' : 'idle');
+    if (active) {
+      closeSheet(menuSheet, btnMenu, false);
+      closeSheet(machineSheet, btnMachineName, false);
+      closeOperator(false);
+    }
+    for (const btn of [btnInsertCoin, btnMenu]) if (btn) btn.disabled = active;
+    syncMachineButtons();
+    statusPill?.setAttribute('data-state', String(state));
+    renderPrompts();
+    setVisible(sideInset, isSideInsetShown());
 
     const canInspect = state === STATES.IDLE;
     for (const btn of [btnInspectWide, btnInspectPrizes, btnInspectClaw, btnZoomIn, btnZoomOut]) {
@@ -507,22 +751,135 @@ export function createUI(callbacks = {}, options = {}) {
     btnMoveZ?.classList?.toggle('is-early-stop', isEarlyStop);
 
     if (btnMoveZTitle) {
-      btnMoveZTitle.textContent = isEarlyStop ? 'STOP & GRAB!' : 'MOVE BACK ↑';
-    }
-    if (btnMoveZHint) {
-      btnMoveZHint.textContent = isEarlyStop ? 'Tap W / ↑' : 'Hold W / ↑';
+      btnMoveZTitle.textContent = isEarlyStop ? 'Stop' : 'Back';
     }
 
     if (cameraView && cameraViewLabel) {
       cameraViewLabel.textContent = cameraView === CAMERA_VIEWS.SIDE
-        ? 'SIDE VIEW'
-        : 'FRONT VIEW';
+        ? 'Side view'
+        : 'Front view';
     }
+  }
+
+  function canSwitchMachine() {
+    return machineSwitchEnabled && !isTurnActive() && machines.length > 0;
+  }
+
+  function syncMachineButtons() {
+    const disabled = !canSwitchMachine();
+    for (const btn of [btnMachinePrev, btnMachineNext, btnMachineName]) {
+      if (btn) btn.disabled = disabled;
+    }
+    for (const btn of Array.from(machineList?.children ?? [])) btn.disabled = disabled;
+    if (disabled) closeSheet(machineSheet, btnMachineName, false);
+  }
+
+  function chooseMachine(id) {
+    if (!canSwitchMachine() || id === currentMachineId) return;
+    callbacks.onMachineSelect?.(id);
+  }
+
+  function stepMachine(delta) {
+    const index = machines.findIndex((m) => m.id === currentMachineId);
+    const next = machines[(Math.max(0, index) + delta + machines.length) % machines.length];
+    if (next) chooseMachine(next.id);
+  }
+
+  function createMachineOption(machine) {
+    const btn = doc.createElement('button');
+    btn.classList.add('machine-option');
+    btn.setAttribute('type', 'button');
+    btn.setAttribute('data-machine-id', machine.id);
+    btn.setAttribute('aria-current', machine.id === currentMachineId ? 'true' : 'false');
+
+    const cabinet = doc.createElement('span');
+    cabinet.classList.add('machine-cabinet');
+    cabinet.innerHTML = renderCabinetSvg(machine);
+
+    const name = doc.createElement('span');
+    name.classList.add('machine-option-name');
+    name.textContent = machine.name;
+
+    btn.appendChild(cabinet);
+    btn.appendChild(name);
+    btn.addEventListener('click', () => {
+      closeSheet(machineSheet, btnMachineName);
+      chooseMachine(machine.id);
+    });
+    return btn;
+  }
+
+  // One accent for the whole interface: the colour of the machine in front of you.
+  function applyAccent(accent) {
+    const base = /^#[0-9a-f]{6}$/i.test(accent ?? '') ? accent : DEFAULT_ACCENT;
+    const style = doc.documentElement?.style;
+    style?.setProperty('--accent', base);
+    style?.setProperty('--accent-hi', mixHex(base, '#fffaf0', 0.42));
+    style?.setProperty('--accent-lo', mixHex(base, '#2a2724', 0.28));
+  }
+
+  // The next title plate comes in from the side you walk towards.
+  function slideTitle(fromId, toId) {
+    const from = machines.findIndex((m) => m.id === fromId);
+    const to = machines.findIndex((m) => m.id === toId);
+    if (from < 0 || to < 0 || from === to || reducedMotion?.matches) return;
+    const wrap = Math.abs(to - from) === machines.length - 1 && machines.length > 2;
+    const dir = (to > from) === !wrap ? 1 : -1;
+    machineTitle?.animate?.(
+      [{ transform: `translateX(${dir * 60}%)`, opacity: 0 }, { transform: 'none', opacity: 1 }],
+      { duration: 280, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' },
+    );
+  }
+
+  function updateMachines(list, currentId) {
+    const previousId = currentMachineId;
+    machines = Array.isArray(list) ? list : [];
+    currentMachineId = currentId ?? machines[0]?.id ?? null;
+    const current = machines.find((m) => m.id === currentMachineId) ?? machines[0];
+    setVisible(machinePicker, machines.length > 0);
+    if (machineName) machineName.textContent = current?.name ?? '';
+    if (machineJp) machineJp.textContent = current?.jpName ?? '';
+    applyAccent(current?.theme?.accent);
+    slideTitle(previousId, currentMachineId);
+    btnMachineName?.setAttribute('aria-label', `Machine: ${current?.name ?? ''}. Show all machines`);
+    machineList?.replaceChildren?.(...machines.map(createMachineOption));
+    syncMachineButtons();
+  }
+
+  function setMachineSwitchEnabled(enabled) {
+    machineSwitchEnabled = Boolean(enabled);
+    syncMachineButtons();
+  }
+
+  function setPayoutMode(mode) {
+    for (const [btn, key] of [[btnPayoutArcade, 'arcade'], [btnPayoutSkill, 'skill']]) {
+      btn?.classList?.toggle('is-active', mode === key);
+      btn?.setAttribute('aria-pressed', mode === key ? 'true' : 'false');
+    }
+  }
+
+  function choosePayoutMode(mode) {
+    setPayoutMode(mode);
+    callbacks.onPayoutModeChange?.(mode);
+  }
+
+  // Operator-only readout. Players never see the ceiling.
+  function updatePayoutStatus({ mode, playsSinceWin, ceiling, boosted } = {}) {
+    if (mode) setPayoutMode(mode);
+    if (!payoutStatus) return;
+    const plays = Number.isFinite(playsSinceWin) ? playsSinceWin : '--';
+    if (mode === 'skill') {
+      payoutStatus.textContent = `Skill only. Plays since win: ${plays}`;
+      return;
+    }
+    const at = Number.isFinite(ceiling) ? ceiling : '--';
+    payoutStatus.textContent = `Plays since win: ${plays} / ${at}${boosted ? '. Payout play: full power' : ''}`;
   }
 
   function createTrophyCard(item) {
     const won = Boolean(item.won || (item.count ?? 0) > 0);
-    const card = doc.createElement('div');
+    const card = doc.createElement(won ? 'button' : 'div');
+    if (won) card.setAttribute('type', 'button');
     card.classList.add('trophy-card', won ? 'is-won' : 'is-locked');
     card.setAttribute('data-prize-id', item.id);
     if (won && selectedTrophyId === item.id) {
@@ -540,30 +897,28 @@ export function createUI(callbacks = {}, options = {}) {
 
     const emblem = doc.createElement('div');
     emblem.classList.add('trophy-emblem');
-    if (won) {
-      emblem.style.setProperty('--prize-color', item.color ?? '#dc2626');
-    }
-    emblem.innerHTML = renderPrizeSvg(item, won);
+    emblem.innerHTML = renderPrizeSvg(item);
 
     const info = doc.createElement('div');
     info.classList.add('trophy-info');
 
     const name = doc.createElement('div');
     name.classList.add('trophy-name');
-    name.textContent = won ? item.name : '???';
+    name.textContent = won ? item.name : (item.rarity ?? 'Common');
 
     const jp = doc.createElement('div');
     jp.classList.add('trophy-jp');
-    jp.textContent = won ? (item.jpName ?? '') : 'Unclaimed Prize';
+    jp.textContent = won ? (item.jpName ?? '') : '';
+
+    if (!won) card.setAttribute('aria-label', `Not won yet, ${item.rarity ?? 'Common'}`);
 
     const tags = doc.createElement('div');
     tags.classList.add('trophy-tags');
 
     const rarity = doc.createElement('span');
-    rarity.classList.add('rarity-badge');
-    rarity.setAttribute('data-rarity', item.rarity ?? 'Common');
+    rarity.classList.add('rarity');
     rarity.textContent = item.rarity ?? 'Common';
-    tags.appendChild(rarity);
+    if (won) tags.appendChild(rarity);
 
     if (won && item.count > 0) {
       const countBadge = doc.createElement('span');
@@ -584,6 +939,9 @@ export function createUI(callbacks = {}, options = {}) {
   function updateEconomy(economyState, trophyShelf) {
     if (economyState) {
       if (hudYen) hudYen.textContent = formatYen(economyState.yen);
+      if (hudYenSegments) hudYenSegments.innerHTML = renderSegments(formatYen(economyState.yen));
+      // The coin key lights up when the credit does not cover a play.
+      btnInsertCoin?.classList?.toggle('is-lit', Number(economyState.yen) < PLAY_PRICE);
       if (hudSpent) hudSpent.textContent = formatYen(economyState.totalSpent);
       if (hudWins) hudWins.textContent = String(economyState.totalWins ?? 0);
       if (Number.isFinite(Number(economyState.totalWins))) {
@@ -601,7 +959,7 @@ export function createUI(callbacks = {}, options = {}) {
       );
 
       if (trophyBadge) trophyBadge.textContent = `${wonCount}/${total}`;
-      if (trophyProgress) trophyProgress.textContent = `${wonCount} / ${total} Collected`;
+      if (trophyProgress) trophyProgress.textContent = `${wonCount} / ${total} collected`;
       if (trophyGrid) {
         const cards = trophyShelf.map(createTrophyCard);
         if (typeof trophyGrid.replaceChildren === 'function') {
@@ -614,10 +972,27 @@ export function createUI(callbacks = {}, options = {}) {
     }
   }
 
+  // seconds left to aim, or null outside aiming. Safe to call every frame.
+  function updateTimeLeft(seconds) {
+    const time = Number.isFinite(seconds) ? Math.max(0, Math.min(99, Math.ceil(seconds))) : null;
+    if (time === shownTime) return;
+    shownTime = time;
+    if (hudTime) hudTime.textContent = time === null ? '' : `${time} seconds`;
+    if (!hudTimeSegments) return;
+    hudTimeSegments.innerHTML = renderSegments(time === null ? '  ' : String(time).padStart(2, ' '), { ghosts: true });
+    hudTimeSegments.classList.toggle('is-low', time !== null && time <= LOW_TIME);
+  }
+
+  // The part of the screen the deck covers, so the scene can frame the glass above it.
+  function getDeckRect() {
+    const rect = controlDeck?.getBoundingClientRect?.();
+    return rect ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : null;
+  }
+
   function setMuted(muted) {
     if (!btnMute) return;
     const isMuted = Boolean(muted);
-    btnMute.textContent = isMuted ? '🔇' : '🔊';
+    btnMute.textContent = isMuted ? 'Sound: Off' : 'Sound: On';
     btnMute.setAttribute('aria-pressed', isMuted ? 'true' : 'false');
   }
 
@@ -626,7 +1001,14 @@ export function createUI(callbacks = {}, options = {}) {
       clearTimeout(winBannerTimer);
       winBannerTimer = null;
     }
+    const hadFocus = isOpen(winBanner) && winBanner.contains?.(doc.activeElement);
     setVisible(winBanner, false);
+    syncPanelFlag();
+    if (hadFocus) {
+      doc.activeElement.blur?.();
+      bannerOpener?.focus?.({ preventScroll: true });
+      bannerOpener = null;
+    }
     callbacks.onWinBannerClose?.();
   }
 
@@ -644,11 +1026,9 @@ export function createUI(callbacks = {}, options = {}) {
     if (winBannerJp) winBannerJp.textContent = prize.jpName ?? '';
     if (winBannerRarity) {
       winBannerRarity.textContent = rarity;
-      winBannerRarity.setAttribute('data-rarity', rarity);
     }
     if (winBannerEmblem) {
-      winBannerEmblem.style.setProperty('--emblem-color', prize.color ?? '#dc2626');
-      winBannerEmblem.innerHTML = renderPrizeSvg(prize, true);
+      winBannerEmblem.innerHTML = renderPrizeSvg(prize);
     }
 
     const resolvedCount =
@@ -672,13 +1052,13 @@ export function createUI(callbacks = {}, options = {}) {
 
     if (winBannerStatus) {
       if (resolvedIsNew) {
-        winBannerStatus.textContent = '★ NEW PRIZE! ★';
+        winBannerStatus.textContent = 'New prize';
         winBannerStatus.setAttribute('data-status', 'new');
       } else if (Number.isFinite(resolvedCount) && resolvedCount >= 1) {
-        winBannerStatus.textContent = `×${resolvedCount} IN COLLECTION!`;
+        winBannerStatus.textContent = `×${resolvedCount} on your shelf`;
         winBannerStatus.setAttribute('data-status', 'collected');
       } else {
-        winBannerStatus.textContent = '★ PRIZE GET! ★';
+        winBannerStatus.textContent = 'On your shelf';
         winBannerStatus.setAttribute('data-status', 'collected');
       }
     }
@@ -694,8 +1074,7 @@ export function createUI(callbacks = {}, options = {}) {
         winBannerProgressFill.style.setProperty?.('width', `${pct}%`);
       }
       if (winBannerProgressText) {
-        const winsSuffix = Number.isFinite(resolvedWins) ? ` · Total Wins: ${resolvedWins}` : '';
-        winBannerProgressText.textContent = `Collection: ${resolvedCollected} / ${resolvedCatalog} (${pct}%)${winsSuffix}`;
+        winBannerProgressText.textContent = `${resolvedCollected} / ${resolvedCatalog} collected`;
       }
     } else {
       if (winBannerProgressFill) {
@@ -704,13 +1083,18 @@ export function createUI(callbacks = {}, options = {}) {
       }
       if (winBannerProgressText) {
         winBannerProgressText.textContent = Number.isFinite(resolvedWins)
-          ? `Total Wins: ${resolvedWins}`
-          : 'Added to Trophy Shelf!';
+          ? `${resolvedWins} won in total`
+          : 'Added to your shelf';
       }
     }
 
     setVisible(btnWinReplay, Boolean(meta.hasReplay));
+    if (!isOpen(winBanner)) bannerOpener = doc.activeElement ?? null;
     setVisible(winBanner, true);
+    syncPanelFlag();
+    bannerKeys.clear();
+    // Another open dialog keeps its own focus
+    if (openModal() === winBanner) btnWinPlayAgain?.focus?.({ preventScroll: true });
     winBannerTimer = setTimeout(() => {
       hideWinBanner();
     }, winBannerDurationMs);
@@ -724,7 +1108,7 @@ export function createUI(callbacks = {}, options = {}) {
       replayProgressFill.style.setProperty?.('width', `${pct}%`);
     }
     if (btnReplaySpeed) {
-      btnReplaySpeed.textContent = speed < 0.9 ? `${speed.toFixed(2)}× Slow` : '1.0× Normal';
+      btnReplaySpeed.textContent = speed < 0.9 ? `Slow ${speed.toFixed(2)}×` : 'Normal 1×';
     }
   }
 
@@ -735,7 +1119,7 @@ export function createUI(callbacks = {}, options = {}) {
       toastTimer = null;
     }
 
-    arcadeToast.textContent = String(message ?? '');
+    arcadeToast.textContent = String(message ?? '').replace(/\p{Extended_Pictographic}\uFE0F?\s*/gu, '');
     arcadeToast.setAttribute('data-variant', variant);
     setVisible(arcadeToast, true);
 
@@ -746,15 +1130,21 @@ export function createUI(callbacks = {}, options = {}) {
   }
 
   function openTrophyShelf() {
+    closeSheet(menuSheet, btnMenu, false);
     selectedTrophyId = null;
     updateShelfShowcaseChrome(null);
     setVisible(trophyModal, true);
+    syncPanelFlag();
+    btnCloseTrophy?.focus?.();
     callbacks.onTrophyShelfOpen?.(trophy3dStage);
   }
 
   function closeTrophyShelf() {
+    const wasOpen = isOpen(trophyModal);
     selectedTrophyId = null;
     setVisible(trophyModal, false);
+    syncPanelFlag();
+    if (wasOpen) btnMenu?.focus?.();
     callbacks.onTrophyShelfClose?.();
   }
 
@@ -764,6 +1154,7 @@ export function createUI(callbacks = {}, options = {}) {
       operatorDrawer.classList.toggle('closed', !operatorOpen);
       operatorDrawer.setAttribute('aria-hidden', operatorOpen ? 'false' : 'true');
     }
+    syncPanelFlag();
     if (btnOperatorToggle) {
       btnOperatorToggle.classList.toggle('is-open', operatorOpen);
       btnOperatorToggle.setAttribute('aria-expanded', operatorOpen ? 'true' : 'false');
@@ -805,6 +1196,9 @@ export function createUI(callbacks = {}, options = {}) {
 
   // Initialize closed drawer & default tuning labels cleanly
   setOperatorOpen(false);
+  doc.body?.setAttribute('data-turn', 'idle');
+  renderPrompts();
+  updateTimeLeft(null);
   updateTuning(TUNING_DEFAULTS);
   updateProngCount(TUNING_DEFAULTS.prongCount ?? 2);
 
@@ -812,16 +1206,24 @@ export function createUI(callbacks = {}, options = {}) {
     updateMachineState,
     updateInspectMode,
     updateEconomy,
+    updateTimeLeft,
     updateTuning,
     updateProngCount,
     updateTelemetry,
     setMuted,
     showWinBanner,
+    hideWinBanner,
     setReplayBarState,
     showToast,
     openTrophyShelf,
     closeTrophyShelf,
     setOperatorOpen,
     isOperatorOpen,
+    updateMachines,
+    setMachineSwitchEnabled,
+    updatePayoutStatus,
+    getSideInsetRect,
+    getDeckRect,
+    isDialogOpen: () => Boolean(openModal()),
   };
 }

@@ -1,0 +1,340 @@
+// Headless balance check: a player with good aim plays each featured machine until a win, many times over.
+// Prize positions persist between plays as in the game, and an arcade payout ceiling boosts the claw when reached.
+//
+//   node scripts/sim-balance.mjs [--wins 60] [--presets standard,generous,brutal] [--machines kuma,usagi]
+//                                [--mode arcade|skill] [--seed 1] [--jobs 4] [--trace] [--json]
+//                                [--hold 1.2]  override machine.holdScale, for tuning
+//                                [--sweep [--grid]] first-play win rate over aim offsets, looking for a one-shot spot
+//                                [--player expert] picks its aim by trial in a copy of the machine
+//                                [--max 40]    give up after this many plays
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
+import { fileURLToPath } from 'node:url';
+import { CABINET, STATES, TUNING_PRESETS } from '../src/config.js';
+import { MACHINES, getMachine } from '../src/machines.js';
+import { createPhysicsWorld } from '../src/physics.js';
+import { createStateMachine } from '../src/stateMachine.js';
+
+const DT = 1 / 120;
+const CEILINGS = { generous: [2, 4], standard: [5, 8], brutal: [10, 16] };
+const AIM_SIGMA = 0.035; // m, per axis
+const MAX_PLAYS = 40;
+
+function makeRng(seed) {
+  let a = seed >>> 0;
+  const uniform = () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const gauss = () => Math.sqrt(-2 * Math.log(1 - uniform())) * Math.cos(2 * Math.PI * uniform());
+  return { uniform, gauss };
+}
+
+// Where a sensible player drops the claw: on the centre of mass, except that a prize already hanging
+// over the chute is pushed down on the chute side to tip it in.
+function pickAim(body) {
+  const { chute } = CABINET;
+  const { x, y, z } = body.position;
+  const leaning = x < chute.maxX + 0.1 && z > chute.minZ - 0.1 && y > 0.1;
+  if (!leaning) return { x, z };
+  return { x: Math.min(x, chute.maxX) - 0.08, z: Math.max(z, chute.minZ) + 0.08 };
+}
+
+// An expert has learned where each pose is best grabbed. Modelled by trying nine aims in a copy of the machine
+// and taking the one that wins or, failing that, ends nearest the chute. Better than any real player.
+const EXPERT_STEPS = [-0.07, 0, 0.07];
+function expertAim(scratch, body) {
+  const { physics, sm, settle } = scratch;
+  let best = null;
+  for (const dx of EXPERT_STEPS) {
+    for (const dz of EXPERT_STEPS) {
+      physics.resetPrizes();
+      const copy = physics.getPrizes()[0].body;
+      copy.position.copy(body.position);
+      copy.quaternion.copy(body.quaternion);
+      settle(20);
+      const aim = { x: body.position.x + dx, z: body.position.z + dz };
+      const r = playTurn(physics, sm, aim);
+      const p = r.won ? null : physics.getPrizes()[0].body.position;
+      const score = r.won ? 10 : -Math.hypot(p.x - CABINET.chute.centerX, p.z - CABINET.chute.centerZ);
+      if (!best || score > best.score) best = { score, aim };
+    }
+  }
+  return best.aim;
+}
+
+/** Plays one turn through the real state machine. Returns what a spectator would see. */
+export function playTurn(physics, sm, aim) {
+  const step = () => {
+    sm.step(DT);
+    const t = sm.getGantryTarget();
+    physics.setGantryTarget(t.x, t.z);
+    const r = physics.step(DT);
+    if (r.dropComplete) sm.advanceFromDropping();
+    if (r.liftComplete) sm.advanceFromLifting();
+    return r.wonPrizes.length > 0;
+  };
+  const prize = physics.getPrizes()[0];
+  const start = prize.body.position.clone();
+  let won = false;
+  let maxLift = 0;
+  let carried = 0; // seconds in transit with the prize still off the bed
+  sm.pressButton1();
+  while (sm.getState() === STATES.MOVING_X && sm.getGantryTarget().x < aim.x) won = step() || won;
+  sm.releaseButton1();
+  sm.pressButton2();
+  while (sm.getState() === STATES.MOVING_Z && sm.getGantryTarget().z > aim.z) won = step() || won;
+  sm.releaseButton2();
+  let guard = 0;
+  while (sm.getState() !== STATES.IDLE && guard++ < 3000) {
+    won = step() || won;
+    if (won) continue;
+    const lift = prize.body.position.y - start.y;
+    maxLift = Math.max(maxLift, lift);
+    if (sm.getState() === STATES.RETURNING && lift > 0.12) carried += DT;
+  }
+  for (let i = 0; i < 90; i++) won = step() || won;
+  return { won, maxLift, carried, moved: won ? 0 : prize.body.position.distanceTo(start) };
+}
+
+export function createSession(machine, presetKey, rng = Math.random) {
+  const physics = createPhysicsWorld({ machine, rng });
+  physics.setTuning(TUNING_PRESETS[presetKey]);
+  const sm = createStateMachine({ onStateChange: (s) => physics.setClawState(s) });
+  const settle = (n) => {
+    const t = sm.getGantryTarget();
+    physics.setGantryTarget(t.x, t.z);
+    for (let i = 0; i < n; i++) physics.step(DT);
+  };
+  settle(180);
+  return { physics, sm, settle };
+}
+
+function runCell({ machineId, preset, mode, seeds, trace, holdScale, maxPlays, player }) {
+  const base = getMachine(machineId);
+  const machine = holdScale ? { ...base, holdScale } : base;
+  let powerRng = makeRng(1);
+  const session = createSession(machine, preset, () => powerRng.uniform());
+  const { physics, sm, settle } = session;
+  const scratch = player === 'expert' ? createSession(machine, preset, () => 0.5) : null;
+  const out = [];
+  for (const seed of seeds) {
+    const rng = makeRng(seed * 7919 + 13);
+    powerRng = makeRng(seed * 104729 + 7);
+    physics.resetPrizes();
+    settle(180);
+    const [lo, hi] = CEILINGS[preset];
+    const ceiling = lo + Math.floor(rng.uniform() * (hi - lo + 1));
+    let plays = 0;
+    let won = false;
+    let boosted = false;
+    let lifted = 0;
+    let boosts = 0;
+    let boostFails = 0;
+    let slips = 0;
+    let unreachable = 0;
+    let stuck = 0; // hung up on the claw, or a limb through the glass
+    while (!won && plays < maxPlays) {
+      plays++;
+      boosted = mode === 'arcade' && plays >= ceiling;
+      physics.setPayoutBoost(boosted);
+      const { body } = physics.getPrizes()[0];
+      const g = CABINET.gantry;
+      const p = body.position;
+      if (p.x > g.maxX + 0.3 || p.x < g.homeX - 0.3 || p.z < g.minZ - 0.3 || p.z > g.homeZ + 0.3) unreachable++;
+      const aim = scratch ? expertAim(scratch, body) : pickAim(body);
+      const r = playTurn(physics, sm, { x: aim.x + rng.gauss() * AIM_SIGMA, z: aim.z + rng.gauss() * AIM_SIGMA });
+      won = r.won;
+      if (!won) {
+        const { body: b, parts } = physics.getPrizes()[0];
+        const outside = parts.some(({ body: l }) => Math.abs(l.position.x) > CABINET.halfW || Math.abs(l.position.z) > CABINET.halfD);
+        if (b.position.y > 0.7 || outside) stuck++;
+      }
+      if (r.maxLift > 0.3) lifted++;
+      if (r.maxLift > 0.3 && !won) slips++;
+      if (boosted) boosts++;
+      if (boosted && !won) boostFails++;
+      if (trace) {
+        const q = physics.getPrizes()[0]?.body.position;
+        console.log(
+          `${machineId} ${preset} s${seed} play ${plays}${boosted ? ' BOOST' : ''} lift ${r.maxLift.toFixed(2)} carried ${r.carried.toFixed(2)}s`,
+          won ? 'WON' : `-> ${q.x.toFixed(2)},${q.y.toFixed(2)},${q.z.toFixed(2)}`
+        );
+      }
+    }
+    physics.setPayoutBoost(false);
+    out.push({ plays, won, skill: won && !boosted, lifted, slips, boosts, boostFails, unreachable, stuck });
+  }
+  return out;
+}
+
+// Small random change of the fresh spawn, so that repeated trials are not the same trial
+function jitterSpawn(physics, rng) {
+  const { body } = physics.getPrizes()[0];
+  body.position.x += rng.gauss() * 0.01;
+  body.position.z += rng.gauss() * 0.01;
+  const turn = rng.gauss() * 0.06;
+  const { x, y, z, w } = body.quaternion;
+  const s = Math.sin(turn / 2);
+  const c = Math.cos(turn / 2);
+  body.quaternion.set(c * x + s * z, c * y + s * w, c * z - s * x, c * w - s * y); // extra yaw
+}
+
+/** First-play win rate for one aim offset from a fresh spawn, unboosted. */
+function runSweepCell({ machineId, preset, dx, dz, tries, seed, holdScale }) {
+  const rng = makeRng(seed);
+  const base = getMachine(machineId);
+  const machine = holdScale ? { ...base, holdScale } : base;
+  const { physics, sm, settle } = createSession(machine, preset, rng.uniform);
+  let wins = 0;
+  let lifts = 0;
+  for (let i = 0; i < tries; i++) {
+    physics.resetPrizes();
+    jitterSpawn(physics, rng);
+    settle(150);
+    const { x, z } = physics.getPrizes()[0].body.position;
+    const r = playTurn(physics, sm, { x: x + dx, z: z + dz });
+    if (r.won) wins++;
+    if (r.maxLift > 0.3) lifts++;
+  }
+  return { dx, dz, wins, lifts, tries };
+}
+
+function summarize(rows) {
+  const plays = rows.map((r) => r.plays).sort((a, b) => a - b);
+  const sum = (k) => rows.reduce((s, r) => s + Number(r[k]), 0);
+  const total = sum('plays');
+  return {
+    n: rows.length,
+    mean: total / rows.length,
+    median: plays[Math.floor(plays.length / 2)],
+    p90: plays[Math.min(plays.length - 1, Math.floor(plays.length * 0.9))],
+    skill: sum('skill') / rows.length,
+    firstPlay: rows.filter((r) => r.won && r.plays === 1).length / rows.length,
+    lifted: sum('lifted') / total,
+    liftThenSlip: sum('slips') / Math.max(1, total - sum('won')),
+    boostFails: sum('boostFails'),
+    unreachable: sum('unreachable'),
+    stuck: sum('stuck'),
+    boostWin: sum('boosts') ? 1 - sum('boostFails') / sum('boosts') : 1,
+    noWin: rows.length - sum('won'),
+  };
+}
+
+function parseArgs(argv) {
+  const args = {};
+  for (let i = 0; i < argv.length; i++) {
+    if (!argv[i].startsWith('--')) continue;
+    const next = argv[i + 1];
+    args[argv[i].slice(2)] = next && !next.startsWith('--') ? argv[++i] : true;
+  }
+  return args;
+}
+
+const runJob = (job) => (job.sweep ? runSweepCell(job) : runCell(job));
+
+/** Runs { cell, job } entries on worker threads and hands each result to onResult(cell, result). */
+async function runQueue(queue, jobs, onResult) {
+  if (jobs === 1) {
+    for (const { cell, job } of queue) onResult(cell, runJob(job));
+    return;
+  }
+  const worker = () =>
+    new Promise((resolve, reject) => {
+      const w = new Worker(fileURLToPath(import.meta.url), { workerData: { simWorker: true } });
+      let cur = null;
+      const next = () => {
+        cur = queue.shift();
+        if (cur) w.postMessage(cur.job);
+        else w.terminate().then(resolve);
+      };
+      w.on('message', (result) => {
+        onResult(cur.cell, result);
+        next();
+      });
+      w.on('error', reject);
+      next();
+    });
+  await Promise.all(Array.from({ length: jobs }, worker));
+}
+
+/** Looks for a spot that wins on the first play: a grid of aim offsets, then a closer look at the best few. */
+async function sweep({ args, presets, machines, jobs }) {
+  const tries = Number(args.tries ?? 6);
+  const retries = Number(args.retries ?? 40);
+  const holdScale = Number(args.hold ?? 0);
+  const steps = [-0.12, -0.08, -0.04, 0, 0.04, 0.08, 0.12];
+  const cells = presets.flatMap((preset) => machines.map((machineId) => ({ preset, machineId, grid: [], best: [] })));
+  const job = (cell, dx, dz, n, seed) => ({ cell, job: { sweep: true, machineId: cell.machineId, preset: cell.preset, dx, dz, tries: n, seed, holdScale } });
+  const first = [];
+  for (const cell of cells) for (const dx of steps) for (const dz of steps) first.push(job(cell, dx, dz, tries, first.length + 101));
+  await runQueue(first, jobs, (cell, r) => cell.grid.push(r));
+  const second = [];
+  for (const cell of cells) {
+    const top = [...cell.grid].sort((a, b) => b.wins - a.wins).slice(0, 4);
+    // A fresh seed, so the figure is not inflated by having picked the luckiest cell
+    for (const c of top) second.push(job(cell, c.dx, c.dz, retries, second.length + 9001));
+  }
+  await runQueue(second, jobs, (cell, r) => cell.best.push(r));
+  console.log(`first play from a fresh spawn, unboosted: ${steps.length ** 2} aims x ${tries} tries, best 4 aims x ${retries} new tries`);
+  for (const cell of cells) {
+    const all = cell.grid.reduce((n, c) => n + c.wins, 0) / (cell.grid.length * tries);
+    const lifted = cell.grid.reduce((n, c) => n + c.lifts, 0) / (cell.grid.length * tries);
+    const best = cell.best.sort((a, b) => b.wins - a.wins);
+    const show = best.map((b) => `(${b.dx},${b.dz}) ${Math.round((100 * b.wins) / b.tries)}%`).join('  ');
+    console.log(cell.preset.padEnd(9), cell.machineId.padEnd(8), `grid mean ${Math.round(all * 100)}%`.padEnd(15), `lifted ${Math.round(lifted * 100)}%`.padEnd(12), 'best:', show);
+    if (args.grid) {
+      for (const dz of steps) console.log('   dz', String(dz).padStart(5), steps.map((dx) => String(cell.grid.find((c) => c.dx === dx && c.dz === dz).wins).padStart(3)).join(''));
+    }
+  }
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  const wins = Number(args.wins ?? 60);
+  const seed0 = Number(args.seed ?? 1);
+  const mode = args.mode ?? 'arcade';
+  const presets = (args.presets ?? 'generous,standard,brutal').split(',');
+  const machines = args.machines ? args.machines.split(',') : MACHINES.filter((m) => m.featuredPrizeId).map((m) => m.id);
+  const jobs = args.trace ? 1 : Number(args.jobs ?? 4);
+
+  if (args.sweep) {
+    await sweep({ args, presets: args.presets ? presets : ['standard', 'brutal'], machines, jobs });
+    return;
+  }
+
+  const cells = [];
+  for (const preset of presets) for (const machineId of machines) cells.push({ preset, machineId, rows: [] });
+  const queue = [];
+  const chunk = 10;
+  for (const cell of cells) {
+    for (let s = 0; s < wins; s += chunk) {
+      const seeds = Array.from({ length: Math.min(chunk, wins - s) }, (_, i) => seed0 + s + i);
+      queue.push({ cell, job: { machineId: cell.machineId, preset: cell.preset, mode, seeds, trace: Boolean(args.trace), holdScale: Number(args.hold ?? 0), player: args.player ?? 'com', maxPlays: Number(args.max ?? MAX_PLAYS) } });
+    }
+  }
+  await runQueue(queue, jobs, (cell, rows) => cell.rows.push(...rows));
+  if (args.json) {
+    console.log(JSON.stringify(cells.map((c) => ({ preset: c.preset, machine: c.machineId, ...summarize(c.rows) })), null, 1));
+    return;
+  }
+  console.log(`mode ${mode}, player ${args.player ?? 'com'}, ${wins} wins per cell, aim error ${(AIM_SIGMA * 100).toFixed(1)} cm per axis`);
+  console.log('preset    machine   mean  med  p90  skill  1st   lifted  lift+slip  boostWin  unreachable  stuck  noWin');
+  const pct = (v) => `${Math.round(v * 100)}%`.padStart(4);
+  for (const c of cells) {
+    const s = summarize(c.rows);
+    console.log(
+      c.preset.padEnd(9), c.machineId.padEnd(8), s.mean.toFixed(1).padStart(5), String(s.median).padStart(4), String(s.p90).padStart(4),
+      ` ${pct(s.skill)}`, pct(s.firstPlay), `  ${pct(s.lifted)}`, `     ${pct(s.liftThenSlip)}`,
+      `     ${pct(s.boostWin)}`, String(s.unreachable).padStart(12), String(s.stuck).padStart(6), String(s.noWin).padStart(6)
+    );
+  }
+}
+
+if (!isMainThread && workerData?.simWorker) {
+  parentPort.on('message', (job) => parentPort.postMessage(runJob(job)));
+} else if (isMainThread && process.argv[1] === fileURLToPath(import.meta.url)) {
+  await main();
+}

@@ -1,4 +1,6 @@
-import { STATES, TUNING_DEFAULTS, PRIZE_CATALOG } from './src/config.js';
+import { CABINET, STATES, TUNING_DEFAULTS, PRIZE_CATALOG } from './src/config.js';
+import { MACHINES, getMachine } from './src/machines.js';
+import { createPayout } from './src/payout.js';
 import { createStateMachine } from './src/stateMachine.js';
 import { createEconomy } from './src/economy.js';
 import { createPhysicsWorld } from './src/physics.js';
@@ -13,8 +15,32 @@ const economy = createEconomy();
 const scene = createArcadeScene(canvas);
 const replayRecorder = createReplayRecorder({ sampleHz: 30, maxFrames: 480 });
 
+const payout = createPayout();
+const MACHINE_KEY = 'claw_machine_v1';
+
+function loadMachineId() {
+  try {
+    return localStorage.getItem(MACHINE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function saveMachineId(id) {
+  try {
+    localStorage.setItem(MACHINE_KEY, id);
+  } catch {
+    // private mode or storage disabled: just do not remember
+  }
+}
+
+let machine = getMachine(loadMachineId());
+// The difficulty buttons and tuning start on Standard after a reload, so the payout ceiling does too.
+payout.setDifficulty('standard');
+
 let activeReplayPlayer = null;
 let replayConfettiFired = false;
+let replayThemeSwapped = false;
 let lastWinMeta = null;
 
 let ui = null;
@@ -25,11 +51,22 @@ let lastBounceSoundAt = 0;
 // Track physical hold state for 3D arcade button caps on cabinet deck
 const heldButtons = { btn1: false, btn2: false };
 
-// Track whether any prize was lifted meaningfully during this turn for "SO CLOSE!" near-miss drama
+// Per turn: where every prize stood at the start, for the near-miss message
 let turnWonPrize = false;
-let turnMaxLiftByPrize = new Map();
+let turnReplayFrozen = false;
+let turnStartPoses = new Map();
+// Seconds the turn has been settling since the claw came home; null when nothing is pending
+let settleTime = null;
+const SETTLE_SECONDS = 1.5;
 
-// Unlock Web Audio API & start cheerful Japanese Namco arcade BGM on the very first valid user gesture!
+let restockPending = false;
+let forcedBoost = false;
+// Sim clock, and when the aiming timer last ran out
+let simTime = 0;
+let expiredAt = -Infinity;
+const EXPIRY_GUARD_SECONDS = 0.3;
+
+// Unlock Web Audio and start the music on the first user gesture
 let bgmStarted = false;
 let audioUnlockedAt = 0;
 function unlockAndStartAudio() {
@@ -48,6 +85,7 @@ for (const evt of ['pointerdown', 'pointerup', 'mousedown', 'touchstart', 'touch
 }
 
 const physics = createPhysicsWorld({
+  machine,
   catalog: PRIZE_CATALOG,
   onClawContact: () => {
     const now = performance.now();
@@ -71,12 +109,21 @@ const physics = createPhysicsWorld({
     audio.playChuteThud(intensity);
   },
   onPrizeWon: (prize) => {
+    const secondThisTurn = turnWonPrize && sm.getState() !== STATES.IDLE;
     turnWonPrize = true;
-    // Capture final winning frame & freeze instant 3D replay!
-    captureReplaySnapshot(1 / 30);
-    replayRecorder.freezeWinReplay(prize);
-    replayRecorder.stopRecording();
-    const hasReplay = replayRecorder.hasWinReplay();
+    settleTime = null;
+    // Freeze the replay on the first win of a turn. A prize that slides in long
+    // after the turn has no recording left.
+    if (replayRecorder.isRecording()) {
+      turnReplayFrozen = Boolean(replayRecorder.freezeWinReplay(prize, { machineId: machine.id }));
+      replayRecorder.stopRecording();
+    }
+
+    payout.recordWin(machine.id);
+    updatePayoutStatus();
+    physics.setPayoutBoost(false);
+    // A featured machine is empty now; the mixed pile only when nothing is left
+    if (machine.featuredPrizeId || physics.getPrizes().length === 0) restockPending = true;
 
     const entry = economy.recordWin(prize);
     const eco = economy.getState();
@@ -92,16 +139,17 @@ const physics = createPhysicsWorld({
         collectedCount,
         totalCatalog: shelf.length,
         totalWins: eco.totalWins,
-        hasReplay,
+        hasReplay: turnReplayFrozen,
       },
     };
     if (ui) {
       ui.showWinBanner(prize, lastWinMeta.meta);
-      // Mount live zoomed-in rotating 3D prize turntable inside the GET celebration showcase!
+      // Mount the rotating prize turntable inside the win banner
       const emblemEl = document.getElementById('win-banner-emblem');
       if (emblemEl) {
         scene.mountPrizeShowcase(prize, emblemEl);
       }
+      if (secondThisTurn) ui.showToast('Two prizes in one go.', 'success');
     }
   },
 });
@@ -124,35 +172,126 @@ function captureReplaySnapshot(dt) {
     prongYaws: claw.prongYaws,
     prizes: physics.getPrizes().map((p) => ({
       spec: p.spec,
-      p: [p.body.position.x, p.body.position.y, p.body.position.z],
-      q: [p.body.quaternion.x, p.body.quaternion.y, p.body.quaternion.z, p.body.quaternion.w],
+      ...posed(p.body),
+      parts: p.parts.map((part) => ({ key: part.key, ...posed(part.body) })),
     })),
   });
+}
+
+function posed(body) {
+  const { position: p, quaternion: q } = body;
+  return { p: [p.x, p.y, p.z], q: [q.x, q.y, q.z, q.w] };
 }
 
 function startWinReplay() {
   if (!replayRecorder.hasWinReplay()) return;
   unlockAndStartAudio();
+  // Show the replay in the cabinet it was recorded in
+  const recordedOn = replayRecorder.getWinReplay().machineId;
+  if (recordedOn && recordedOn !== machine.id) {
+    scene.setMachine(getMachine(recordedOn));
+    replayThemeSwapped = true;
+  }
   activeReplayPlayer = replayRecorder.createPlayer({ speed: 0.65 });
   replayConfettiFired = false;
+  syncLoopSound(sm.getState());
   audio.playCameraSwitch?.();
+  scene.setInsetRect(null);
   ui?.setReplayBarState({ active: true, progress: 0, speed: activeReplayPlayer.getSpeed() });
+  syncMachineSwitch();
 }
 
 function exitWinReplay() {
   if (!activeReplayPlayer) return;
   activeReplayPlayer = null;
   replayConfettiFired = false;
+  syncLoopSound(sm.getState());
+  if (replayThemeSwapped) {
+    scene.setMachine(machine);
+    replayThemeSwapped = false;
+  }
   scene.clearZoomAndTracking();
   ui?.setReplayBarState({ active: false });
   ui?.updateInspectMode('wide');
+  syncMachineSwitch();
 }
 
-function syncAudioForState(nextState) {
+function syncMachineSwitch() {
+  ui?.setMachineSwitchEnabled(sm.getState() === STATES.IDLE && !activeReplayPlayer);
+}
+
+function updatePayoutStatus() {
+  ui?.updatePayoutStatus(payout.getStatus(machine.id));
+}
+
+// Fresh prizes, dropping anything still tied to the old ones
+function restock() {
+  restockPending = false;
+  settleTime = null;
+  replayRecorder.stopRecording();
+  physics.resetPrizes();
+}
+
+function selectMachine(id) {
+  const next = MACHINES.find((m) => m.id === id);
+  if (!next || next.id === machine.id || sm.getState() !== STATES.IDLE || activeReplayPlayer) return false;
+  settleTime = null;
+  replayRecorder.stopRecording();
+  // An emptied machine restocks while the player is away
+  restockPending = false;
+  machine = next;
+  physics.loadMachine(machine);
+  physics.setPayoutBoost(false);
+  scene.setMachine(machine);
+  scene.clearZoomAndTracking();
+  saveMachineId(machine.id);
+  ui.updateInspectMode('wide');
+  ui.updateMachines(MACHINES, machine.id);
+  updatePayoutStatus();
+  return true;
+}
+
+// Distance on the floor from a point to the chute opening
+function chuteDistance(x, z) {
+  const { minX, maxX, minZ, maxZ } = CABINET.chute;
+  return Math.hypot(Math.max(minX - x, 0, x - maxX), Math.max(minZ - z, 0, z - maxZ));
+}
+
+// Most plays lift and slip, so only speak up when a prize ended by the lip or clearly gained ground
+function findNearMiss() {
+  let result = null;
+  for (const p of physics.getPrizes()) {
+    const start = turnStartPoses.get(p.spec.id);
+    if (!start) continue;
+    const { x, z } = p.body.position;
+    const moved = Math.hypot(x - start.x, z - start.z);
+    const before = chuteDistance(start.x, start.z);
+    const after = chuteDistance(x, z);
+    if (moved > 0.05 && after < 0.12) return 'edge';
+    if (before - after > 0.18) result = 'closer';
+  }
+  return result;
+}
+
+function finishTurn() {
+  settleTime = null;
+  replayRecorder.stopRecording();
+  const near = findNearMiss();
+  if (near) {
+    audio.playNearMiss?.();
+    ui.showToast(near === 'edge' ? 'So close. It is right by the edge.' : 'Nearer the chute now.', 'info');
+  } else {
+    audio.playTurnEnd?.();
+  }
+}
+
+// Motor and claw tones only. Silent while a replay plays.
+function syncLoopSound(state) {
   audio.stopMotor();
   audio.stopClawTone();
+  if (activeReplayPlayer) return;
 
-  switch (nextState) {
+  switch (state) {
     case STATES.MOVING_X:
       audio.startMotor('X');
       break;
@@ -162,31 +301,39 @@ function syncAudioForState(nextState) {
     case STATES.DROPPING:
       audio.startClawTone('DROP');
       break;
-    case STATES.GRABBING:
-      audio.playClawClack();
-      break;
     case STATES.LIFTING:
       audio.startClawTone('LIFT');
       break;
     case STATES.RETURNING:
       audio.startMotor('RETURN');
       break;
-    case STATES.RELEASING:
-      audio.playClawClack();
-      break;
     default:
       break;
   }
+}
+
+function syncAudioForState(nextState) {
+  syncLoopSound(nextState);
+  if (activeReplayPlayer) return;
+  if (nextState === STATES.GRABBING || nextState === STATES.RELEASING) audio.playClawClack();
 }
 
 sm = createStateMachine({
   canStartPlay: () => economy.canAffordPlay(),
   onStartPlay: () => {
     exitWinReplay();
+    ui?.hideWinBanner();
     economy.spendForPlay();
+    if (restockPending || physics.getPrizes().length === 0) restock();
+    const { boosted } = payout.beginPlay(machine.id);
+    physics.setPayoutBoost(boosted || forcedBoost);
+    forcedBoost = false;
+    updatePayoutStatus();
     turnWonPrize = false;
-    turnMaxLiftByPrize = new Map(
-      physics.getPrizes().map((p) => [p.spec.id, { startY: p.body.position.y, maxY: p.body.position.y }])
+    turnReplayFrozen = false;
+    settleTime = null;
+    turnStartPoses = new Map(
+      physics.getPrizes().map((p) => [p.spec.id, { x: p.body.position.x, z: p.body.position.z }])
     );
     replayRecorder.startRecording();
     captureReplaySnapshot(1 / 30);
@@ -194,7 +341,7 @@ sm = createStateMachine({
   onNoFunds: () => {
     audio.playNoFunds();
     if (ui) {
-      ui.showToast('INSERT COIN! (¥100 / play)', 'warn');
+      ui.showToast('Not enough credit. Add ¥500 to play.', 'warn');
     }
   },
   onStateChange: (nextState, prevState) => {
@@ -218,26 +365,11 @@ sm = createStateMachine({
 
     if (nextState !== STATES.MOVING_X) heldButtons.btn1 = false;
     if (nextState !== STATES.MOVING_Z) heldButtons.btn2 = false;
-    if (nextState === STATES.IDLE && prevState === STATES.RELEASING && !turnWonPrize) {
-      replayRecorder.stopRecording();
-      // Check if a prize was lifted meaningfully and slipped/dropped near the chute lip!
-      let wasClose = false;
-      for (const p of physics.getPrizes()) {
-        const rec = turnMaxLiftByPrize.get(p.spec.id);
-        if (rec && rec.maxY - rec.startY > 0.14) {
-          wasClose = true;
-          break;
-        }
-      }
-      if (wasClose && ui) {
-        audio.playNearMiss?.();
-        ui.showToast('SO CLOSE! おしい！ — Try nudging it in!', 'info');
-      } else {
-        audio.playTurnEnd?.();
-      }
-    }
+    // Keep recording a moment longer: a prize may still be on its way in
+    if (nextState === STATES.IDLE && prevState === STATES.RELEASING && !turnWonPrize) settleTime = 0;
     if (ui) {
       ui.updateMachineState(nextState, sm.getCameraView());
+      ui.setMachineSwitchEnabled(nextState === STATES.IDLE && !activeReplayPlayer);
     }
   },
   onCameraChange: (view) => {
@@ -277,7 +409,9 @@ function handleButton2Down() {
       audio.playButtonClick();
     }
   } else if (state === STATES.DROPPING) {
-    // Authentic Japanese arcade early-grab stop (kakou teishi / 下降停止)!
+    // A press that was meant for the timer that just ran out must not grab in mid-air
+    if (simTime - expiredAt < EXPIRY_GUARD_SECONDS) return;
+    // Early-grab stop (下降停止)
     const stopped = sm.pressButton2();
     if (stopped) {
       audio.playAxisLock?.('Z');
@@ -301,14 +435,16 @@ function handleInsertCoin() {
   unlockAndStartAudio();
   economy.insertCoins();
   audio.playCoinInsert();
-  ui.showToast('+¥500 INSERTED!', 'success');
+  ui.showToast('¥500 added.', 'success');
 }
 
 function handleStaffReset() {
   unlockAndStartAudio();
-  physics.resetPrizes();
+  if (sm.getState() !== STATES.IDLE) return;
+  exitWinReplay();
+  restock();
   audio.playStaffReset();
-  ui.showToast('STAFF RESET — PRIZES RESTOCKED!', 'info');
+  ui.showToast('Prizes restocked.', 'info');
 }
 
 function handleToggleMute() {
@@ -322,7 +458,7 @@ function handleToggleMute() {
     audio.startBgm?.();
     audio.playCoinInsert();
     ui.setMuted(false);
-    ui.showToast('🔊 ARCADE SOUND ON!', 'success');
+    ui.showToast('Sound on.', 'success');
     return;
   }
   const nextMuted = !audio.isMuted();
@@ -331,9 +467,9 @@ function handleToggleMute() {
     bgmStarted = true;
     audio.startBgm?.();
     audio.playButtonClick();
-    ui.showToast('🔊 SOUND ON', 'info');
+    ui.showToast('Sound on.', 'info');
   } else {
-    ui.showToast('🔇 SOUND MUTED', 'info');
+    ui.showToast('Sound off.', 'info');
   }
   ui.setMuted(nextMuted);
 }
@@ -348,7 +484,7 @@ function handleProngCountChange(count) {
   const resolved = physics.setProngCount(count);
   ui.updateProngCount(resolved);
   audio.playButtonClick();
-  ui.showToast(`${resolved}-PRONG CLAW ACTIVE`, 'info');
+  ui.showToast(`${resolved}-prong claw selected.`, 'info');
 }
 
 function handleInspectModeChange(mode) {
@@ -378,6 +514,19 @@ ui = createUI({
   onStaffReset: handleStaffReset,
   onToggleMute: handleToggleMute,
   onTuningChange: handleTuningChange,
+  onMachineSelect: (id) => {
+    unlockAndStartAudio();
+    if (selectMachine(id)) audio.playCameraSwitch?.();
+  },
+  onPayoutModeChange: (mode) => {
+    payout.setMode(mode);
+    if (sm.getState() === STATES.IDLE) physics.setPayoutBoost(false);
+    updatePayoutStatus();
+  },
+  onDifficultyChange: (key) => {
+    payout.setDifficulty(key);
+    updatePayoutStatus();
+  },
   onProngCountChange: handleProngCountChange,
   onWatchReplay: startWinReplay,
   onReplayToggleSpeed: () => {
@@ -423,6 +572,22 @@ ui.updateMachineState(sm.getState(), sm.getCameraView());
 ui.updateTuning(physics.getTuning());
 ui.updateProngCount(physics.getProngCount());
 ui.setMuted(audio.isMuted());
+ui.updateMachines(MACHINES, machine.id);
+ui.setMachineSwitchEnabled(true);
+updatePayoutStatus();
+scene.setMachine(machine);
+
+// Keep the playfield above the control deck at any size
+function applyDeckInset() {
+  const rect = ui.getDeckRect();
+  // The deck is hidden during a replay; keep the last framing then
+  if (rect && rect.height > 0) scene.setDeckInset(window.innerHeight - rect.top);
+}
+applyDeckInset();
+window.addEventListener('resize', applyDeckInset);
+window.addEventListener('orientationchange', () => requestAnimationFrame(applyDeckInset));
+const deckEl = document.getElementById('control-deck');
+if (deckEl && window.ResizeObserver) new ResizeObserver(applyDeckInset).observe(deckEl);
 
 // Prevent accidental iOS Safari double-tap & multi-touch pinch-to-zoom (which can get stuck zoomed on iOS!)
 for (const evt of ['gesturestart', 'gesturechange', 'gestureend']) {
@@ -458,7 +623,7 @@ canvas.addEventListener('click', (e) => {
   ui.updateInspectMode(scene.getInspectMode());
   if (picked) {
     audio.playCameraSwitch?.();
-    ui.showToast(`INSPECTING: ${picked.name}`, 'info');
+    ui.showToast(`Looking at ${picked.name}.`, 'info');
   }
 });
 
@@ -527,30 +692,21 @@ window.addEventListener('blur', () => {
 const FIXED_DT = 1 / 120;
 let accumulator = 0;
 let lastTime = performance.now();
+// Tests drive time themselves through __GAME__.advance
+let manualClock = false;
 
-function tick(now) {
-  requestAnimationFrame(tick);
-
-  const frameDt = Math.min((now - lastTime) / 1000, 0.05);
-  lastTime = now;
-
-  // Live 3D Win Replay playback mode (pauses live physics & replays recorded grab in full 3D!)
-  if (activeReplayPlayer) {
-    const frame = activeReplayPlayer.step(frameDt);
-    const progress = activeReplayPlayer.getProgress();
-    if (progress >= 0.92 && !replayConfettiFired) {
-      replayConfettiFired = true;
-      scene.triggerWinCelebration(2.4);
-    }
-    scene.renderReplayFrame(frameDt, frame, activeReplayPlayer.wonPrize?.id);
-    ui.setReplayBarState({ active: true, progress, speed: activeReplayPlayer.getSpeed() });
-    return;
-  }
-
+// Everything that moves with game time, without drawing
+function simulate(frameDt) {
+  simTime += frameDt;
   accumulator += frameDt;
 
   // Step state machine & sync gantry target into physics
+  const timeBefore = sm.getTimeLeft();
   sm.step(frameDt);
+  if (timeBefore !== null && timeBefore <= frameDt + 1e-9 && sm.getState() === STATES.DROPPING) {
+    expiredAt = simTime;
+    ui.showToast("Time's up.", 'warn');
+  }
   const target = sm.getGantryTarget();
   physics.setGantryTarget(target.x, target.z);
 
@@ -568,16 +724,36 @@ function tick(now) {
 
   captureReplaySnapshot(frameDt);
 
-  // Track lift progress for near-miss detection & update live operator telemetry
-  const st = sm.getState();
-  if (st === STATES.LIFTING || st === STATES.RETURNING) {
-    for (const p of physics.getPrizes()) {
-      const rec = turnMaxLiftByPrize.get(p.spec.id);
-      if (rec && p.body.position.y > rec.maxY) {
-        rec.maxY = p.body.position.y;
-      }
-    }
+  if (settleTime !== null && sm.getState() === STATES.IDLE) {
+    settleTime += frameDt;
+    if (settleTime >= SETTLE_SECONDS) finishTurn();
   }
+
+  if (restockPending && sm.getState() === STATES.IDLE && !isBannerOpen()) restock();
+}
+
+function isBannerOpen() {
+  return document.getElementById('win-banner')?.hidden === false;
+}
+
+function stepReplay(dt) {
+  const frame = activeReplayPlayer.step(dt);
+  const progress = activeReplayPlayer.getProgress();
+  if (progress >= 0.92 && !replayConfettiFired) {
+    replayConfettiFired = true;
+    scene.triggerWinCelebration(2.4);
+  }
+  return { frame, progress };
+}
+
+function renderReplay(dt, { frame, progress }) {
+  scene.setInsetRect(null);
+  scene.renderReplayFrame(dt, frame, activeReplayPlayer.wonPrize?.id);
+  ui.setReplayBarState({ active: true, progress, speed: activeReplayPlayer.getSpeed() });
+}
+
+function render(frameDt) {
+  const st = sm.getState();
   if (ui.isOperatorOpen()) {
     const headPos = physics.getClawBodies().head.position;
     ui.updateTelemetry?.({
@@ -587,6 +763,11 @@ function tick(now) {
       clawPos: { x: headPos.x, y: headPos.y, z: headPos.z },
     });
   }
+
+  const timeLeft = sm.getTimeLeft();
+  ui.updateTimeLeft(timeLeft);
+  scene.setCabinetDisplay({ yen: economy.getState().yen, timeLeft });
+  scene.setInsetRect(ui.getSideInsetRect());
 
   // Update 3D arcade console buttons & render scene (passes state for grab/lift/return close-up tracking camera!)
   scene.setButtonVisualState({
@@ -598,11 +779,65 @@ function tick(now) {
   scene.update(frameDt, physics, st);
 }
 
+function tick(now) {
+  requestAnimationFrame(tick);
+
+  const frameDt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+  if (manualClock) return;
+
+  // Replay pauses live physics and plays back the recorded turn
+  if (activeReplayPlayer) {
+    renderReplay(frameDt, stepReplay(frameDt));
+    return;
+  }
+
+  simulate(frameDt);
+  render(frameDt);
+}
+
+// Run game time quickly, drawing on state changes and, unless told not to, once at the end
+function advance(seconds, draw = true) {
+  const step = 1 / 60;
+  let undrawn = 0;
+  let replayStep = null;
+  for (let t = 0; t < seconds - 1e-9; t += step) {
+    undrawn += step;
+    if (activeReplayPlayer) {
+      replayStep = stepReplay(step);
+      continue;
+    }
+    const before = sm.getState();
+    simulate(step);
+    if (sm.getState() !== before) {
+      render(Math.min(undrawn, 0.1));
+      undrawn = 0;
+    }
+  }
+  if (draw && activeReplayPlayer && replayStep) renderReplay(Math.min(undrawn, 0.25), replayStep);
+  else if (draw && !activeReplayPlayer) render(Math.min(Math.max(undrawn, step), 0.25));
+  return sm.getState();
+}
+
 requestAnimationFrame(tick);
 
 // Clean read/inspection bridge for automated playtest harness
 window.__GAME__ = {
   getState: () => sm.getState(),
+  getMachineId: () => machine.id,
+  selectMachine,
+  getPayoutStatus: () => payout.getStatus(machine.id),
+  // Full holding power for the running play, or else the next one
+  forceBoost: (on = true) => {
+    forcedBoost = Boolean(on) && sm.getState() === STATES.IDLE;
+    if (sm.getState() !== STATES.IDLE) physics.setPayoutBoost(on);
+  },
+  setManualClock: (on) => {
+    manualClock = Boolean(on);
+  },
+  advance,
+  getTimeLeft: () => sm.getTimeLeft(),
+  getReplayMachineId: () => replayRecorder.getWinReplay()?.machineId ?? null,
   getCameraView: () => sm.getCameraView(),
   getGantryTarget: () => sm.getGantryTarget(),
   getEconomy: () => economy.getState(),
@@ -635,9 +870,14 @@ window.__GAME__ = {
   dropPrizeIntoChute: (id) => {
     const p = physics.getPrizes().find((x) => (id ? x.spec.id === id : true));
     if (p) {
-      p.body.position.set(-0.825, 0.35, 0.525);
-      p.body.velocity.set(0, -1.5, 0);
-      p.body.wakeUp();
+      const dx = -0.825 - p.body.position.x;
+      const dy = 0.35 - p.body.position.y;
+      const dz = 0.525 - p.body.position.z;
+      for (const body of [p.body, ...p.parts.map((part) => part.body)]) {
+        body.position.set(body.position.x + dx, body.position.y + dy, body.position.z + dz);
+        body.velocity.set(0, -1.5, 0);
+        body.wakeUp();
+      }
     }
   },
   defaults: TUNING_DEFAULTS,

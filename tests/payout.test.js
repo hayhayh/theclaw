@@ -1,0 +1,84 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { createPayout, PAYOUT_CEILINGS } from '../src/payout.js';
+
+function memoryStorage(initial) {
+  const data = new Map(initial ? [['claw_payout_v1', initial]] : []);
+  return {
+    getItem: (k) => data.get(k) ?? null,
+    setItem: (k, v) => data.set(k, v),
+  };
+}
+
+const make = (options = {}) => createPayout({ storage: memoryStorage(), rng: () => 0, ...options });
+
+describe('createPayout', () => {
+  it('defaults to arcade mode and draws inclusive ceilings per difficulty', () => {
+    assert.equal(make().getMode(), 'arcade');
+    for (const [key, [min, max]] of Object.entries(PAYOUT_CEILINGS)) {
+      for (const [rng, expected] of [[() => 0, min], [() => 0.999999, max]]) {
+        const p = make({ rng });
+        p.setDifficulty(key);
+        assert.equal(p.getStatus('a').ceiling, expected);
+      }
+    }
+  });
+
+  it('boosts from play N until a win, per machine', () => {
+    const p = make(); // standard, N = 5
+    for (let i = 1; i < 5; i += 1) assert.equal(p.beginPlay('a').boosted, false);
+    assert.equal(p.beginPlay('a').boosted, true);
+    assert.equal(p.beginPlay('a').boosted, true);
+    assert.equal(p.beginPlay('b').boosted, false);
+    p.recordWin('a');
+    assert.deepEqual(p.getStatus('a'), { mode: 'arcade', playsSinceWin: 0, ceiling: 5, boosted: false });
+    assert.equal(p.getStatus('b').playsSinceWin, 1);
+  });
+
+  it('counts but never boosts in skill mode', () => {
+    const p = make();
+    p.setMode('skill');
+    p.setMode('bogus');
+    for (let i = 0; i < 20; i += 1) assert.equal(p.beginPlay('a').boosted, false);
+    assert.equal(p.getStatus('a').playsSinceWin, 20);
+  });
+
+  it('redraws on difficulty change only when out of range, keeping the count', () => {
+    let value = 0.999999;
+    const p = make({ rng: () => value });
+    p.beginPlay('a'); // ceiling 8
+    value = 0;
+    p.setDifficulty('standard');
+    assert.equal(p.getStatus('a').ceiling, 8);
+    p.setDifficulty('brutal');
+    assert.equal(p.getStatus('a').ceiling, 10);
+    assert.equal(p.getStatus('a').playsSinceWin, 1);
+    p.setDifficulty('nope');
+    assert.equal(p.getStatus('a').ceiling, 10);
+  });
+
+  it('persists mode, difficulty, ceiling and count', () => {
+    const storage = memoryStorage();
+    const first = createPayout({ storage, rng: () => 0.999999 });
+    first.setDifficulty('brutal');
+    first.beginPlay('a');
+    first.setMode('skill');
+    const second = createPayout({ storage, rng: () => 0 });
+    assert.deepEqual(second.getStatus('a'), { mode: 'skill', playsSinceWin: 1, ceiling: 16, boosted: false });
+  });
+
+  it('sanitizes corrupted data and tolerates missing or throwing storage', () => {
+    const bad = ['{oops', 'null', '[1]', JSON.stringify({ mode: 'x', difficulty: 'toString', machines: { a: { playsSinceWin: -3, ceiling: 999 } } })];
+    for (const saved of bad) {
+      const p = make({ storage: memoryStorage(saved) });
+      assert.deepEqual(p.getStatus('a'), { mode: 'arcade', playsSinceWin: 0, ceiling: 5, boosted: false });
+    }
+    const boom = () => { throw new Error('denied'); };
+    for (const storage of [null, { getItem: boom, setItem: boom }]) {
+      const p = make({ storage });
+      assert.equal(p.beginPlay('a').boosted, false);
+      p.recordWin('a');
+      assert.equal(p.getStatus('a').playsSinceWin, 0);
+    }
+  });
+});

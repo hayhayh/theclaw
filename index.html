@@ -3,486 +3,311 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <title>UFO CATCHER DX — 3D Japanese Claw Machine</title>
+    <title>PLUSH CATCHER DX - 3D Japanese Claw Machine</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e28185'/%3E%3Cg fill='none' stroke='%232a2724' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M16 4v7M16 13v10M13 13c-7 2-7 7-4 12M19 13c7 2 7 7 4 12'/%3E%3C/g%3E%3Ccircle cx='16' cy='12' r='4' fill='%23efe9dd'/%3E%3C/svg%3E">
+    <meta name="theme-color" content="#efe9dd" />
     <script type="importmap">
       {
         "imports": {
           "three": "https://esm.sh/three@0.170.0",
-          "cannon-es": "https://esm.sh/cannon-es@0.20.0"
+          "cannon-es": "https://esm.sh/cannon-es@0.20.0",
+          "./src/audio.js": "./src/audio.js?v=2.0.0",
+          "./src/config.js": "./src/config.js?v=2.0.0",
+          "./src/coulombSolver.js": "./src/coulombSolver.js?v=2.0.0",
+          "./src/economy.js": "./src/economy.js?v=2.0.0",
+          "./src/machines.js": "./src/machines.js?v=2.0.0",
+          "./src/payout.js": "./src/payout.js?v=2.0.0",
+          "./src/physics.js": "./src/physics.js?v=2.0.0",
+          "./src/plushShapes.js": "./src/plushShapes.js?v=2.0.0",
+          "./src/replay.js": "./src/replay.js?v=2.0.0",
+          "./src/scene.js": "./src/scene.js?v=2.0.0",
+          "./src/stateMachine.js": "./src/stateMachine.js?v=2.0.0",
+          "./src/ui.js": "./src/ui.js?v=2.0.0",
+          "./src/scene/balls.js": "./src/scene/balls.js?v=2.0.0",
+          "./src/scene/cabinet.js": "./src/scene/cabinet.js?v=2.0.0",
+          "./src/scene/claw.js": "./src/scene/claw.js?v=2.0.0",
+          "./src/scene/hall.js": "./src/scene/hall.js?v=2.0.0",
+          "./src/scene/plush.js": "./src/scene/plush.js?v=2.0.0",
+          "./src/scene/plushMaterial.js": "./src/scene/plushMaterial.js?v=2.0.0",
+          "./src/scene/sdf.js": "./src/scene/sdf.js?v=2.0.0",
+          "./src/scene/species.js": "./src/scene/species.js?v=2.0.0",
+          "./src/scene/util.js": "./src/scene/util.js?v=2.0.0"
         }
       }
     </script>
-    <link rel="stylesheet" href="./style.css?v=1.10" />
+    <link rel="stylesheet" href="./style.css?v=2.0.0" />
   </head>
   <body>
+    <!-- One icon set: 24 px grid, one stroke weight. -->
+    <svg width="0" height="0" class="icon-defs" aria-hidden="true">
+      <symbol id="ic-right" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6" /></symbol>
+      <symbol id="ic-back" viewBox="0 0 24 24"><path d="M12 20V5M6 11l6-6 6 6" /></symbol>
+      <symbol id="ic-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="1.5" /></symbol>
+      <symbol id="ic-prev" viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6" /></symbol>
+      <symbol id="ic-next" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6" /></symbol>
+      <symbol id="ic-close" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17" /></symbol>
+      <symbol id="ic-menu" viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14" /></symbol>
+      <symbol id="ic-coin" viewBox="0 0 24 24"><rect x="7" y="3.5" width="10" height="17" rx="3" /><path d="M12 8v8" /></symbol>
+      <symbol id="ic-minus" viewBox="0 0 24 24"><path d="M6 12h12" /></symbol>
+      <symbol id="ic-plus" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12" /></symbol>
+      <symbol id="ic-replay" viewBox="0 0 24 24"><path d="M6.5 8.5A7 7 0 1 1 5 13M6 4.5v4.5h4.5" /></symbol>
+    </svg>
+
     <canvas id="game-canvas" data-testid="game-canvas"></canvas>
 
-    <!-- Top Floating Arcade HUD -->
-    <header id="top-hud" class="hud-bar" data-testid="top-hud">
-      <div class="hud-group hud-brand-group">
-        <div class="brand-badge">
-          <span class="brand-star" aria-hidden="true">●</span>
-          <span class="brand-title">UFO CATCHER DX</span>
-          <span id="app-version" class="brand-version" data-testid="app-version">v1.10</span>
-        </div>
-        <span
-          id="status-pill"
-          class="status-pill"
-          data-testid="status-pill"
-          data-state="IDLE"
-          role="status"
-          aria-live="polite"
-        >READY · HOLD ① (D/→)</span>
-      </div>
-
-      <div class="hud-group hud-stats-group">
-        <div class="hud-stat hud-stat-yen">
-          <span class="stat-label">CREDIT</span>
-          <span id="hud-yen" class="stat-value" data-testid="hud-yen">¥1,000</span>
-        </div>
-        <div class="hud-stat">
-          <span class="stat-label">SPENT</span>
-          <span id="hud-spent" class="stat-value" data-testid="hud-spent">¥0</span>
-        </div>
-        <div class="hud-stat hud-stat-wins">
-          <span class="stat-label">WINS</span>
-          <span id="hud-wins" class="stat-value" data-testid="hud-wins">0</span>
-        </div>
-      </div>
-
-      <div class="hud-group hud-actions-group">
-        <button
-          id="btn-insert-coin"
-          class="hud-btn hud-btn-coin"
-          data-testid="btn-insert-coin"
-          type="button"
-        >+ Insert ¥500</button>
-        <button
-          id="btn-staff-reset"
-          class="hud-btn"
-          data-testid="btn-staff-reset"
-          type="button"
-        >Call Staff (Reset)</button>
-        <button
-          id="btn-trophy-shelf"
-          class="hud-btn hud-btn-trophy"
-          data-testid="btn-trophy-shelf"
-          type="button"
-        >
-          <span>Trophy Shelf</span>
-          <span id="trophy-badge" class="trophy-badge" data-testid="trophy-badge">0/10</span>
-        </button>
-        <button
-          id="btn-mute"
-          class="hud-btn hud-btn-icon"
-          data-testid="btn-mute"
-          type="button"
-          aria-label="Toggle Sound"
-          aria-pressed="false"
-        >🔊</button>
-        <button
-          id="btn-operator-toggle"
-          class="hud-btn hud-btn-operator"
-          data-testid="btn-operator-toggle"
-          type="button"
-          aria-expanded="false"
-          aria-controls="operator-drawer"
-        >⚙ Operator</button>
-      </div>
-    </header>
-
-    <!-- Floating Toast Notice -->
-    <div
-      id="arcade-toast"
-      class="arcade-toast hidden"
-      data-testid="arcade-toast"
-      data-variant="info"
-      role="status"
-      aria-live="polite"
-      aria-hidden="true"
-      hidden
-    ></div>
-
-    <!-- PRIZE GET!! Celebration Showcase Modal -->
-    <div
-      id="win-banner"
-      class="win-banner hidden"
-      data-testid="win-banner"
-      data-rarity="Common"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="win-banner-headline"
-      aria-live="assertive"
-      aria-hidden="true"
-      hidden
-    >
-      <div id="win-banner-backdrop" class="win-backdrop" data-testid="win-banner-backdrop"></div>
-      <div class="win-card">
-        <div class="win-sunburst" aria-hidden="true"></div>
-        <div class="win-sparkles" aria-hidden="true">
-          <span class="win-sparkle win-sparkle-1">✦</span>
-          <span class="win-sparkle win-sparkle-2">★</span>
-          <span class="win-sparkle win-sparkle-3">✨</span>
-          <span class="win-sparkle win-sparkle-4">✦</span>
-          <span class="win-sparkle win-sparkle-5">★</span>
-          <span class="win-sparkle win-sparkle-6">✨</span>
-        </div>
-
-        <div class="win-header-badge">
-          <div id="win-banner-headline" class="win-headline">★ PRIZE GET!! ★</div>
-          <div class="win-subheader">景品獲得おめでとう!!</div>
-        </div>
-
-        <div class="win-emblem-stage">
-          <div class="win-crown" aria-hidden="true">👑</div>
-          <div class="win-emblem-aura" aria-hidden="true"></div>
-          <div id="win-banner-emblem" class="win-emblem" data-testid="win-banner-emblem">★</div>
-        </div>
-
-        <div class="win-copy">
-          <div class="win-badges">
-            <span id="win-banner-rarity" class="rarity-badge" data-testid="win-banner-rarity"></span>
-            <span id="win-banner-status" class="win-status-badge" data-testid="win-banner-status"></span>
-          </div>
-          <div class="win-titles">
-            <span id="win-banner-name" class="win-name" data-testid="win-banner-name"></span>
-            <span id="win-banner-jp" class="win-jp" data-testid="win-banner-jp"></span>
-          </div>
-          <div id="win-banner-progress-wrap" class="win-progress-wrap">
-            <div class="win-progress-track">
-              <div id="win-banner-progress-fill" class="win-progress-fill" data-testid="win-banner-progress-fill"></div>
-            </div>
-            <div id="win-banner-progress-text" class="win-progress-text" data-testid="win-banner-progress-text"></div>
-          </div>
-        </div>
-
-        <div class="win-actions">
-          <button
-            id="btn-win-play-again"
-            class="win-btn win-btn-primary"
-            data-testid="btn-win-play-again"
-            type="button"
-          >PLAY AGAIN! ★</button>
-          <button
-            id="btn-win-replay"
-            class="win-btn win-btn-replay hidden"
-            data-testid="btn-win-replay"
-            type="button"
-            hidden
-          >▶ REPLAY</button>
-          <button
-            id="btn-win-open-shelf"
-            class="win-btn win-btn-secondary"
-            data-testid="btn-win-open-shelf"
-            type="button"
-          >TROPHY SHELF</button>
-        </div>
-        <div class="win-dismiss">Click outside to dismiss</div>
-      </div>
+    <!-- Side monitor. The 3D scene draws behind the clear window. -->
+    <div id="side-inset" class="side-inset hidden" data-testid="side-inset" aria-hidden="true" hidden>
+      <div id="side-inset-window" class="side-inset-window"></div>
+      <span class="side-inset-label">Side view</span>
     </div>
 
-    <!-- Floating Live 3D Win Replay Bar -->
-    <div
-      id="replay-bar"
-      class="replay-bar hidden"
-      data-testid="replay-bar"
-      role="region"
-      aria-label="Win Replay Playback"
-      aria-hidden="true"
-      hidden
-    >
-      <div class="replay-pill">
-        <span class="replay-dot" aria-hidden="true">●</span>
-        <span class="replay-label">WIN REPLAY</span>
-      </div>
-      <div class="replay-progress-track">
-        <div id="replay-progress-fill" class="replay-progress-fill" data-testid="replay-progress-fill"></div>
-      </div>
-      <div class="replay-controls">
-        <button id="btn-replay-speed" class="replay-btn" data-testid="btn-replay-speed" type="button">0.65× Slow</button>
-        <button id="btn-replay-restart" class="replay-btn" data-testid="btn-replay-restart" type="button">↺ Again</button>
-        <button id="btn-replay-exit" class="replay-btn replay-btn-exit" data-testid="btn-replay-exit" type="button">■ Done</button>
-      </div>
-    </div>
-
-    <!-- Bottom Arcade Control Deck -->
+    <!-- Control deck: the front of the cabinet -->
     <footer id="control-deck" class="control-deck" data-testid="control-deck">
-      <div class="cam-controls">
-        <button
-          id="btn-camera-toggle"
-          class="cam-btn"
-          data-testid="btn-camera-toggle"
-          type="button"
-        >
-          <span class="cam-top">
-            <span class="cam-icon" aria-hidden="true">📷</span>
-            <span id="camera-view-label" class="cam-label">FRONT VIEW</span>
-          </span>
-          <span class="cam-hint">(Space / V)</span>
-        </button>
+      <button id="btn-view-reset" class="view-reset hidden" data-testid="btn-view-reset" type="button" aria-hidden="true" hidden>
+        <svg class="ic" aria-hidden="true"><use href="#ic-prev" /></svg><span>Full view</span>
+      </button>
 
-        <div class="inspect-bar" role="group" aria-label="Observe and Zoom Camera">
-          <button
-            id="btn-inspect-wide"
-            class="inspect-btn is-active"
-            data-testid="btn-inspect-wide"
-            data-inspect="wide"
-            type="button"
-            title="Full cabinet view"
-          >Wide</button>
-          <button
-            id="btn-inspect-prizes"
-            class="inspect-btn"
-            data-testid="btn-inspect-prizes"
-            data-inspect="prizes"
-            type="button"
-            title="Zoom in on prizes to strategize (or click any plushie)"
-          >Prizes</button>
-          <button
-            id="btn-inspect-claw"
-            class="inspect-btn"
-            data-testid="btn-inspect-claw"
-            data-inspect="claw"
-            type="button"
-            title="Inspect the claw up close"
-          >Claw</button>
-          <div class="zoom-step-group">
-            <button
-              id="btn-zoom-out"
-              class="zoom-step-btn"
-              data-testid="btn-zoom-out"
-              type="button"
-              aria-label="Zoom Out"
-              title="Zoom Out (-)"
-            >−</button>
-            <button
-              id="btn-zoom-in"
-              class="zoom-step-btn"
-              data-testid="btn-zoom-in"
-              type="button"
-              aria-label="Zoom In"
-              title="Zoom In (+)"
-            >+</button>
-          </div>
-        </div>
+      <div id="machine-picker" class="machine-picker hidden" data-testid="machine-picker" role="group" aria-label="Machine" hidden>
+        <button id="btn-machine-prev" class="machine-step" data-testid="btn-machine-prev" type="button" aria-label="Previous machine"><svg class="ic" aria-hidden="true"><use href="#ic-prev" /></svg></button>
+        <button id="btn-machine-name" class="machine-current" data-testid="btn-machine-name" type="button" aria-haspopup="dialog" aria-controls="machine-sheet">
+          <span id="machine-title" class="machine-title">
+            <span id="machine-name" class="machine-name" data-testid="machine-name"></span>
+            <span id="machine-jp" class="machine-jp" data-testid="machine-jp" lang="ja"></span>
+          </span>
+        </button>
+        <button id="btn-machine-next" class="machine-step" data-testid="btn-machine-next" type="button" aria-label="Next machine"><svg class="ic" aria-hidden="true"><use href="#ic-next" /></svg></button>
       </div>
 
-      <div class="arcade-buttons">
-        <button
-          id="btn-move-x"
-          class="arcade-btn arcade-btn-x is-ready"
-          data-testid="btn-move-x"
-          type="button"
-        >
-          <span class="btn-cap">
-            <span class="btn-num">1</span>
-            <span class="btn-copy">
-              <span class="btn-title">MOVE RIGHT →</span>
-              <span class="btn-hint">Hold D / →</span>
-            </span>
-          </span>
-        </button>
+      <div class="deck-body">
+        <div class="display">
+          <div class="readout">
+            <span class="readout-label">Credit</span>
+            <span id="hud-yen" class="sr-only" data-testid="hud-yen">¥1,000</span>
+            <span id="hud-yen-segments" class="segments" aria-hidden="true"></span>
+          </div>
+          <div class="readout readout-time">
+            <span class="readout-label">Time</span>
+            <span id="hud-time" class="sr-only" data-testid="hud-time"></span>
+            <span id="hud-time-segments" class="segments" aria-hidden="true"></span>
+          </div>
+          <span id="status-pill" class="status-line" data-testid="status-pill" data-state="IDLE" role="status" aria-live="polite">Ready. Hold 1</span>
+        </div>
 
-        <button
-          id="btn-move-z"
-          class="arcade-btn arcade-btn-z is-locked"
-          data-testid="btn-move-z"
-          type="button"
-          disabled
-        >
-          <span class="btn-cap">
-            <span class="btn-num">2</span>
-            <span class="btn-copy">
-              <span id="btn-move-z-title" class="btn-title">MOVE BACK ↑</span>
-              <span id="btn-move-z-hint" class="btn-hint">Hold W / ↑</span>
+        <div class="key-row">
+          <button id="btn-insert-coin" class="key key-coin" data-testid="btn-insert-coin" type="button" aria-label="Insert 500 yen"><svg class="ic" aria-hidden="true"><use href="#ic-coin" /></svg><span>¥500</span></button>
+          <button id="btn-menu" class="key" data-testid="btn-menu" type="button" aria-label="Menu" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-sheet"><svg class="ic" aria-hidden="true"><use href="#ic-menu" /></svg></button>
+        </div>
+
+        <div class="arcade-buttons">
+          <button id="btn-move-x" class="arcade-btn is-ready" data-testid="btn-move-x" type="button">
+            <span class="btn-well"><span class="btn-cap"><svg class="ic btn-icon" aria-hidden="true"><use href="#ic-right" /></svg></span></span>
+            <span class="btn-legend">
+              <span class="btn-title"><span class="btn-num">1</span> Right</span>
+              <span id="btn-move-x-hint" class="btn-hint">Hold</span>
             </span>
-          </span>
-        </button>
+          </button>
+          <button id="btn-move-z" class="arcade-btn is-locked" data-testid="btn-move-z" type="button" disabled>
+            <span class="btn-well"><span class="btn-cap"><svg class="ic btn-icon icon-move" aria-hidden="true"><use href="#ic-back" /></svg><svg class="ic btn-icon icon-stop" aria-hidden="true"><use href="#ic-stop" /></svg></span></span>
+            <span class="btn-legend">
+              <span class="btn-title"><span class="btn-num">2</span> <span id="btn-move-z-title">Back</span></span>
+              <span id="btn-move-z-hint" class="btn-hint">Hold</span>
+            </span>
+          </button>
+        </div>
       </div>
     </footer>
 
-    <!-- Trophy Shelf Modal -->
-    <div
-      id="trophy-modal"
-      class="trophy-modal hidden"
-      data-testid="trophy-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="trophy-modal-title"
-      aria-hidden="true"
-      hidden
-    >
-      <div id="trophy-backdrop" class="modal-backdrop"></div>
-      <div class="modal-card">
-        <div class="modal-header">
-          <div class="modal-title-group">
-            <h2 id="trophy-modal-title" class="modal-title">★ Trophy Shelf</h2>
-            <span id="trophy-progress" class="trophy-progress" data-testid="trophy-progress">0 / 10 Collected</span>
-          </div>
-          <button
-            id="btn-close-trophy"
-            class="close-btn"
-            data-testid="btn-close-trophy"
-            type="button"
-            aria-label="Close Trophy Shelf"
-          >✕</button>
+    <!-- Short messages, shown in a dark strip over the title plate -->
+    <div id="arcade-toast" class="arcade-toast hidden" data-testid="arcade-toast" data-variant="info" role="status" aria-live="polite" aria-hidden="true" hidden></div>
+
+    <!-- Replay transport: takes the place of the deck -->
+    <div id="replay-bar" class="replay-bar hidden" data-testid="replay-bar" role="region" aria-label="Win replay playback" aria-hidden="true" hidden>
+      <div class="replay-window">
+        <span class="replay-label">Replay</span>
+        <div class="replay-progress-track">
+          <div id="replay-progress-fill" class="replay-progress-fill" data-testid="replay-progress-fill"></div>
         </div>
-        <div id="trophy-showcase-wrap" class="trophy-showcase-wrap" data-testid="trophy-showcase-wrap">
-          <div class="trophy-showcase-bar">
-            <span id="trophy-showcase-caption" class="trophy-showcase-caption" data-testid="trophy-showcase-caption">★ Full 3D Shelf View — Click any won prize below to zoom in large!</span>
-            <button
-              id="btn-shelf-group-view"
-              class="shelf-view-btn hidden"
-              data-testid="btn-shelf-group-view"
-              type="button"
-              hidden
-            >← All Prizes (Shelf Photo)</button>
+      </div>
+      <div class="key-block replay-controls">
+        <button id="btn-replay-restart" class="key" data-testid="btn-replay-restart" type="button"><svg class="ic" aria-hidden="true"><use href="#ic-replay" /></svg><span>Again</span></button>
+        <button id="btn-replay-speed" class="key" data-testid="btn-replay-speed" type="button">Slow 0.65×</button>
+        <button id="btn-replay-exit" class="key" data-testid="btn-replay-exit" type="button"><svg class="ic" aria-hidden="true"><use href="#ic-stop" /></svg><span>Done</span></button>
+      </div>
+    </div>
+
+    <!-- Menu -->
+    <div id="menu-sheet" class="sheet hidden" data-testid="menu-sheet" role="dialog" aria-modal="true" aria-labelledby="menu-title" aria-hidden="true" hidden>
+      <div id="menu-backdrop" class="sheet-backdrop"></div>
+      <div class="panel">
+        <div class="panel-header">
+          <h2 id="menu-title" class="panel-title">Menu</h2>
+          <button id="btn-close-menu" class="close-btn" data-testid="btn-close-menu" type="button" aria-label="Close menu"><svg class="ic" aria-hidden="true"><use href="#ic-close" /></svg></button>
+        </div>
+        <div class="panel-body">
+          <div class="key-block key-grid">
+            <button id="btn-trophy-shelf" class="key" data-testid="btn-trophy-shelf" type="button" aria-haspopup="dialog">
+              <span>Prize shelf</span> <span id="trophy-badge" class="key-value" data-testid="trophy-badge">0/10</span>
+            </button>
+            <button id="btn-mute" class="key" data-testid="btn-mute" type="button" aria-pressed="false">Sound: On</button>
+            <button id="btn-staff-reset" class="key" data-testid="btn-staff-reset" type="button">Reset prizes</button>
+            <button id="btn-operator-toggle" class="key" data-testid="btn-operator-toggle" type="button" aria-expanded="false" aria-controls="operator-drawer">Operator</button>
           </div>
+
+          <div class="field">
+            <h3 class="field-label">View</h3>
+            <div class="view-controls">
+              <button id="btn-camera-toggle" class="key key-solo" data-testid="btn-camera-toggle" type="button">
+                <span id="camera-view-label">Front view</span><span class="cam-hint">V</span>
+              </button>
+              <div class="key-block" role="group" aria-label="Look closer">
+                <button id="btn-inspect-wide" class="key is-active" data-testid="btn-inspect-wide" data-inspect="wide" type="button">Full</button>
+                <button id="btn-inspect-prizes" class="key" data-testid="btn-inspect-prizes" data-inspect="prizes" type="button">Prizes</button>
+                <button id="btn-inspect-claw" class="key" data-testid="btn-inspect-claw" data-inspect="claw" type="button">Claw</button>
+              </div>
+              <div class="key-block" role="group" aria-label="Zoom">
+                <button id="btn-zoom-out" class="key" data-testid="btn-zoom-out" type="button" aria-label="Zoom out"><svg class="ic" aria-hidden="true"><use href="#ic-minus" /></svg></button>
+                <button id="btn-zoom-in" class="key" data-testid="btn-zoom-in" type="button" aria-label="Zoom in"><svg class="ic" aria-hidden="true"><use href="#ic-plus" /></svg></button>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-footer">
+            <span>Spent <b id="hud-spent" data-testid="hud-spent">¥0</b></span>
+            <span>Wins <b id="hud-wins" data-testid="hud-wins">0</b></span>
+            <span class="maker">PLUSH CATCHER DX <span id="app-version" data-testid="app-version">v2.0</span></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- The row of machines -->
+    <div id="machine-sheet" class="sheet hidden" data-testid="machine-sheet" role="dialog" aria-modal="true" aria-labelledby="machine-sheet-title" aria-hidden="true" hidden>
+      <div id="machine-backdrop" class="sheet-backdrop"></div>
+      <div class="panel">
+        <div class="panel-header">
+          <h2 id="machine-sheet-title" class="panel-title">Machines</h2>
+          <span class="panel-note">1 play ¥100</span>
+          <button id="btn-close-machines" class="close-btn" data-testid="btn-close-machines" type="button" aria-label="Close machine list"><svg class="ic" aria-hidden="true"><use href="#ic-close" /></svg></button>
+        </div>
+        <div id="machine-list" class="machine-list" data-testid="machine-list"></div>
+      </div>
+    </div>
+
+    <!-- Win -->
+    <div id="win-banner" class="sheet win-banner hidden" data-testid="win-banner" data-rarity="Common" role="dialog" aria-modal="true" aria-labelledby="win-banner-headline" aria-live="assertive" aria-hidden="true" hidden>
+      <div id="win-banner-backdrop" class="sheet-backdrop" data-testid="win-banner-backdrop"></div>
+      <div class="panel win-panel">
+        <div class="win-bay">
+          <h2 id="win-banner-headline" class="win-headline">Prize get <span lang="ja">景品獲得</span></h2>
+          <div id="win-banner-emblem" class="win-emblem" data-testid="win-banner-emblem"></div>
+        </div>
+        <div class="win-copy">
+          <span id="win-banner-status" class="win-status" data-testid="win-banner-status"></span>
+          <span id="win-banner-name" class="win-name" data-testid="win-banner-name"></span>
+          <span class="win-sub">
+            <span id="win-banner-jp" data-testid="win-banner-jp" lang="ja"></span>
+            <span id="win-banner-rarity" class="rarity" data-testid="win-banner-rarity"></span>
+          </span>
+          <div class="win-progress">
+            <div class="win-progress-track">
+              <div id="win-banner-progress-fill" class="win-progress-fill" data-testid="win-banner-progress-fill"></div>
+            </div>
+            <span id="win-banner-progress-text" class="win-progress-text" data-testid="win-banner-progress-text"></span>
+          </div>
+        </div>
+        <div class="win-actions">
+          <button id="btn-win-play-again" class="key key-solo key-primary" data-testid="btn-win-play-again" type="button">Play again</button>
+          <div class="key-block">
+            <button id="btn-win-replay" class="key hidden" data-testid="btn-win-replay" type="button" hidden>Watch replay</button>
+            <button id="btn-win-open-shelf" class="key" data-testid="btn-win-open-shelf" type="button">Prize shelf</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Prize shelf -->
+    <div id="trophy-modal" class="sheet hidden" data-testid="trophy-modal" role="dialog" aria-modal="true" aria-labelledby="trophy-modal-title" aria-hidden="true" hidden>
+      <div id="trophy-backdrop" class="sheet-backdrop"></div>
+      <div class="panel trophy-panel">
+        <div class="panel-header">
+          <h2 id="trophy-modal-title" class="panel-title">Prize shelf</h2>
+          <span id="trophy-progress" class="panel-note" data-testid="trophy-progress">0 / 10 collected</span>
+          <button id="btn-close-trophy" class="close-btn" data-testid="btn-close-trophy" type="button" aria-label="Close prize shelf"><svg class="ic" aria-hidden="true"><use href="#ic-close" /></svg></button>
+        </div>
+        <div id="trophy-showcase-wrap" class="trophy-showcase" data-testid="trophy-showcase-wrap">
           <div id="trophy-3d-stage" class="trophy-3d-stage" data-testid="trophy-3d-stage"></div>
+          <span id="trophy-showcase-caption" class="trophy-caption" data-testid="trophy-showcase-caption">Pick a prize to look closer</span>
+          <button id="btn-shelf-group-view" class="shelf-back hidden" data-testid="btn-shelf-group-view" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#ic-prev" /></svg><span>All prizes</span></button>
         </div>
         <div id="trophy-grid" class="trophy-grid" data-testid="trophy-grid"></div>
       </div>
     </div>
 
-    <!-- Collapsible Arcade Operator Drawer (CLOSED by default) -->
-    <aside
-      id="operator-drawer"
-      class="operator-drawer closed"
-      data-testid="operator-drawer"
-      aria-hidden="true"
-    >
-      <div class="drawer-header">
-        <div class="drawer-title">
-          <span aria-hidden="true">⚙</span>
-          <span>Arcade Operator</span>
-        </div>
-        <button
-          id="btn-close-operator"
-          class="close-btn"
-          data-testid="btn-close-operator"
-          type="button"
-          aria-label="Close Operator Drawer"
-        >✕</button>
+    <!-- Operator service panel, closed by default -->
+    <aside id="operator-drawer" class="panel operator-drawer closed" data-testid="operator-drawer" aria-hidden="true" aria-label="Operator settings">
+      <div class="panel-header">
+        <h2 class="panel-title">Operator</h2>
+        <button id="btn-close-operator" class="close-btn" data-testid="btn-close-operator" type="button" aria-label="Close operator settings"><svg class="ic" aria-hidden="true"><use href="#ic-close" /></svg></button>
       </div>
-
-      <p class="drawer-subtitle">Live Cabinet Claw &amp; Motor Calibration</p>
-
-      <div class="prong-section">
-        <div class="preset-heading">Claw Assembly</div>
-        <div class="prong-toggle" role="group" aria-label="Claw Prong Count">
-          <button
-            id="btn-prongs-2"
-            class="prong-btn"
-            data-testid="btn-prongs-2"
-            data-prongs="2"
-            type="button"
-          >2-Prong</button>
-          <button
-            id="btn-prongs-3"
-            class="prong-btn is-active"
-            data-testid="btn-prongs-3"
-            data-prongs="3"
-            type="button"
-          >3-Prong</button>
+      <div class="panel-body">
+        <div class="operator-telemetry" data-testid="operator-telemetry">
+          <span class="tele-label">Torque</span><span id="tele-torque" data-testid="tele-torque">-- N·m</span>
+          <span class="tele-label">Prongs</span><span id="tele-angles" data-testid="tele-angles">--° / --°</span>
+          <span class="tele-label">Claw x, y, z</span><span id="tele-pos" data-testid="tele-pos">-0.80, 1.58, 0.56</span>
         </div>
-      </div>
 
-      <div class="slider-list">
-        <label class="slider-row" for="slider-grip">
-          <div class="slider-meta">
-            <span class="slider-label">Claw Grip Strength</span>
-            <span id="value-grip" class="slider-value" data-testid="value-grip">0.58</span>
+        <div class="field">
+          <h3 class="field-label">Difficulty</h3>
+          <div class="key-block" role="group" aria-label="Difficulty">
+            <button id="preset-generous" class="key" data-testid="preset-generous" data-preset="generous" type="button">Generous</button>
+            <button id="preset-standard" class="key is-active" data-testid="preset-standard" data-preset="standard" type="button">Standard</button>
+            <button id="preset-brutal" class="key" data-testid="preset-brutal" data-preset="brutal" type="button">Brutal</button>
           </div>
-          <input
-            id="slider-grip"
-            class="arcade-slider"
-            data-testid="slider-grip"
-            type="range"
-            min="0.02"
-            max="1.0"
-            step="0.01"
-            value="0.58"
-          />
-        </label>
+        </div>
 
-        <label class="slider-row" for="slider-friction">
-          <div class="slider-meta">
-            <span class="slider-label">Claw Friction</span>
-            <span id="value-friction" class="slider-value" data-testid="value-friction">0.68</span>
+        <div class="field">
+          <h3 class="field-label">Payout</h3>
+          <div class="key-block" role="group" aria-label="Payout mode">
+            <button id="btn-payout-arcade" class="key is-active" data-testid="btn-payout-arcade" type="button" aria-pressed="true">Arcade</button>
+            <button id="btn-payout-skill" class="key" data-testid="btn-payout-skill" type="button" aria-pressed="false">Skill only</button>
           </div>
-          <input
-            id="slider-friction"
-            class="arcade-slider"
-            data-testid="slider-friction"
-            type="range"
-            min="0.15"
-            max="1.50"
-            step="0.01"
-            value="0.68"
-          />
-        </label>
+          <p id="payout-status" class="payout-status" data-testid="payout-status">Payout status: --</p>
+        </div>
 
-        <label class="slider-row" for="slider-depth">
-          <div class="slider-meta">
-            <span class="slider-label">Drop Depth</span>
-            <span id="value-depth" class="slider-value" data-testid="value-depth">0.78</span>
+        <div class="field">
+          <h3 class="field-label">Claw</h3>
+          <div class="key-block" role="group" aria-label="Claw prong count">
+            <button id="btn-prongs-2" class="key" data-testid="btn-prongs-2" data-prongs="2" type="button">2 prongs</button>
+            <button id="btn-prongs-3" class="key is-active" data-testid="btn-prongs-3" data-prongs="3" type="button">3 prongs</button>
           </div>
-          <input
-            id="slider-depth"
-            class="arcade-slider"
-            data-testid="slider-depth"
-            type="range"
-            min="0.0"
-            max="1.0"
-            step="0.01"
-            value="0.78"
-          />
-        </label>
-      </div>
+        </div>
 
-      <div class="preset-section">
-        <div class="preset-heading">Quick Presets</div>
-        <div class="preset-buttons">
-          <button
-            id="preset-generous"
-            class="preset-btn"
-            data-testid="preset-generous"
-            data-preset="generous"
-            type="button"
-          >Generous</button>
-          <button
-            id="preset-standard"
-            class="preset-btn is-active"
-            data-testid="preset-standard"
-            data-preset="standard"
-            type="button"
-          >Standard Arcade</button>
-          <button
-            id="preset-brutal"
-            class="preset-btn"
-            data-testid="preset-brutal"
-            data-preset="brutal"
-            type="button"
-          >Brutal JP Arcade</button>
-        </div>
-      </div>
-
-      <div class="operator-telemetry" data-testid="operator-telemetry">
-        <div class="tele-item">
-          <span class="tele-label">Torque</span>
-          <span id="tele-torque" class="tele-value" data-testid="tele-torque">-- N·m</span>
-        </div>
-        <div class="tele-item">
-          <span class="tele-label">Prongs</span>
-          <span id="tele-angles" class="tele-value" data-testid="tele-angles">--° / --°</span>
-        </div>
-        <div class="tele-item tele-item-wide">
-          <span class="tele-label">Claw Pos (X, Y, Z)</span>
-          <span id="tele-pos" class="tele-value" data-testid="tele-pos">-0.80, 1.58, 0.56</span>
+        <div class="field slider-list">
+          <label class="slider-row" for="slider-grip">
+            <span class="slider-meta">
+              <span class="slider-label">Hold power (after lift)</span>
+              <span id="value-grip" class="slider-value" data-testid="value-grip">0.58</span>
+            </span>
+            <input id="slider-grip" class="fader" data-testid="slider-grip" type="range" min="0.02" max="1.0" step="0.01" value="0.58" />
+          </label>
+          <label class="slider-row" for="slider-friction">
+            <span class="slider-meta">
+              <span class="slider-label">Claw friction</span>
+              <span id="value-friction" class="slider-value" data-testid="value-friction">0.68</span>
+            </span>
+            <input id="slider-friction" class="fader" data-testid="slider-friction" type="range" min="0.15" max="1.50" step="0.01" value="0.68" />
+          </label>
+          <label class="slider-row" for="slider-depth">
+            <span class="slider-meta">
+              <span class="slider-label">Drop depth</span>
+              <span id="value-depth" class="slider-value" data-testid="value-depth">0.78</span>
+            </span>
+            <input id="slider-depth" class="fader" data-testid="slider-depth" type="range" min="0.0" max="1.0" step="0.01" value="0.78" />
+          </label>
         </div>
       </div>
     </aside>
 
-    <script type="module" src="./main.js?v=1.10"></script>
+    <script type="module" src="./main.js?v=2.0.0"></script>
   </body>
 </html>

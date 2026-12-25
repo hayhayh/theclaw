@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as CANNON from 'cannon-es';
 import { CABINET, PRIZE_CATALOG, STATES, TUNING_DEFAULTS, TUNING_PRESETS } from '../src/config.js';
-import { createPhysicsWorld } from '../src/physics.js';
+import { installCoulombFriction } from '../src/coulombSolver.js';
+import { MACHINES, getMachine } from '../src/machines.js';
+import { getPlushShape } from '../src/plushShapes.js';
+import { COLLISION_GROUPS, GRIP, createPhysicsWorld, holdTorqueFor } from '../src/physics.js';
 
 function stepMany(sim, steps, dt = 1 / 120) {
   for (let i = 0; i < steps; i++) {
@@ -9,16 +13,198 @@ function stepMany(sim, steps, dt = 1 / 120) {
   }
 }
 
-test('physics world spawns 8-10 distinct prizes with valid physics properties', () => {
+// Every play gets the same nominal holding power
+const steadyPower = () => 0.5;
+
+const isClaw = (b) => [COLLISION_GROUPS.CLAW_HEAD, COLLISION_GROUPS.CLAW_PRONG].includes(b.collisionFilterGroup);
+
+/** Nothing but the prong hinges may touch the claw: no constraint may join it to a prize. */
+function assertNoWelding(sim, context = '') {
+  const hinges = new Set(sim.getClawBodies().hinges);
+  const clawConstraints = sim.world.constraints.filter((c) => isClaw(c.bodyA) || isClaw(c.bodyB));
+  assert.equal(clawConstraints.length, hinges.size, `Only the prong hinges may act on the claw ${context}`);
+  for (const c of clawConstraints) assert.ok(hinges.has(c) && isClaw(c.bodyA) && isClaw(c.bodyB), `Claw is welded to something ${context}`);
+}
+
+/** Drops on the prize's centre of mass (plus an offset), grabs, lifts, and carries it to the chute. */
+function playOnce(sim, prize, { dx = 0, dz = 0, onStep = () => {} } = {}) {
+  const { body } = prize;
+  const run = (n, until = () => false) => {
+    for (let i = 0; i < n; i++) {
+      const res = sim.step(1 / 120);
+      onStep(res);
+      if (until(res)) return true;
+    }
+    return false;
+  };
+  const target = { x: body.position.x + dx, z: body.position.z + dz };
+  sim.setGantryTarget(target.x, target.z);
+  run(180);
+  const startY = body.position.y;
+  sim.setClawState(STATES.DROPPING);
+  assert.ok(run(600, (r) => r.dropComplete), 'Claw should complete its drop');
+  sim.setClawState(STATES.GRABBING);
+  run(96);
+  sim.setClawState(STATES.LIFTING);
+  assert.ok(run(700, (r) => r.liftComplete), 'Claw should complete its lift');
+  const topLift = body.position.y - startY;
+  sim.setClawState(STATES.RETURNING);
+  const home = CABINET.gantry;
+  const dist = Math.hypot(home.homeX - target.x, home.homeZ - target.z);
+  const steps = Math.ceil((dist / home.returnSpeed) * 120);
+  let carried = 0;
+  for (let i = 1; i <= steps; i++) {
+    const k = i / steps;
+    sim.setGantryTarget(target.x + (home.homeX - target.x) * k, target.z + (home.homeZ - target.z) * k);
+    run(1);
+    if (!prize.won && body.position.y - startY > topLift - 0.25) carried += 1 / 120;
+  }
+  const heldToEnd = body.position.y - startY > topLift - 0.25;
+  sim.setClawState(STATES.RELEASING);
+  run(240);
+  sim.setClawState(STATES.IDLE);
+  return { topLift, carried, heldToEnd, won: prize.won };
+}
+
+// --- Friction ---
+
+function frictionWorld(mu) {
+  const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.82, 0) });
+  world.solver.iterations = 24;
+  installCoulombFriction(world);
+  const a = new CANNON.Material('a');
+  const b = new CANNON.Material('b');
+  world.addContactMaterial(new CANNON.ContactMaterial(a, b, { friction: mu, restitution: 0 }));
+  return { world, a, b };
+}
+
+// The big prizes hang about 0.45 m above where they lay when the claw is at the top: well over the 0.18 m lip
+const MIN_TOP_LIFT = 0.4;
+
+test('friction holds a pinched box only when the squeeze is hard enough (2 * mu * N >= m * g)', () => {
+  const m = 0.68;
+  const mu = 0.42;
+  const threshold = (m * 9.82) / (2 * mu);
+  const fallIn1s = (N) => {
+    const { world, a, b } = frictionWorld(mu);
+    const box = new CANNON.Body({ mass: m, material: b, shape: new CANNON.Box(new CANNON.Vec3(0.1, 0.1, 0.1)) });
+    world.addBody(box);
+    const plates = [-1, 1].map((side) => {
+      const p = new CANNON.Body({
+        mass: 0.32,
+        material: a,
+        shape: new CANNON.Box(new CANNON.Vec3(0.02, 0.15, 0.15)),
+        linearFactor: new CANNON.Vec3(1, 0, 0),
+        fixedRotation: true,
+      });
+      p.position.x = side * 0.12;
+      world.addBody(p);
+      return { p, side };
+    });
+    for (let i = 0; i < 120; i++) {
+      // The plates run on rails: cancel their weight, since cannon-es counts it even on a locked axis
+      for (const { p, side } of plates) p.force.vadd(new CANNON.Vec3(-side * N, p.mass * 9.82, 0), p.force);
+      world.step(1 / 120);
+    }
+    return -box.position.y;
+  };
+  assert.ok(fallIn1s(threshold * 1.25) < 0.03, 'A firm squeeze must hold (solver creep of 1-2 cm at most)');
+  for (const share of [0.25, 0.5]) {
+    const expected = 0.5 * 9.82 * (1 - share); // net acceleration g - 2 mu N / m for one second
+    const got = fallIn1s(threshold * share);
+    // The box leaves the 0.15 m plates part-way, so it can only fall further than the pure sliding distance
+    assert.ok(got > expected * 0.9, `Squeeze of ${share} x threshold must slip about ${expected.toFixed(2)} m, got ${got.toFixed(2)}`);
+  }
+});
+
+test('a sliding box stops after v^2 / (2 mu g) in any direction', () => {
+  for (const mu of [0.2, 0.5]) {
+    for (const angle of [0, Math.PI / 4]) {
+      const { world, a, b } = frictionWorld(mu);
+      const floor = new CANNON.Body({ mass: 0, material: a, shape: new CANNON.Box(new CANNON.Vec3(5, 0.5, 5)) });
+      floor.position.y = -0.5;
+      world.addBody(floor);
+      const box = new CANNON.Body({ mass: 0.7, material: b, shape: new CANNON.Box(new CANNON.Vec3(0.15, 0.05, 0.15)) });
+      box.position.y = 0.05;
+      box.linearDamping = 0;
+      world.addBody(box);
+      for (let i = 0; i < 30; i++) world.step(1 / 120);
+      const from = box.position.clone();
+      box.velocity.set(1.5 * Math.cos(angle), 0, 1.5 * Math.sin(angle));
+      for (let i = 0; i < 240; i++) world.step(1 / 120);
+      const expected = 1.5 ** 2 / (2 * mu * 9.82);
+      const got = Math.hypot(box.position.x - from.x, box.position.z - from.z);
+      assert.ok(Math.abs(got - expected) < expected * 0.15, `mu ${mu}: expected ${expected.toFixed(3)} m, slid ${got.toFixed(3)} m`);
+    }
+  }
+});
+
+test('without friction the solver gives exactly the same motion as the stock cannon-es solver', () => {
+  const run = (coulomb) => {
+    const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.82, 0) });
+    world.defaultContactMaterial.friction = 0;
+    world.solver.iterations = 24;
+    world.solver.tolerance = 0.0005;
+    if (coulomb) installCoulombFriction(world);
+    const floor = new CANNON.Body({ mass: 0, shape: new CANNON.Box(new CANNON.Vec3(5, 0.5, 5)) });
+    floor.position.y = -0.5;
+    world.addBody(floor);
+    const bodies = [];
+    for (let i = 0; i < 4; i++) {
+      const b = new CANNON.Body({ mass: 1 + i, shape: i % 2 ? new CANNON.Box(new CANNON.Vec3(0.2, 0.1, 0.3)) : new CANNON.Sphere(0.2) });
+      b.position.set(i * 0.11, 0.4 + i * 0.35, i * 0.07);
+      world.addBody(b);
+      bodies.push(b);
+    }
+    const hinge = new CANNON.HingeConstraint(bodies[0], bodies[1], {
+      pivotA: new CANNON.Vec3(0, 0.2, 0),
+      pivotB: new CANNON.Vec3(0, -0.2, 0),
+      axisA: new CANNON.Vec3(0, 0, 1),
+      axisB: new CANNON.Vec3(0, 0, 1),
+    });
+    hinge.enableMotor();
+    hinge.setMotorSpeed(1);
+    hinge.setMotorMaxForce(0.01);
+    world.addConstraint(hinge);
+    for (let i = 0; i < 180; i++) world.step(1 / 120);
+    return bodies.flatMap((b) => [...b.position.toArray(), ...b.quaternion.toArray()]);
+  };
+  const stock = run(false);
+  const ours = run(true);
+  stock.forEach((v, i) => assert.ok(Math.abs(v - ours[i]) < 1e-6, `Component ${i} differs: ${v} vs ${ours[i]}`));
+});
+
+test('friction rows whose contact was disabled after the narrowphase produce no force', () => {
+  const { world, a, b } = frictionWorld(0.9);
+  const floor = new CANNON.Body({ mass: 0, material: a, shape: new CANNON.Box(new CANNON.Vec3(5, 0.5, 5)) });
+  floor.position.y = -0.5;
+  world.addBody(floor);
+  const box = new CANNON.Body({ mass: 1, material: b, shape: new CANNON.Sphere(0.1), linearDamping: 0 });
+  box.position.y = 0.099;
+  box.velocity.set(1, 0, 0);
+  world.addBody(box);
+  const addEquation = world.solver.addEquation.bind(world.solver);
+  world.solver.addEquation = (eq) => {
+    if (eq instanceof CANNON.ContactEquation) return;
+    addEquation(eq);
+  };
+  world.step(1 / 120);
+  assert.ok(world.frictionEquations.length > 0, 'Setup must produce friction rows');
+  assert.ok(Math.abs(box.velocity.x - 1) < 1e-9, `No normal force must mean no friction, vx=${box.velocity.x}`);
+});
+
+// --- Cabinet and claw ---
+
+test('the mixed machine spawns distinct prize types with valid physics properties', () => {
   const sim = createPhysicsWorld();
   const prizes = sim.getPrizes();
-  assert.ok(prizes.length >= 8 && prizes.length <= 10, `Expected 8-10 prizes, got ${prizes.length}`);
+  assert.ok(prizes.length >= 5, `Expected a varied pile, got ${prizes.length}`);
+  assert.equal(new Set(prizes.map((p) => p.spec.id)).size, prizes.length);
 
   const types = new Set(prizes.map((p) => p.spec.type));
   assert.ok(types.has('box'), 'Must include figure box prizes');
   assert.ok(types.has('plushie'), 'Must include multi-sphere plushie prizes');
   assert.ok(types.has('capsule'), 'Must include capsule sphere prizes');
-  assert.ok(types.has('golden'), 'Must include rare golden prize');
 
   // Verify plushies are multi-sphere compound bodies
   const plushie = prizes.find((p) => p.spec.type === 'plushie');
@@ -32,9 +218,11 @@ test('physics world spawns 8-10 distinct prizes with valid physics properties', 
   const capsule = prizes.find((p) => p.spec.type === 'capsule');
   assert.ok(capsule.spec.friction < plushie.spec.friction, 'Capsule must have lower friction than plushie');
 
-  // Verify golden prize starts near the back-right corner
-  const golden = prizes.find((p) => p.spec.type === 'golden');
-  assert.ok(golden.body.position.x > 0.5 && golden.body.position.z < -0.35, 'Golden prize should be tucked near back-right corner');
+});
+
+test('every prize in the catalog can be won on some machine', () => {
+  const offered = new Set(MACHINES.flatMap((m) => m.catalog.map((p) => p.id)));
+  for (const p of PRIZE_CATALOG) assert.ok(offered.has(p.id), `${p.id} is on no machine`);
 });
 
 test('prizes settle stably on playfield floor without falling into chute or exploding', () => {
@@ -86,78 +274,45 @@ test('hinged default 3-prong claw uses HingeConstraints (no magnetic snapping/we
   }
 });
 
-test('claw grip strength and friction sliders dynamically update physics and affect holding capability', () => {
-  // Test generous vs brutal grip on a centered plushie
-  const runGrabTrial = (gripStrength, clawFriction, offsetX = 0) => {
-    const sim = createPhysicsWorld();
-    sim.setTuning({ gripStrength, clawFriction, dropDepth: 0.90 });
-    stepMany(sim, 180, 1 / 120); // let prizes settle
-
-    const plushie = sim.getPrizes().find((p) => p.spec.id === 'plush-shiba');
-    const targetX = plushie.body.position.x + offsetX;
-    const targetZ = plushie.body.position.z;
-
-    // Position gantry directly over plushie (or offset)
-    sim.setGantryTarget(targetX, targetZ);
-    sim.setClawState(STATES.IDLE);
-    stepMany(sim, 120, 1 / 120);
-
-    // Drop
-    sim.setClawState(STATES.DROPPING);
-    let reachedBottom = false;
-    for (let i = 0; i < 520; i++) {
-      const res = sim.step(1 / 120);
-      if (res.dropComplete) {
-        reachedBottom = true;
-        break;
-      }
-    }
-    assert.ok(reachedBottom, 'Claw should complete drop cleanly');
-
-    // Grab
-    sim.setClawState(STATES.GRABBING);
-    stepMany(sim, 100, 1 / 120);
-
-    // Lift
-    sim.setClawState(STATES.LIFTING);
-    let maxPrizeY = plushie.body.position.y;
-    for (let i = 0; i < 520; i++) {
-      const res = sim.step(1 / 120);
-      if (plushie.body.position.y > maxPrizeY) {
-        maxPrizeY = plushie.body.position.y;
-      }
-      if (res.liftComplete) break;
-    }
-    return {
-      maxPrizeY,
-      endPrizeY: plushie.body.position.y,
-      constraintsCount: sim.world.constraints.length,
-    };
+test('grip strength slider sets how long the prize is held after the top of the lift', () => {
+  const trial = (gripStrength) => {
+    const sim = createPhysicsWorld({ machine: getMachine('kuma'), rng: steadyPower });
+    sim.setTuning({ ...TUNING_PRESETS.standard, gripStrength });
+    stepMany(sim, 180);
+    const result = playOnce(sim, sim.getPrizes()[0]);
+    assertNoWelding(sim, `at grip ${gripStrength}`);
+    return result;
   };
+  const weak = trial(0.05);
+  const strong = trial(1.0);
+  assert.ok(weak.topLift > MIN_TOP_LIFT && strong.topLift > MIN_TOP_LIFT, `Both must lift: ${weak.topLift.toFixed(2)} / ${strong.topLift.toFixed(2)}`);
+  assert.ok(strong.heldToEnd, 'Full holding power must carry the prize all the way');
+  assert.ok(!weak.heldToEnd && weak.carried < strong.carried - 0.4, `Weak hold must slip in transit: ${weak.carried.toFixed(2)}s vs ${strong.carried.toFixed(2)}s`);
+});
 
-  const generous = runGrabTrial(0.95, 1.15, 0);
-  const brutal = runGrabTrial(0.08, 0.12, 0);
-
-  // Ensure NO extra constraints (no welding / locking prizes to claw!)
-  assert.equal(generous.constraintsCount, 3, 'World must ONLY have the 3 prong HingeConstraints (never weld prizes)');
-
-  // Generous grip on centered plushie lifts significantly higher than brutal weak slippery grip
-  assert.ok(
-    generous.maxPrizeY > 0.55,
-    `Generous centered grab should lift plushie meaningfully, got maxY=${generous.maxPrizeY.toFixed(3)}`
-  );
-  assert.ok(
-    generous.endPrizeY > brutal.endPrizeY + 0.15 || generous.maxPrizeY > brutal.maxPrizeY + 0.25,
-    `Generous grip (max=${generous.maxPrizeY.toFixed(3)}, end=${generous.endPrizeY.toFixed(3)}) must outperform brutal grip (max=${brutal.maxPrizeY.toFixed(3)}, end=${brutal.endPrizeY.toFixed(3)})`
-  );
+test('claw friction slider changes the contact friction of the tips', () => {
+  const sim = createPhysicsWorld({ catalog: [] });
+  const tipFriction = () =>
+    sim.world.contactmaterials.find((c) => c.materials.some((m) => m.name === 'claw') && c.materials.some((m) => m.name === 'plush')).friction;
+  sim.setTuning({ clawFriction: 0.2 });
+  const slick = tipFriction();
+  sim.setTuning({ clawFriction: 1.0 });
+  assert.ok(tipFriction() > slick * 4);
+  // Friction is a property of the surfaces: it must not change with the phase of the play
+  const before = tipFriction();
+  sim.setClawState(STATES.LIFTING);
+  stepMany(sim, 400);
+  sim.setClawState(STATES.RETURNING);
+  stepMany(sim, 60);
+  assert.equal(tipFriction(), before);
 });
 
 test('dropDepth slider controls how low the claw descends', () => {
   const measureDropY = (dropDepth) => {
-    const sim = createPhysicsWorld();
+    const sim = createPhysicsWorld({ catalog: [] });
     sim.setTuning({ ...TUNING_DEFAULTS, dropDepth });
-    // Move over an empty area of playfield well clear of walls and prizes
-    sim.setGantryTarget(0.72, 0.68);
+    // An empty playfield, well clear of the walls
+    sim.setGantryTarget(0.3, 0);
     sim.setClawState(STATES.IDLE);
     stepMany(sim, 120, 1 / 120);
 
@@ -181,7 +336,7 @@ test('dropping a prize into the front-left recessed chute triggers onPrizeWon an
 
   // Place a prize directly above the drop chute and let gravity drop it in
   const target = sim.getPrizes()[0];
-  target.body.position.set(CABINET.chute.centerX, 0.45, CABINET.chute.centerZ);
+  target.body.position.set(CABINET.chute.centerX, 0.65, CABINET.chute.centerZ);
   target.body.velocity.set(0, 0, 0);
   target.body.angularVelocity.set(0, 0, 0);
   target.body.wakeUp();
@@ -215,70 +370,92 @@ test('prize positions persist between turns until resetPrizes (Staff Reset) is c
   // Now call Staff Reset
   sim.resetPrizes();
   const resetBox = sim.getPrizes().find((p) => p.spec.id === 'box-mecha');
-  const mechaSpec = PRIZE_CATALOG.find((p) => p.id === 'box-mecha');
+  const mechaSpec = getMachine('mix').catalog.find((p) => p.id === 'box-mecha');
   assert.ok(Math.abs(resetBox.body.position.x - mechaSpec.spawn[0]) < 0.05, 'Staff Reset must restore prize spawn positions');
 });
 
-test('Namco Clena 4-stage voltage drop loosens grip mid-lift and presets stay monotonic (Generous > Standard > Brutal)', () => {
-  const runPresetLift = (preset, prizeId) => {
-    const sim = createPhysicsWorld();
-    sim.setTuning(preset);
-    stepMany(sim, 260, 1 / 120);
-    const p = sim.getPrizes().find((x) => x.spec.id === prizeId);
-    const startY = p.body.position.y;
-    sim.setGantryTarget(p.body.position.x, p.body.position.z);
-    stepMany(sim, 120, 1 / 120);
-    sim.setClawState(STATES.DROPPING);
-    for (let i = 0; i < 520; i++) if (sim.step(1 / 120).dropComplete) break;
-    sim.setClawState(STATES.GRABBING);
-    stepMany(sim, 90, 1 / 120);
-    const grabTorque = sim.getActiveTorqueNm();
-    const grabPhase = sim.getGripPhase();
-    sim.setClawState(STATES.LIFTING);
-    let maxY = startY;
-    let loosenedTorque = grabTorque;
-    let sawLoosenedPhase = false;
-    for (let i = 0; i < 520; i++) {
-      const r = sim.step(1 / 120);
-      if (p.body.position.y > maxY) maxY = p.body.position.y;
-      if (sim.getGripPhase() === 'LOOSENED') {
-        sawLoosenedPhase = true;
-        loosenedTorque = sim.getActiveTorqueNm();
-      }
-      if (r.liftComplete) break;
-    }
-    return {
-      maxLift: maxY - startY,
-      endLift: p.body.position.y - startY,
-      grabTorque,
-      loosenedTorque,
-      grabPhase,
-      sawLoosenedPhase,
-    };
+test('every preset lifts at full power, then holding power drops at the top (Generous > Standard > Brutal)', () => {
+  const run = (preset) => {
+    const sim = createPhysicsWorld({ machine: getMachine('kuma'), rng: steadyPower });
+    sim.setTuning(TUNING_PRESETS[preset]);
+    stepMany(sim, 180);
+    const torque = { GRAB: [], LIFT: [], TOP: [], TRANSIT: [] };
+    const order = [];
+    const result = playOnce(sim, sim.getPrizes()[0], {
+      onStep: () => {
+        const phase = sim.getGripPhase();
+        if (order.at(-1) !== phase) order.push(phase);
+        torque[phase]?.push(sim.getActiveTorqueNm());
+      },
+    });
+    return { ...result, torque, order };
   };
+  const r = { generous: run('generous'), standard: run('standard'), brutal: run('brutal') };
+  for (const [name, x] of Object.entries(r)) {
+    assert.deepEqual(x.order, ['OPEN', 'GRAB', 'LIFT', 'TOP', 'TRANSIT', 'OPEN'], `${name} phase order`);
+    assert.ok(x.topLift > MIN_TOP_LIFT, `${name} must lift the prize visibly, got ${x.topLift.toFixed(2)}`);
+    assert.ok([...x.torque.GRAB, ...x.torque.LIFT].every((t) => t === GRIP.grabTorque), `${name} must grab and lift at full power`);
+    assert.equal(x.torque.TOP[0], GRIP.grabTorque, `${name} holds full power on arrival at the top`);
+    const hold = holdTorqueFor(TUNING_PRESETS[name].gripStrength) * getMachine('kuma').holdScale;
+    assert.ok(Math.abs(x.torque.TOP.at(-1) - Math.min(hold, GRIP.grabTorque)) < 0.05, `${name} must be at holding power when leaving the top`);
+    // Medium / weak flutter around the holding power, never back to full
+    const hi = Math.max(...x.torque.TRANSIT);
+    const lo = Math.min(...x.torque.TRANSIT);
+    assert.ok(hi > lo * 1.5 && hi < GRIP.grabTorque && lo < hold && hi > hold, `${name} transit power must flutter: ${lo.toFixed(2)}..${hi.toFixed(2)}`);
+  }
+  const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+  assert.ok(mean(r.generous.torque.TRANSIT) > mean(r.standard.torque.TRANSIT) * 1.3);
+  assert.ok(mean(r.standard.torque.TRANSIT) > mean(r.brutal.torque.TRANSIT) * 1.3);
+  assert.ok(r.generous.carried > r.standard.carried && r.standard.carried >= r.brutal.carried - 0.05,
+    `Carry time must follow the presets: ${r.generous.carried.toFixed(2)} / ${r.standard.carried.toFixed(2)} / ${r.brutal.carried.toFixed(2)}`);
+});
 
-  const genShiba = runPresetLift(TUNING_PRESETS.generous, 'plush-shiba');
-  const stdShiba = runPresetLift(TUNING_PRESETS.standard, 'plush-shiba');
-  const bruShiba = runPresetLift(TUNING_PRESETS.brutal, 'plush-shiba');
+test('a payout boost carries the prize home on a decent aim, on every featured machine and with no welding', () => {
+  for (const machine of MACHINES.filter((m) => m.featuredPrizeId)) {
+    let wins = 0;
+    const aims = [[0, 0], [0.03, 0], [-0.03, 0], [0, 0.03], [0, -0.03]];
+    for (const [dx, dz] of aims) {
+      const sim = createPhysicsWorld({ machine, rng: () => 0 });
+      sim.setTuning(TUNING_PRESETS.brutal);
+      sim.setPayoutBoost(true);
+      stepMany(sim, 180);
+      const phases = [];
+      const res = playOnce(sim, sim.getPrizes()[0], {
+        dx,
+        dz,
+        onStep: () => {
+          assertNoWelding(sim, `on a boosted play (${machine.id})`);
+          if (sim.getGripPhase() === 'TRANSIT') phases.push(sim.getActiveTorqueNm());
+        },
+      });
+      assert.ok(phases.every((t) => t === GRIP.grabTorque), 'Boost must keep full power through transit');
+      if (res.won) wins++;
+    }
+    assert.ok(wins >= 4, `${machine.id}: boosted play won only ${wins}/${aims.length}`);
+  }
+});
 
-  // Verify authentic Namco Clena voltage drop (grip loosens mid-lift!)
-  assert.equal(stdShiba.grabPhase, 'GRAB');
-  assert.ok(stdShiba.sawLoosenedPhase, 'Standard lift must enter LOOSENED voltage-drop phase');
-  assert.ok(
-    stdShiba.loosenedTorque < stdShiba.grabTorque * 0.65,
-    `Standard grip must genuinely loosen mid-lift: grab=${stdShiba.grabTorque.toFixed(2)} loosened=${stdShiba.loosenedTorque.toFixed(2)}`
-  );
-
-  // Verify strict monotonic difficulty: Generous holds high, Standard is challenging (loosens!), Brutal is weakest
-  assert.ok(genShiba.endLift > 0.55, `Generous centered plushie should hold high, got ${genShiba.endLift.toFixed(2)}`);
-  assert.ok(
-    genShiba.grabTorque > stdShiba.grabTorque && stdShiba.grabTorque > bruShiba.grabTorque,
-    `Torque ordering must be Generous (${genShiba.grabTorque.toFixed(2)}) > Standard (${stdShiba.grabTorque.toFixed(2)}) > Brutal (${bruShiba.grabTorque.toFixed(2)})`
-  );
-  assert.ok(
-    stdShiba.endLift < genShiba.endLift - 0.15,
-    `Standard arcade grip (${stdShiba.endLift.toFixed(2)}) must be genuinely weaker than Generous (${genShiba.endLift.toFixed(2)})`
-  );
+test('the claw head tracks the gantry stiffly and never tilts or swings', () => {
+  const sim = createPhysicsWorld({ catalog: [] });
+  const { head } = sim.getClawBodies();
+  let x = -0.6;
+  let maxLag = 0;
+  sim.setGantryTarget(x, 0);
+  stepMany(sim, 240);
+  for (let i = 0; i < 180; i++) {
+    x += CABINET.gantry.returnSpeed / 120;
+    sim.setGantryTarget(x, 0);
+    sim.step(1 / 120);
+    maxLag = Math.max(maxLag, Math.abs(x - head.position.x));
+  }
+  let overshoot = 0;
+  for (let i = 0; i < 120; i++) {
+    sim.step(1 / 120);
+    overshoot = Math.max(overshoot, head.position.x - x);
+  }
+  assert.ok(maxLag < 0.03, `Lag while moving: ${maxLag.toFixed(3)} m`);
+  assert.ok(overshoot < 0.005, `Overshoot after stopping: ${overshoot.toFixed(4)} m`);
+  assert.ok(Math.abs(head.quaternion.w) > 0.999999, 'Head must stay level');
 });
 
 test('claw defaults to 3-prong and supports live switching between 2-prong and 3-prong HingeConstraint configurations', () => {
@@ -294,7 +471,7 @@ test('claw defaults to 3-prong and supports live switching between 2-prong and 3
   const claw2 = sim.getClawBodies();
   assert.equal(claw2.prongs.length, 2, 'Must create 2 dynamic prong bodies');
   assert.equal(claw2.hinges.length, 2, 'Must create 2 HingeConstraints');
-  assert.equal(sim.world.constraints.length, 2, 'World must have exactly 2 HingeConstraints');
+  assertNoWelding(sim, 'with 2 prongs');
 
   // Switch back to 3-prong claw
   sim.setProngCount(3);
@@ -302,7 +479,7 @@ test('claw defaults to 3-prong and supports live switching between 2-prong and 3
   const claw3 = sim.getClawBodies();
   assert.equal(claw3.prongs.length, 3, 'Must create 3 dynamic prong bodies');
   assert.equal(claw3.hinges.length, 3, 'Must create 3 HingeConstraints');
-  assert.equal(sim.world.constraints.length, 3, 'World must have exactly 3 HingeConstraints');
+  assertNoWelding(sim, 'with 3 prongs');
 
   // Open all 3 prongs cleanly and verify symmetry
   sim.setClawDesiredOpen(true);
@@ -326,7 +503,7 @@ test('claw defaults to 3-prong and supports live switching between 2-prong and 3
   }
 });
 
-test('mid-lift voltage loosening is subtle (empty prongs do NOT visibly spring open mid-air)', () => {
+test('the power drop is subtle (empty prongs do NOT visibly spring open mid-air)', () => {
   const sim = createPhysicsWorld({ catalog: [] });
   sim.setTuning(TUNING_PRESETS.standard);
   sim.setGantryTarget(0, 0);
@@ -337,25 +514,35 @@ test('mid-lift voltage loosening is subtle (empty prongs do NOT visibly spring o
   stepMany(sim, 100, 1 / 120);
   const closedBeforeLift = sim.getProngAngles().angles.slice();
 
-  // Enter LIFTING through LOOSENED voltage-drop phase with empty claw
-  sim.setClawState(STATES.LIFTING);
+  // Lift to the top and through the power drop, then on into transit, with an empty claw
   let maxOutwardFlare = 0;
-  let sawLoosened = false;
-  for (let i = 0; i < 240; i++) {
+  const seen = new Set();
+  const track = () => {
+    const phase = sim.getGripPhase();
+    seen.add(phase);
+    if (phase !== 'TOP' && phase !== 'TRANSIT') return;
+    sim.getProngAngles().angles.forEach((a, j) => {
+      maxOutwardFlare = Math.max(maxOutwardFlare, a - closedBeforeLift[j]);
+    });
+  };
+  sim.setClawState(STATES.LIFTING);
+  for (let i = 0; i < 700; i++) {
+    const r = sim.step(1 / 120);
+    track();
+    if (r.liftComplete) break;
+  }
+  const weakest = sim.getActiveTorqueNm();
+  sim.setClawState(STATES.RETURNING);
+  for (let i = 0; i < 120; i++) {
     sim.step(1 / 120);
-    if (sim.getGripPhase() === 'LOOSENED') {
-      sawLoosened = true;
-      const cur = sim.getProngAngles().angles;
-      for (let j = 0; j < cur.length; j++) {
-        maxOutwardFlare = Math.max(maxOutwardFlare, cur[j] - closedBeforeLift[j]);
-      }
-    }
+    track();
   }
 
-  assert.ok(sawLoosened, 'Empty lift must still pass through LOOSENED phase');
+  assert.ok(seen.has('TOP') && seen.has('TRANSIT'), 'Empty lift must still pass through the power drop');
+  assert.ok(weakest < GRIP.grabTorque * 0.5, `Power must have dropped by the end of TOP, got ${weakest.toFixed(2)}`);
   assert.ok(
     maxOutwardFlare < 0.08,
-    `Empty prongs must NOT visibly pop/spring open during LOOSENED phase, got flare=${maxOutwardFlare.toFixed(3)} rad`
+    `Empty prongs must NOT visibly pop/spring open after the power drop, got flare=${maxOutwardFlare.toFixed(3)} rad`
   );
 });
 
@@ -363,8 +550,8 @@ test('plushies land with soft cotton-stuffed damping instead of rubber-ball boun
   const shibaSpec = PRIZE_CATALOG.find((p) => p.id === 'plush-shiba');
   const sim = createPhysicsWorld({ catalog: [shibaSpec] });
   const shiba = sim.getPrizes()[0];
-  // Drop shiba cleanly from height 0.95m onto flat playfield floor
-  shiba.body.position.set(0.2, 0.95, 0.1);
+  // Drop shiba cleanly from height 1.0m onto flat playfield floor
+  shiba.body.position.set(0.45, 1.0, 0);
   shiba.body.velocity.set(0, 0, 0);
   shiba.body.angularVelocity.set(0, 0, 0);
   shiba.body.quaternion.set(0, 0, 0, 1);
@@ -375,7 +562,7 @@ test('plushies land with soft cotton-stuffed damping instead of rubber-ball boun
     sim.step(1 / 120);
     const y = shiba.body.position.y;
     const vy = shiba.body.velocity.y;
-    if (!hitFloor && y < 0.24) {
+    if (!hitFloor && y < 0.36) {
       hitFloor = true;
     }
     if (hitFloor && vy > maxReboundVy) {
@@ -391,7 +578,7 @@ test('plushies land with soft cotton-stuffed damping instead of rubber-ball boun
 });
 
 test('each plushie has a distinct physical shapeVariant and collider footprint', () => {
-  const sim = createPhysicsWorld();
+  const sim = createPhysicsWorld({ catalog: PRIZE_CATALOG });
   const plushies = sim.getPrizes().filter((p) => p.spec.type === 'plushie');
   assert.equal(plushies.length, 5, 'Should have 5 distinct plushies');
 
@@ -412,4 +599,165 @@ test('each plushie has a distinct physical shapeVariant and collider footprint',
     signatures.size >= 4,
     `Plushie collider geometries should differ materially across species, got signatures: ${[...signatures].join(' | ')}`
   );
+});
+
+// --- Plushies ---
+
+test('plush bodies sit on their centre of mass with inertia taken from their real shape', () => {
+  const sim = createPhysicsWorld({ catalog: PRIZE_CATALOG });
+  for (const p of sim.getPrizes().filter((x) => x.spec.type === 'plushie')) {
+    const shape = getPlushShape(p.spec);
+    p.body.shapes.forEach((s, i) => {
+      const o = p.body.shapeOffsets[i];
+      [...shape.core, ...shape.support][i].p.forEach((v, k) => assert.ok(Math.abs(v - shape.com[k] - o.toArray()[k]) < 1e-9, `${p.spec.id} collider ${i} is offset from the model`));
+    });
+    assert.deepEqual(p.parts.map((x) => x.key), shape.parts.map((x) => x.key));
+    const total = p.body.mass + p.parts.reduce((m, x) => m + x.body.mass, 0);
+    assert.ok(Math.abs(total - p.spec.mass) < 1e-9, `${p.spec.id} limbs must not add mass`);
+    // Radius of gyration must be plausible for a body this size
+    for (const axis of ['x', 'y', 'z']) {
+      const k = Math.sqrt(p.body.inertia[axis] / p.body.mass);
+      assert.ok(k > p.spec.radius * 0.5 && k < p.spec.radius * 2, `${p.spec.id} gyration radius ${axis}=${k.toFixed(3)}`);
+    }
+  }
+  const shiba = sim.getPrizes().find((p) => p.spec.id === 'plush-shiba').body.inertia;
+  assert.ok(shiba.x < shiba.y * 0.7, 'A long pillow must roll about its length more easily than it turns end over end');
+});
+
+test('floppy limbs stay attached and in range, ignore their own torso, and settle without jitter', () => {
+  for (const id of ['kuma', 'usagi', 'penguin']) {
+    const sim = createPhysicsWorld({ machine: getMachine(id) });
+    const prize = sim.getPrizes()[0];
+    assert.equal(prize.parts.length, 2, `${id} should have two limbs`);
+    const own = new Set(prize.parts.map((x) => x.body));
+    const joints = prize.parts.map((x) => ({ limb: x.body, pivot: sim.world.constraints.find((c) => c.bodyB === x.body) }));
+    let maxGap = 0;
+    let maxBend = 0;
+    const inspect = () => {
+      for (const { limb, pivot } of joints) {
+        maxGap = Math.max(maxGap, prize.body.pointToWorldFrame(pivot.pivotA).distanceTo(limb.position));
+        const rel = prize.body.quaternion.inverse().mult(limb.quaternion);
+        maxBend = Math.max(maxBend, 2 * Math.acos(Math.min(1, Math.abs(rel.w))));
+        assert.ok(Number.isFinite(limb.position.y));
+      }
+      for (const c of sim.world.contacts) {
+        assert.ok(!((own.has(c.bi) && c.bj === prize.body) || (own.has(c.bj) && c.bi === prize.body)), `${id} limb collides with its own torso`);
+      }
+    };
+    // Rough treatment: a spinning fall, then a full grab and carry
+    prize.body.position.y = 1.0;
+    prize.body.angularVelocity.set(6, 3, -5);
+    for (let i = 0; i < 360; i++) {
+      sim.step(1 / 120);
+      if (i > 0) inspect();
+    }
+    let maxSpeed = 0;
+    for (let i = 0; i < 120; i++) {
+      sim.step(1 / 120);
+      for (const { limb } of joints) maxSpeed = Math.max(maxSpeed, limb.angularVelocity.length());
+    }
+    assert.ok(maxSpeed < 0.15, `${id} limbs must come to rest, got ${maxSpeed.toFixed(3)} rad/s`);
+    sim.setPayoutBoost(true);
+    playOnce(sim, prize, { onStep: () => !prize.won && inspect() });
+    assert.ok(maxGap < 0.04, `${id} limb came off its joint by ${maxGap.toFixed(3)} m`);
+    const limit = Math.max(...getPlushShape(prize.spec).parts.map((x) => x.maxAngle));
+    assert.ok(maxBend < limit + 0.35, `${id} limb bent ${maxBend.toFixed(2)} rad, limit ${limit}`);
+  }
+});
+
+test('a prize dropped at the chute in any orientation is not left hanging on the open claw', () => {
+  let seed = 7;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const machine of MACHINES.filter((m) => m.featuredPrizeId)) {
+    const sim = createPhysicsWorld({ machine });
+    const home = CABINET.gantry;
+    for (let n = 0; n < 6; n++) {
+      sim.resetPrizes();
+      sim.setGantryTarget(home.homeX, home.homeZ);
+      sim.setClawState(STATES.RETURNING);
+      stepMany(sim, 60);
+      const { body } = sim.getPrizes()[0];
+      // Falls from just under the claw, as it does when the arms let go
+      body.position.set(home.homeX, 0.78, home.homeZ);
+      body.quaternion.set(rand() - 0.5, rand() - 0.5, rand() - 0.5, rand() - 0.5);
+      body.quaternion.normalize();
+      sim.setClawState(STATES.RELEASING);
+      stepMany(sim, 110);
+      sim.setClawState(STATES.IDLE);
+      stepMany(sim, 400);
+      const left = sim.getPrizes()[0];
+      assert.ok(!left || left.body.position.y < 0.7, `${machine.id} #${n} hangs at y=${left?.body.position.y.toFixed(2)}`);
+      for (const limb of left?.parts ?? []) {
+        const { x, z } = limb.body.position;
+        assert.ok(Math.abs(x) < CABINET.halfW && Math.abs(z) < CABINET.halfD, `${machine.id} limb went through the glass`);
+      }
+    }
+  }
+});
+
+test('winning a prize removes its limb bodies and joints as well', () => {
+  const sim = createPhysicsWorld({ machine: getMachine('kuma') });
+  const cleanBodies = createPhysicsWorld({ catalog: [] }).world.bodies.length;
+  const prize = sim.getPrizes()[0];
+  prize.body.position.set(CABINET.chute.centerX, 0.65, CABINET.chute.centerZ);
+  let won = 0;
+  for (let i = 0; i < 240; i++) won += sim.step(1 / 120).wonPrizes.length;
+  assert.equal(won, 1);
+  assert.equal(sim.getPrizes().length, 0);
+  assert.equal(sim.world.bodies.length, cleanBodies, 'No prize body may be left behind');
+  assert.equal(sim.world.constraints.length, 3, 'Only the prong hinges remain');
+});
+
+// --- Machines ---
+
+test('every machine settles calmly, within reach of the claw and out of the chute', () => {
+  for (const machine of MACHINES) {
+    let won = 0;
+    const sim = createPhysicsWorld({ machine, onPrizeWon: () => won++ });
+    const start = sim.getPrizes().map((p) => p.body.position.clone());
+    stepMany(sim, 240);
+    const rest = sim.getPrizes().map((p) => p.body.position.clone());
+    stepMany(sim, 600);
+    assert.equal(won, 0, `${machine.id} must not give a prize away`);
+    assert.equal(sim.getPrizes().length, machine.catalog.length);
+    if (!machine.featuredPrizeId) continue;
+    const p = sim.getPrizes()[0].body;
+    assert.equal(sim.getPrizes()[0].spec.id, machine.featuredPrizeId);
+    assert.ok(p.position.distanceTo(rest[0]) < 0.005, `${machine.id} prize keeps creeping`);
+    assert.ok(p.velocity.length() < 0.01 && p.angularVelocity.length() < 0.02, `${machine.id} prize is not at rest`);
+    assert.ok(rest[0].distanceTo(start[0]) < 0.08, `${machine.id} prize must spawn close to its resting pose`);
+    const g = CABINET.gantry;
+    assert.ok(p.position.x > g.homeX && p.position.x < g.maxX && p.position.z > g.minZ && p.position.z < g.homeZ, `${machine.id} prize is out of reach`);
+  }
+});
+
+test('machine switching restores each machine as it was left, limbs included', () => {
+  const sim = createPhysicsWorld({ machine: getMachine('usagi') });
+  stepMany(sim, 120);
+  const moved = sim.getPrizes()[0];
+  moved.body.position.x += 0.12;
+  stepMany(sim, 240);
+  const pose = (p) => [p.body, ...p.parts.map((x) => x.body)].flatMap((b) => [...b.position.toArray(), ...b.quaternion.toArray()]);
+  const left = pose(moved);
+
+  sim.loadMachine(getMachine('kaeru'));
+  assert.deepEqual(sim.getPrizes().map((p) => p.spec.id), ['plush-frog']);
+  assert.equal(sim.world.constraints.length, 3, 'The bunny joints must be gone');
+  stepMany(sim, 120);
+
+  sim.loadMachine(getMachine('usagi'));
+  assert.equal(sim.getPrizes().length, 1);
+  pose(sim.getPrizes()[0]).forEach((v, i) => assert.ok(Math.abs(v - left[i]) < 0.005, `Pose component ${i}: ${v} vs ${left[i]}`));
+
+  sim.resetPrizes();
+  const spawn = getMachine('usagi').catalog[0].spawn;
+  assert.ok(Math.abs(sim.getPrizes()[0].body.position.x - spawn[0]) < 1e-9, 'Reset puts the current machine back to its spawn');
+
+  // An emptied machine is restocked when the player returns
+  sim.getPrizes()[0].body.position.set(CABINET.chute.centerX, 0.65, CABINET.chute.centerZ);
+  stepMany(sim, 240);
+  assert.equal(sim.getPrizes().length, 0);
+  sim.loadMachine(getMachine('kaeru'));
+  sim.loadMachine(getMachine('usagi'));
+  assert.equal(sim.getPrizes().length, 1);
 });

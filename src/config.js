@@ -1,10 +1,10 @@
-// Shared spatial layout, physics defaults, operator presets, and Namco stacked BIG plushie catalog
+// Shared spatial layout, physics defaults, operator presets, and stacked BIG plushie catalog
 
 export const CABINET = {
   // Interior playfield bounds (meters-like scale)
   width: 2.4,         // X: [-1.2, +1.2]
   depth: 1.8,         // Z: [-0.9, +0.9] (+0.9 = front glass, -0.9 = back wall)
-  height: 2.1,        // Y: [0.0, 2.1]
+  height: 2.22,       // Y: [0.0, 2.22]
   halfW: 1.2,
   halfD: 0.9,
   floorY: 0.0,
@@ -13,35 +13,65 @@ export const CABINET = {
   // Front-left recessed drop chute
   chute: {
     minX: -1.2,
-    maxX: -0.45,
-    minZ: 0.15,
+    maxX: -0.1,
+    minZ: -0.25,
     maxZ: 0.9,
-    centerX: -0.825,
-    centerZ: 0.525,
+    centerX: -0.65,
+    centerZ: 0.325,
     depth: 0.85,          // pit floor at Y = -0.85
-    barrierHeight: 0.145, // clear acrylic retaining lip height above floor
+    barrierHeight: 0.18,  // clear acrylic retaining lip height above floor
     barrierThickness: 0.032,
-    sensorY: -0.22,       // prize center Y below this inside chute X/Z triggers WIN
+    sensorY: -0.05,       // prize center Y below this inside chute X/Z triggers WIN
   },
 
+  // Ramp along the left wall behind the chute, from the wall (high edge) down to the bed.
+  // It keeps prizes from settling left of the claw's reach.
+  leftRamp: { width: 0.38, angle: 0.6 },
+  // The same along the whole back wall
+  backRamp: { width: 0.34, angle: 0.5 },
+
   // Flat playfield bed covered in translucent pearl cushion balls around the front-left drop chute
-  // (authentic Tokyo UFO Catcher Triple / Namco plushie cushion-ball setup!)
+  // (authentic Tokyo arcade plushie cushion-ball setup!)
   mound: null,
 
-  // Overhead gantry rails & deliberate, authentic Japanese UFO Catcher claw speeds
+  // Overhead gantry rails & deliberate, authentic Japanese claw speeds
   gantry: {
-    railY: 1.94,
-    homeX: -0.74,
-    maxX: 0.86,
-    homeZ: 0.52,
-    minZ: -0.64,
+    railY: 2.06,
+    homeX: -0.63,
+    maxX: 0.62,
+    homeZ: 0.34,
+    minZ: -0.28,
     speedX: 0.56,
-    speedZ: 0.54,
+    speedZ: 0.42,
     returnSpeed: 0.66,
-    topHeadY: 1.58,
+    topHeadY: 1.72,
+    minHeadY: 0.82,     // head height of the deepest drop
     dropSpeed: 0.62,
     liftSpeed: 0.46,
   },
+};
+
+// Claw shape in metres, shared by the colliders and the renderer.
+// Slender curved arms with a downward sloping rubber tip. The slope matters: a flat tip would self-lock
+// like ice tongs, and the prize could never slide out when the holding power drops.
+const CLAW_SCALE = 1.4;
+const k = (v) => v * CLAW_SCALE;
+export const CLAW_GEOM = {
+  headRadius: k(0.14),
+  headHeight: k(0.125),
+  pivotOffsetX: k(0.092),
+  pivotOffsetY: k(-0.04),
+  prongPivotLocalY: k(0.23),
+  prongDepthZ: k(0.095),
+  openAngle: 0.56,
+  closedAngle: -0.25,
+  // Segments in prong-local coords (+X outward, +Y up)
+  segments: [
+    // Upper blade, lower blade, rubber tip sleeve (sloping down 53 degrees)
+    { cx: k(0.098), cy: k(0.125), hx: k(0.014), hy: k(0.148), hz: k(0.032), rotZ: 0.76 },
+    { cx: k(0.160), cy: k(-0.095), hx: k(0.014), hy: k(0.130), hz: k(0.034), rotZ: -0.32 },
+    { cx: k(0.104), cy: k(-0.246), hx: k(0.022), hy: k(0.036), hz: k(0.044), rotZ: -0.92 },
+  ],
 };
 
 export const STATES = Object.freeze({
@@ -68,32 +98,32 @@ export const ECONOMY_DEFAULTS = {
   storageKey: 'ufo_catcher_dx_save_v1',
 };
 
-// Operator tuning defaults — calibrated to authentic Japanese Namco Clena voltage-drop grip!
+// Operator tuning defaults — calibrated to authentic Japanese arcade voltage-drop grip!
 export const TUNING_DEFAULTS = {
-  gripStrength: 0.23,   // 0.02 (brutal weak) -> 1.0 (generous strong)
-  clawFriction: 0.44,   // 0.15 (slippery) -> 1.5 (high grip rubber)
-  dropDepth: 0.84,      // 0.0 (shallow) -> 1.0 (full floor sweep)
-  prongCount: 3,        // 3 (SEGA UFO Catcher Triple default) or 2 (classic 2-prong)
+  gripStrength: 0.23,   // holding power after the top of the lift: 0.02 (almost none) -> 1.0 (never lets go)
+  clawFriction: 0.33,   // friction coefficient of the tips: 0.15 (slippery) -> 1.5 (sticky rubber)
+  dropDepth: 0.95,      // 0.0 (shallow) -> 1.0 (full floor sweep)
+  prongCount: 3,        // 3 (3-prong default) or 2 (classic 2-prong)
 };
 
 export const TUNING_PRESETS = {
   generous: {
     label: 'Generous',
-    gripStrength: 0.88,
-    clawFriction: 1.10,
-    dropDepth: 0.92,
+    gripStrength: 0.34,
+    clawFriction: 0.37,
+    dropDepth: 1.0,
   },
   standard: {
     label: 'Standard Arcade',
     gripStrength: 0.23,
-    clawFriction: 0.44,
-    dropDepth: 0.84,
+    clawFriction: 0.33,
+    dropDepth: 0.95,
   },
   brutal: {
     label: 'Brutal JP Arcade',
-    gripStrength: 0.16,
-    clawFriction: 0.28,
-    dropDepth: 0.64,
+    gripStrength: 0.12,
+    clawFriction: 0.29,
+    dropDepth: 0.95,
   },
 };
 
@@ -111,17 +141,17 @@ export const PRIZE_CATALOG = [
     rarity: 'Common',
     color: '#c68b59',
     accent: '#f5e6cc',
-    mass: 0.68,
+    mass: 0.76,
     friction: 0.88,
     restitution: 0.04,
-    radius: 0.175,
+    radius: 0.305,
     // Lounging horizontally right beside the acrylic chute lip!
-    spawn: [-0.04, 0.24, 0.42],
+    spawn: [0.45, 0.32, 0.0],
     spawnYaw: 0.32,
   },
   {
     id: 'plush-frog',
-    name: 'BIG Matcha Keroppi',
+    name: 'BIG Matcha Kaeru',
     jpName: 'まっちゃガエル もちクッション',
     type: 'plushie',
     species: 'frog',
@@ -129,11 +159,11 @@ export const PRIZE_CATALOG = [
     rarity: 'Common',
     color: '#4ead6b',
     accent: '#e2f5e6',
-    mass: 0.74,
+    mass: 0.80,
     friction: 0.90,
     restitution: 0.04,
-    radius: 0.165,
-    spawn: [-0.74, 0.24, -0.26],
+    radius: 0.29,
+    spawn: [0.45, 0.34, 0.0],
     spawnYaw: -0.22,
   },
   {
@@ -146,11 +176,11 @@ export const PRIZE_CATALOG = [
     rarity: 'Rare',
     color: '#e88da3',
     accent: '#fff1f4',
-    mass: 0.64,
+    mass: 0.72,
     friction: 0.88,
     restitution: 0.04,
-    radius: 0.175,
-    spawn: [0.06, 0.26, -0.24],
+    radius: 0.35,
+    spawn: [0.45, 0.3, 0.0],
     spawnYaw: 0.28,
     spawnTiltZ: 0.06,
   },
@@ -164,11 +194,11 @@ export const PRIZE_CATALOG = [
     rarity: 'Common',
     color: '#5b9bd5',
     accent: '#eef4fa',
-    mass: 0.66,
+    mass: 0.76,
     friction: 0.88,
     restitution: 0.04,
-    radius: 0.195,
-    spawn: [0.58, 0.26, 0.20],
+    radius: 0.332,
+    spawn: [0.45, 0.55, 0.0],
     spawnYaw: -0.45,
     spawnTiltZ: -0.16,
   },
@@ -182,11 +212,11 @@ export const PRIZE_CATALOG = [
     rarity: 'Rare',
     color: '#b87a4b',
     accent: '#f5e4c8',
-    mass: 0.70,
+    mass: 0.80,
     friction: 0.92,
     restitution: 0.04,
-    radius: 0.185,
-    spawn: [0.30, 0.62, -0.04],
+    radius: 0.325,
+    spawn: [0.62, 0.54, -0.2],
     spawnYaw: 0.15,
     spawnTiltZ: 0.12,
   },
@@ -203,9 +233,9 @@ export const PRIZE_CATALOG = [
     mass: 0.62,
     friction: 0.50,
     restitution: 0.12,
-    dims: [0.34, 0.24, 0.22],
-    comOffset: [0.065, -0.02, 0.02],
-    spawn: [0.76, 0.20, 0.56],
+    dims: [0.56, 0.4, 0.36],
+    comOffset: [0.105, -0.03, 0.03],
+    spawn: [0.3, 0.24, 0.55],
     spawnYaw: -0.24,
   },
   {
@@ -219,9 +249,9 @@ export const PRIZE_CATALOG = [
     mass: 0.60,
     friction: 0.50,
     restitution: 0.12,
-    dims: [0.33, 0.24, 0.21],
-    comOffset: [-0.06, -0.02, -0.02],
-    spawn: [0.84, 0.22, -0.06],
+    dims: [0.54, 0.4, 0.34],
+    comOffset: [-0.1, -0.03, -0.03],
+    spawn: [0.12, 0.24, -0.35],
     spawnYaw: -0.40,
   },
 
@@ -234,11 +264,11 @@ export const PRIZE_CATALOG = [
     rarity: 'Common',
     color: '#06b6d4',
     accent: '#f8fafc',
-    mass: 0.38,
+    mass: 0.45,
     friction: 0.16,
     restitution: 0.42,
-    radius: 0.145,
-    spawn: [0.28, 0.18, 0.64],
+    radius: 0.23,
+    spawn: [0.85, 0.24, 0.45],
     spawnYaw: 0,
   },
   {
@@ -249,11 +279,11 @@ export const PRIZE_CATALOG = [
     rarity: 'Common',
     color: '#e879f9',
     accent: '#fef9c3',
-    mass: 0.38,
+    mass: 0.45,
     friction: 0.16,
     restitution: 0.42,
-    radius: 0.145,
-    spawn: [-0.42, 0.18, -0.54],
+    radius: 0.23,
+    spawn: [-0.5, 0.24, -0.5],
     spawnYaw: 0.6,
   },
 
@@ -266,11 +296,11 @@ export const PRIZE_CATALOG = [
     rarity: 'Ultra Rare',
     color: '#fbbf24',
     accent: '#fffbeb',
-    mass: 0.82,
+    mass: 0.90,
     friction: 0.54,
     restitution: 0.18,
-    radius: 0.21,
-    spawn: [0.68, 0.28, -0.52],
+    radius: 0.36,
+    spawn: [0.45, 0.42, 0.0],
     spawnYaw: -0.52,
   },
 ];

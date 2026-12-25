@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+const html = read('index.html');
+const imports = JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports;
+const sources = fs.readdirSync(path.join(ROOT, 'src'), { recursive: true })
+  .map((f) => `./src/${f.split(path.sep).join('/')}`)
+  .filter((f) => f.endsWith('.js'))
+  .sort();
+const local = Object.entries(imports).filter(([, to]) => !to.startsWith('https://'));
+const mainVersion = html.match(/src="\.\/main\.js\?v=([^"]+)"/)?.[1];
+
+test('the import map lists every module under src', () => {
+  assert.deepEqual(local.map(([from]) => from).sort(), sources);
+});
+
+test('modules, main.js and style.css carry one version', () => {
+  assert.ok(mainVersion);
+  assert.equal(html.match(/href="\.\/style\.css\?v=([^"]+)"/)?.[1], mainVersion);
+  for (const [from, to] of local) assert.equal(to, `${from}?v=${mainVersion}`);
+});
+
+test('paths stay relative, so the site works under a subpath', () => {
+  for (const [, url] of html.matchAll(/(?:src|href)="([^"#]+)"/g)) {
+    assert.ok(url.startsWith('./') || url.startsWith('data:'), url);
+  }
+});
+
+test('module imports are relative, unversioned and mapped', () => {
+  for (const file of ['./main.js', ...sources]) {
+    const specifiers = [...read(file).matchAll(/(?:\bfrom\s+|\bimport\s*\(?\s*)['"]([^'"]+)['"]/g)];
+    for (const [, spec] of specifiers) {
+      if (spec in imports && !spec.startsWith('.')) continue;
+      assert.match(spec, /^\.{1,2}\/[^?]+\.js$/, `${file} imports ${spec}`);
+      const target = `./${path.posix.join(path.posix.dirname(file), spec)}`;
+      assert.ok(target in imports, `${file} imports unmapped ${target}`);
+    }
+  }
+});

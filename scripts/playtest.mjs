@@ -1,3 +1,8 @@
+// End-to-end playtest in a real browser.
+// Usage: node scripts/playtest.mjs [desktop] [se]   (default: both)
+// Env: SHOTS_DIR (default playtest-shots).
+// Game time is driven through window.__GAME__.advance, so slow software rendering does not matter.
+import { getMachine } from '../src/machines.js';
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -6,7 +11,7 @@ import { chromium } from 'playwright';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
-const SHOTS_DIR = path.join(ROOT, 'playtest-shots');
+const SHOTS_DIR = process.env.SHOTS_DIR || path.join(ROOT, 'playtest-shots');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -18,7 +23,14 @@ const MIME = {
   '.svg': 'image/svg+xml',
 };
 
-function startStaticServer() {
+const VIEWPORTS = {
+  desktop: { viewport: { width: 1180, height: 740 } },
+  se: { viewport: { width: 375, height: 667 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
+};
+
+const GANTRY = { homeX: -0.74, homeZ: 0.52, speedX: 0.56, speedZ: 0.54 };
+
+export function startStaticServer() {
   return new Promise((resolve) => {
     const server = http.createServer(async (req, res) => {
       try {
@@ -30,9 +42,14 @@ function startStaticServer() {
           res.end('Forbidden');
           return;
         }
+        // the page declares no icon; the browser asks for one anyway
+        if (relPath === 'favicon.ico') {
+          res.writeHead(204);
+          res.end();
+          return;
+        }
         const data = await fs.readFile(fullPath);
-        const ext = path.extname(fullPath);
-        res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
+        res.writeHead(200, { 'Content-Type': MIME[path.extname(fullPath)] || 'application/octet-stream' });
         res.end(data);
       } catch {
         res.writeHead(404);
@@ -40,276 +57,279 @@ function startStaticServer() {
       }
     });
     server.listen(0, '127.0.0.1', () => {
-      const addr = server.address();
-      resolve({ server, url: `http://127.0.0.1:${addr.port}` });
+      resolve({ server, url: `http://127.0.0.1:${server.address().port}` });
     });
   });
 }
 
-async function waitForState(page, targetStates, timeoutMs = 15000) {
-  const allowed = Array.isArray(targetStates) ? targetStates : [targetStates];
-  const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
-    const st = await page.evaluate(() => window.__GAME__?.getState());
-    if (allowed.includes(st)) return st;
-    await page.waitForTimeout(80);
-  }
-  const actual = await page.evaluate(() => window.__GAME__?.getState());
-  throw new Error(`Timed out waiting for states [${allowed.join(', ')}], stuck at ${actual}`);
-}
-
-async function playTurnTargeting(page, targetX, targetZ, { shotPrefix = null } = {}) {
-  await waitForState(page, 'IDLE', 12000);
-  const startGantry = await page.evaluate(() => window.__GAME__.getGantryTarget());
-  const dx = Math.max(0.05, targetX - startGantry.x);
-  const dz = Math.max(0.05, startGantry.z - targetZ);
-
-  // Press and hold D until gantry.x reaches targetX
-  await page.keyboard.down('KeyD');
-  const startXTime = Date.now();
-  while (Date.now() - startXTime < 12000) {
-    const cur = await page.evaluate(() => ({
-      st: window.__GAME__.getState(),
-      g: window.__GAME__.getGantryTarget(),
-    }));
-    if (cur.st !== 'MOVING_X' || cur.g.x >= targetX) break;
-    await page.waitForTimeout(25);
-  }
-  await page.keyboard.up('KeyD');
-  await waitForState(page, 'WAIT_Z', 4000);
-
-  // Verify no-undo: pressing D again during WAIT_Z must NOT change X or state
-  const lockedX = await page.evaluate(() => window.__GAME__.getGantryTarget().x);
-  await page.keyboard.down('KeyD');
-  await page.waitForTimeout(180);
-  await page.keyboard.up('KeyD');
-  const afterUndoAttempt = await page.evaluate(() => ({
-    st: window.__GAME__.getState(),
-    x: window.__GAME__.getGantryTarget().x,
-  }));
-
-  // Switch to SIDE view to align Z like a real player
-  await page.keyboard.press('Space');
-  await page.waitForTimeout(700);
-
-  // Press and hold W until gantry.z reaches targetZ
-  await page.keyboard.down('KeyW');
-  const startZTime = Date.now();
-  while (Date.now() - startZTime < 12000) {
-    const cur = await page.evaluate(() => ({
-      st: window.__GAME__.getState(),
-      g: window.__GAME__.getGantryTarget(),
-    }));
-    if (cur.st !== 'MOVING_Z' || cur.g.z <= targetZ) break;
-    await page.waitForTimeout(25);
-  }
-  await page.keyboard.up('KeyW');
-  await waitForState(page, ['DROPPING', 'GRABBING'], 4000);
-
-  if (shotPrefix) {
-    await page.waitForTimeout(550);
-    await page.screenshot({ path: path.join(SHOTS_DIR, `${shotPrefix}-dropping-side.png`) });
-  }
-
-  // Toggle back to FRONT view to watch grab & lift
-  await page.keyboard.press('KeyV');
-  await waitForState(page, ['GRABBING', 'LIFTING', 'RETURNING'], 45000);
-  await page.waitForTimeout(550);
-
-  if (shotPrefix) {
-    await page.screenshot({ path: path.join(SHOTS_DIR, `${shotPrefix}-lifting-front.png`) });
-  }
-
-  // Track state progression until IDLE
-  const statesSeen = new Set(['MOVING_X', 'WAIT_Z', 'MOVING_Z']);
-  let winShotTaken = false;
-  let winBannerSeen = false;
-  const cycleStart = Date.now();
-  while (Date.now() - cycleStart < 75000) {
-    const snap = await page.evaluate(() => ({
-      st: window.__GAME__.getState(),
-      celebrating: window.__GAME__.isCelebrating(),
-      bannerVisible: !document.getElementById('win-banner')?.hidden,
-      eco: window.__GAME__.getEconomy(),
-    }));
-    statesSeen.add(snap.st);
-    if (snap.bannerVisible) winBannerSeen = true;
-    if ((snap.bannerVisible || snap.celebrating) && !winShotTaken && shotPrefix) {
-      await page.screenshot({ path: path.join(SHOTS_DIR, '05-win-celebration.png') });
-      winShotTaken = true;
-    }
-    if (snap.st === 'IDLE') break;
-    await page.waitForTimeout(80);
-  }
-
-  return {
-    dx,
-    dz,
-    noUndoVerified: afterUndoAttempt.st === 'WAIT_Z' && Math.abs(afterUndoAttempt.x - lockedX) < 0.001,
-    statesSeen: [...statesSeen],
-    winShotTaken,
-    winBannerSeen,
-  };
-}
-
-async function runPlaytest() {
-  await fs.mkdir(SHOTS_DIR, { recursive: true });
-  const { server, url } = await startStaticServer();
-  const errors = [];
-
-  const browser = await chromium.launch({
-    headless: true,
-    args: [
-      '--use-gl=angle',
-      '--use-angle=swiftshader',
-      '--enable-webgl',
-      '--ignore-gpu-blocklist',
-      '--no-sandbox',
-    ],
-  });
-
+export async function launchBrowser() {
+  const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--no-sandbox'];
   try {
-    const context = await browser.newContext({ viewport: { width: 1180, height: 740 } });
-    const page = await context.newPage();
+    return await chromium.launch({ headless: true, args });
+  } catch {
+    return chromium.launch({ headless: true, args, executablePath: '/opt/pw-browsers/chromium' });
+  }
+}
 
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
+export async function openGame(browser, url, kind, errors) {
+  const context = await browser.newContext(VIEWPORTS[kind]);
+  const page = await context.newPage();
+  page.setDefaultTimeout(60000);
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') errors.push(`${kind} console.error: ${msg.text()}`);
+  });
+  page.on('pageerror', (err) => errors.push(`${kind} pageerror: ${err.message}`));
+  await page.goto(url, { waitUntil: 'networkidle', timeout: 60000 });
+  await page.waitForFunction(() => Boolean(window.__GAME__), undefined, { timeout: 60000 });
+  await page.evaluate(() => {
+    window.__GAME__.setManualClock(true);
+    window.__GAME__.advance(1.5);
+  });
+  return { page, context, touch: Boolean(VIEWPORTS[kind].hasTouch) };
+}
+
+const game = (page, fn, arg) => page.evaluate(fn, arg);
+export const advance = (page, seconds, draw = false) =>
+  game(page, ([s, d]) => window.__GAME__.advance(s, d), [seconds, draw]);
+export const state = (page) => game(page, () => window.__GAME__.getState());
+export const bannerOpen = (page) => game(page, () => !document.getElementById('win-banner').hidden);
+export const toastText = (page) =>
+  game(page, () => {
+    const el = document.getElementById('arcade-toast');
+    return el.hidden ? '' : el.textContent;
+  });
+
+// Press or release one of the two cabinet buttons the way a player would
+export async function button(ctx, id, down) {
+  const { page, touch } = ctx;
+  const box = await page.locator(id).boundingBox();
+  const x = box.x + box.width / 2;
+  const y = box.y + Math.min(box.height / 2, 36);
+  if (touch) {
+    ctx.cdp ??= await page.context().newCDPSession(page);
+    await ctx.cdp.send('Input.dispatchTouchEvent', {
+      type: down ? 'touchStart' : 'touchEnd',
+      touchPoints: down ? [{ x, y }] : [],
     });
-    page.on('pageerror', (err) => {
-      errors.push(`pageerror: ${err.message}`);
-    });
+  } else {
+    await page.mouse.move(x, y);
+    await (down ? page.mouse.down() : page.mouse.up());
+  }
+}
 
-    await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 });
-    await page.waitForFunction(() => Boolean(window.__GAME__), { timeout: 15000 });
-    // Let physics settle & WebGL render crisp frames
-    await page.waitForTimeout(1500);
+/** Drive the claw to (x, z) with the two buttons; the claw starts dropping on return. */
+export async function aim(ctx, x, z, onPhase = async () => {}) {
+  const { page } = ctx;
+  await button(ctx, '#btn-move-x', true);
+  await advance(page, Math.max(0.05, (x - GANTRY.homeX) / GANTRY.speedX), true);
+  await onPhase('aim-x');
+  await button(ctx, '#btn-move-x', false);
+  await advance(page, 0.05, true);
+  await onPhase('wait-z');
+  await button(ctx, '#btn-move-z', true);
+  await advance(page, Math.max(0.05, (GANTRY.homeZ - z) / GANTRY.speedZ), true);
+  await onPhase('aim-z');
+  await button(ctx, '#btn-move-z', false);
+  await advance(page, 0.02, true);
+}
 
-    // 1) Initial Front View screenshot + checks
-    const initial = await page.evaluate(() => ({
+/** Run until the claw is home, calling onState once for every state reached. */
+export async function finishTurn(page, onState = async () => {}) {
+  const seen = [];
+  let banner = false;
+  for (let i = 0; i < 400; i++) {
+    const st = await state(page);
+    if (seen.at(-1) !== st) {
+      seen.push(st);
+      await onState(st);
+    }
+    banner ||= await bannerOpen(page);
+    if (st === 'IDLE') break;
+    await advance(page, 0.25);
+  }
+  return { seen, banner };
+}
+
+const prizes = (page) => game(page, () => window.__GAME__.getPrizes());
+
+async function selectFromHud(page, id) {
+  await page.click('#btn-machine-name');
+  await page.click(`[data-machine-id="${id}"]`);
+  await advance(page, 0.5, true);
+}
+
+async function run(kind, browser, url) {
+  const errors = [];
+  const checks = {};
+  const info = {};
+  const check = (name, ok, detail) => {
+    checks[name] = Boolean(ok);
+    if (detail !== undefined) info[name] = detail;
+  };
+  const shot = (page, name) => page.screenshot({ path: path.join(SHOTS_DIR, `${kind}-${name}.png`) });
+
+  const ctx = await openGame(browser, url, kind, errors);
+  const { page } = ctx;
+  try {
+    const start = await game(page, () => ({
       state: window.__GAME__.getState(),
-      view: window.__GAME__.getCameraView(),
-      economy: window.__GAME__.getEconomy(),
-      prizeCount: window.__GAME__.getPrizes().length,
-      prizes: window.__GAME__.getPrizes(),
-      operatorOpen: !document.getElementById('operator-drawer')?.classList.contains('closed'),
+      machine: window.__GAME__.getMachineId(),
+      mode: window.__GAME__.getPayoutStatus().mode,
+      yen: window.__GAME__.getEconomy().yen,
     }));
-    await page.screenshot({ path: path.join(SHOTS_DIR, '01-front-idle.png') });
+    check('startsIdleOnKumaArcade', start.state === 'IDLE' && start.machine === 'kuma' && start.mode === 'arcade', start);
+    await advance(page, 0.1, true);
+    await shot(page, '01-idle');
 
-    // 2) Side View check
-    await page.keyboard.press('Space');
-    await page.waitForTimeout(1100);
-    const sideView = await page.evaluate(() => window.__GAME__.getCameraView());
-    await page.screenshot({ path: path.join(SHOTS_DIR, '02-side-view.png') });
+    // 1) a normal turn
+    const [spawn] = await prizes(page);
+    await aim(ctx, spawn.x, spawn.z);
+    check('switchBlockedDuringTurn', !(await game(page, () => window.__GAME__.selectMachine('mix'))));
+    const turn = await finishTurn(page, async (st) => {
+      if (st === 'LIFTING') {
+        await advance(page, 0.3, true);
+        await shot(page, '02-lift');
+      }
+    });
+    await advance(page, 2, true);
+    const status = await game(page, () => window.__GAME__.getPayoutStatus());
+    const yen = (await game(page, () => window.__GAME__.getEconomy())).yen;
+    check(
+      'normalTurn',
+      ['DROPPING', 'GRABBING', 'LIFTING', 'RETURNING', 'RELEASING', 'IDLE'].every((s) => turn.seen.includes(s)) &&
+        yen === start.yen - 100,
+      { seen: turn.seen, yen, won: turn.banner, toast: await toastText(page) },
+    );
+    check('playCounted', turn.banner || status.playsSinceWin === 1, status);
+    if (await bannerOpen(page)) await page.click('#btn-win-play-again');
+    await advance(page, 0.2, true);
 
-    // Toggle back to Front View with V
-    await page.keyboard.press('KeyV');
-    await page.waitForTimeout(950);
-
-    // 3) Turn 1 (Standard Namco Arcade): Target BIG Mochi Shiba to verify realistic voltage-drop slip & pile movement!
-    const shiba = initial.prizes.find((p) => p.id === 'plush-shiba') || initial.prizes[0];
-    const turn1 = await playTurnTargeting(page, shiba.x, shiba.z, { shotPrefix: '03-turn1' });
-    await page.waitForTimeout(450);
-
-    const afterTurn1 = await page.evaluate(() => ({
-      economy: window.__GAME__.getEconomy(),
-      prizeCount: window.__GAME__.getPrizes().length,
-      prizes: window.__GAME__.getPrizes(),
-      celebrating: window.__GAME__.isCelebrating(),
-      bannerVisible: !document.getElementById('win-banner')?.hidden,
+    // 2) switching machines keeps the prizes where they were left
+    const left = await prizes(page);
+    await selectFromHud(page, 'mix');
+    const mixCount = (await prizes(page)).length;
+    await shot(page, '03-mix');
+    await page.click('#btn-machine-next'); // the row wraps from mix to the first machine
+    await advance(page, 0.05, true);
+    const back = await prizes(page);
+    const drift = Math.max(...left.map((p) => {
+      const q = back.find((b) => b.id === p.id);
+      return q ? Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) : Infinity;
     }));
-    const shibaAfterTurn1 = afterTurn1.prizes.find((p) => p.id === 'plush-shiba');
-    const shibaMovedTurn1 = shibaAfterTurn1
-      ? Math.hypot(shibaAfterTurn1.x - shiba.x, shibaAfterTurn1.z - shiba.z)
-      : 'WON';
+    const backId = await game(page, () => window.__GAME__.getMachineId());
+    const saved = await game(page, () => localStorage.getItem('claw_machine_v1'));
+    check('switchKeepsPositions', mixCount === getMachine('mix').catalog.length && backId === 'kuma' && saved === 'kuma' && drift < 0.03, {
+      mixCount,
+      backId,
+      drift,
+    });
 
-    // 4) Open Operator Drawer, capture live telemetry, switch to Generous preset, and capture a real WIN showcase!
-    await page.click('#btn-operator-toggle');
-    await page.waitForTimeout(350);
-    await page.screenshot({ path: path.join(SHOTS_DIR, '07-operator-drawer.png') });
-    const teleText = await page.evaluate(() => ({
-      torque: document.getElementById('tele-torque')?.textContent,
-      angles: document.getElementById('tele-angles')?.textContent,
-      pos: document.getElementById('tele-pos')?.textContent,
-    }));
-    await page.click('#preset-generous');
-    await page.waitForTimeout(150);
-    await page.click('#btn-operator-toggle');
-    await page.waitForTimeout(250);
+    // 3) timer expiry drops the claw, and a late press does not grab in mid-air
+    await button(ctx, '#btn-move-x', true);
+    await advance(page, 0.6);
+    await button(ctx, '#btn-move-x', false);
+    await advance(page, 28.5, true);
+    const low = await game(page, () => window.__GAME__.getTimeLeft());
+    await shot(page, '04-timer');
+    let st = await state(page);
+    for (let i = 0; i < 120 && st === 'WAIT_Z'; i++) st = await advance(page, 1 / 60);
+    const expiryToast = await toastText(page);
+    await page.keyboard.press('KeyW');
+    const afterLate = await advance(page, 0.05);
+    check('timerExpiry', low > 0 && low < 2 && st === 'DROPPING' && afterLate === 'DROPPING', {
+      low,
+      st,
+      afterLate,
+      expiryToast,
+    });
+    await finishTurn(page);
+    await advance(page, 2, true);
+    if (await bannerOpen(page)) await page.click('#btn-win-play-again');
+    await advance(page, 0.2);
 
-    // Play Turn 2 on Generous targeting BIG Mochi Shiba (or BIG Berry Usagi) to showcase the zoomed-in 3D GET screen!
-    const winTarget = afterTurn1.prizes.find((p) => p.id === 'plush-shiba') || afterTurn1.prizes[0];
-    const turn2 = await playTurnTargeting(page, winTarget.x, winTarget.z, { shotPrefix: '04-turn2' });
-    await page.waitForTimeout(350);
-
-    // If win banner appeared during Turn 2 (or Turn 1), ensure we capture it cleanly & dismiss
-    const bannerNow = await page.evaluate(() => !document.getElementById('win-banner')?.hidden);
-    if (bannerNow) {
-      await page.screenshot({ path: path.join(SHOTS_DIR, '05-win-celebration.png') });
-      await page.click('#btn-win-play-again');
-      await page.waitForTimeout(250);
+    // 4) a payout play wins, shows the banner, replays, and the machine restocks
+    await game(page, () => window.__GAME__.selectMachine('kuma'));
+    await page.click('#btn-menu');
+    await page.click('#btn-staff-reset');
+    await page.keyboard.press('Escape');
+    await advance(page, 1.5);
+    let won = false;
+    const attempts = [];
+    for (const [dx, dz] of [[0, 0], [0, -0.05], [0.05, 0], [-0.05, 0]]) {
+      const money = await game(page, () => window.__GAME__.getEconomy().yen);
+      if (money < 100) await page.click('#btn-insert-coin');
+      const target = (await prizes(page))[0];
+      await game(page, () => window.__GAME__.forceBoost());
+      await aim(ctx, target.x + dx, target.z + dz);
+      const result = await finishTurn(page);
+      // a prize can still be sliding in once the claw is home
+      for (let i = 0; i < 8 && !(await bannerOpen(page)); i++) await advance(page, 0.25);
+      won = result.banner || (await bannerOpen(page));
+      attempts.push({ dx, dz, won });
+      if (won) break;
+      await advance(page, 2);
+    }
+    check('boostedWin', won, attempts);
+    if (won) {
+      await advance(page, 0.5, true);
+      await shot(page, '05-win');
+      const whileOpen = (await prizes(page)).length;
+      const reset = await game(page, () => window.__GAME__.getPayoutStatus().playsSinceWin);
+      await page.click('#btn-win-replay');
+      await advance(page, 2.5, true);
+      await shot(page, '06-replay');
+      const replay = await game(page, () => ({
+        has: window.__GAME__.hasWinReplay(),
+        machine: window.__GAME__.getReplayMachineId(),
+      }));
+      const emptyDuringReplay = (await prizes(page)).length;
+      await page.click('#btn-replay-exit');
+      await advance(page, 1, true);
+      const restocked = await prizes(page);
+      await shot(page, '07-restocked');
+      check('replay', replay.has && replay.machine === 'kuma', replay);
+      check('restock', whileOpen === 0 && emptyDuringReplay === 0 && restocked.length === 1 && reset === 0, {
+        whileOpen,
+        emptyDuringReplay,
+        after: restocked.length,
+        playsSinceWin: reset,
+      });
     }
 
-    const afterTurn2 = await page.evaluate(() => ({
-      economy: window.__GAME__.getEconomy(),
-      prizes: window.__GAME__.getPrizes(),
+    // the deck never covers the playfield controls, and nothing scrolls sideways
+    const layout = await game(page, () => ({
+      deckTop: document.getElementById('control-deck').getBoundingClientRect().top,
+      height: window.innerHeight,
+      overflowX: document.documentElement.scrollWidth > window.innerWidth,
     }));
-    const mechaMoved = shibaMovedTurn1;
+    check('layout', layout.deckTop > layout.height * 0.55 && !layout.overflowX, layout);
+  } finally {
+    check('noConsoleErrors', errors.length === 0, errors);
+    await ctx.context.close();
+  }
+  return { kind, ok: Object.values(checks).every(Boolean), checks, info };
+}
 
-    // 5) Trophy Shelf modal check
-    await page.click('#btn-trophy-shelf');
-    await page.waitForTimeout(350);
-    await page.screenshot({ path: path.join(SHOTS_DIR, '06-trophy-shelf.png') });
-    await page.click('#btn-close-trophy');
-    await page.waitForTimeout(250);
-
-    // 6) Insert ¥500 + Staff Reset
-    const yenBeforeInsert = (await page.evaluate(() => window.__GAME__.getEconomy())).yen;
-    await page.click('#btn-insert-coin');
-    await page.waitForTimeout(200);
-    const yenAfterInsert = (await page.evaluate(() => window.__GAME__.getEconomy())).yen;
-
-    await page.click('#btn-staff-reset');
-    await page.waitForTimeout(450);
-    const prizeCountAfterReset = (await page.evaluate(() => window.__GAME__.getPrizes())).length;
-
-    const report = {
-      ok: errors.length === 0,
-      errors,
-      initial: {
-        state: initial.state,
-        view: initial.view,
-        yen: initial.economy.yen,
-        prizeCount: initial.prizeCount,
-        operatorClosedByDefault: !initial.operatorOpen,
-      },
-      sideViewVerified: sideView === 'SIDE',
-      turn1: {
-        ...turn1,
-        yenAfter: afterTurn1.economy.yen,
-        spentAfter: afterTurn1.economy.totalSpent,
-        winsAfter: afterTurn1.economy.totalWins,
-        prizesRemaining: afterTurn1.prizeCount,
-      },
-      turn2: {
-        ...turn2,
-        yenAfter: afterTurn2.economy.yen,
-        mechaMoved,
-      },
-      insertCoinDelta: yenAfterInsert - yenBeforeInsert,
-      prizeCountAfterReset,
-      operatorTelemetry: teleText,
-      shotsDir: SHOTS_DIR,
-    };
-
-    console.log(JSON.stringify(report, null, 2));
-    if (errors.length > 0) process.exitCode = 1;
+async function main() {
+  await fs.mkdir(SHOTS_DIR, { recursive: true });
+  const kinds = process.argv.slice(2).filter((k) => k in VIEWPORTS);
+  const { server, url } = await startStaticServer();
+  const browser = await launchBrowser();
+  try {
+    for (const kind of kinds.length ? kinds : Object.keys(VIEWPORTS)) {
+      const report = await run(kind, browser, url);
+      console.log(JSON.stringify(report, null, 2));
+      if (!report.ok) process.exitCode = 1;
+    }
   } finally {
     await browser.close();
     server.close();
   }
 }
 
-runPlaytest().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}
