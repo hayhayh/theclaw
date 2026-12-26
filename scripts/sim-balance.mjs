@@ -61,15 +61,15 @@ function techAim(body, nothing, rng) {
 }
 
 const randomAim = (rng) => {
-  const { homeX, maxX, minZ, homeZ } = CABINET.gantry;
-  return { x: homeX + rng.uniform() * (maxX - homeX), z: minZ + rng.uniform() * (homeZ - minZ) };
+  const { homeX, maxX, minZ, startZ } = CABINET.gantry;
+  return { x: homeX + rng.uniform() * (maxX - homeX), z: minZ + rng.uniform() * (startZ - minZ) };
 };
 
 // Among several prizes (the mix) a player goes for the one that is nearest the chute and within reach
 function pickPrize(prizes) {
   const { gantry: g, chute } = CABINET;
   const cost = ({ body: { position: p } }) => {
-    const out = Math.max(0, p.x - g.maxX, g.homeX - p.x) + Math.max(0, p.z - g.homeZ, g.minZ - p.z);
+    const out = Math.max(0, p.x - g.maxX, g.homeX - p.x) + Math.max(0, p.z - g.startZ, g.minZ - p.z);
     return Math.hypot(p.x - chute.centerX, p.z - chute.centerZ) + 5 * out;
   };
   return prizes.reduce((a, b) => (cost(b) < cost(a) ? b : a));
@@ -189,7 +189,7 @@ function runCell({ machineId, preset, mode, seeds, trace, maxPlays, player, over
       const { body } = target;
       const g = CABINET.gantry;
       const p = body.position;
-      if (p.x > g.maxX + 0.3 || p.x < g.homeX - 0.3 || p.z < g.minZ - 0.3 || p.z > g.homeZ + 0.3) unreachable++;
+      if (p.x > g.maxX + 0.3 || p.x < g.homeX - 0.3 || p.z < g.minZ - 0.3 || p.z > g.startZ + 0.3) unreachable++;
       if (lastGain < 0.03) move++;
       else move = 0;
       const before = chuteDistance(body.position);

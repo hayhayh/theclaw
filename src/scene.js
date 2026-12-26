@@ -254,6 +254,9 @@ export function buildPrizeMesh(spec, opts = {}) {
   return root;
 }
 
+// rows at the top of an upright screen that the smallest monitor covers (style.css: 80px window and its frame)
+const MONITOR_ROOM = 96;
+
 export function createArcadeScene(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   const smallScreen = window.matchMedia?.('(pointer: coarse)').matches || Math.min(window.innerWidth, window.innerHeight) < 600;
@@ -294,8 +297,8 @@ export function createArcadeScene(canvas) {
 
   // claw head at the top of its travel, at the corners of the gantry's range
   const clawTravel = () => {
-    const { homeX, maxX, homeZ, minZ, topHeadY } = CABINET.gantry;
-    return [homeX, maxX].flatMap((x) => [homeZ, minZ].map((z) => [x, topHeadY + 0.12, z]));
+    const { homeX, maxX, startZ, minZ, topHeadY } = CABINET.gantry;
+    return [homeX, maxX].flatMap((x) => [startZ, minZ].map((z) => [x, topHeadY + 0.12, z]));
   };
 
   function solveFrame(view, w, visible, maxClawRow = 0) {
@@ -332,6 +335,8 @@ export function createArcadeScene(canvas) {
     }
     const floor = visible - 4;
     let s = Math.min(w / 2 / tx, (floor - 4) / (high - low));
+    // on a phone held upright the monitor hangs from the top edge: the claw must travel below it
+    if (window.innerHeight > w) s = Math.min(s, (floor - MONITOR_ROOM) / (reach - low));
     // the side view is no taller than the front one, so the monitor has the same room above
     if (maxClawRow > 0) s = Math.min(s, (floor - maxClawRow) / (reach - low));
     // the chute sits on the deck; spare height goes above, where the monitor appears
@@ -694,7 +699,7 @@ export function createArcadeScene(canvas) {
     m.rotation.x = -Math.PI / 2;
     m.renderOrder = 2;
   });
-  marker.position.set(CABINET.gantry.homeX, 0.11, CABINET.gantry.homeZ);
+  marker.position.set(CABINET.gantry.homeX, 0.11, CABINET.gantry.startZ);
   scene.add(marker);
   // where the hint says to put the claw: seen through the plush, with a beam to line up against
   const hintMat = new THREE.MeshBasicMaterial({ color: '#ff3d8b', transparent: true, opacity: 0.9, depthWrite: false, depthTest: false });

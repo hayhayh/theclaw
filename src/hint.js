@@ -46,7 +46,7 @@ export function hintMoves(prize) {
   const at = (kind, along, across = 0) => ({
     kind,
     x: clamp(mid.x + (u.x * along - u.z * across) * reach, g.homeX, g.maxX),
-    z: clamp(mid.z + (u.z * along + u.x * across) * reach, g.minZ, g.homeZ),
+    z: clamp(mid.z + (u.z * along + u.x * across) * reach, g.minZ, g.startZ),
   });
   const standing = hi.y - lo.y > 1.1 * Math.max(width, depth);
   const atWall = chuteDistance(mid) - reach < 0.08;

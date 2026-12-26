@@ -14,7 +14,7 @@ const settled = (id) => {
 };
 const inReach = ({ x, z }) => {
   const g = CABINET.gantry;
-  return x >= g.homeX && x <= g.maxX && z >= g.minZ && z <= g.homeZ;
+  return x >= g.homeX && x <= g.maxX && z >= g.minZ && z <= g.startZ;
 };
 
 test('every move a hint may try is within reach of the claw', () => {

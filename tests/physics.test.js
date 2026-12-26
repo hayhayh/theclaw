@@ -1046,7 +1046,7 @@ test('stranded prizes are found by position, and only when the claw has no real 
     return sim;
   };
   // The long shiba standing on its head in the front right corner
-  const corner = place('shiba', [0.9, 0.6, 0.6], [0, 0, 1], -Math.PI / 2);
+  const corner = place('shiba', [0.9, 0.6, 0.7], [0, 0, 1], -Math.PI / 2);
   assert.deepEqual(corner.getStrandedPrizes().map((p) => p.spec.id), ['plush-shiba']);
   // Lying in the same corner, or standing in the open, it can still be hooked
   assert.equal(place('shiba', [0.8, 0.3, 0.55], [0, 1, 0], 0.4).getStrandedPrizes().length, 0);

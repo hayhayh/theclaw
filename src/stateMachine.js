@@ -22,6 +22,7 @@ export function createStateMachine(options = {}) {
     homeX,
     maxX,
     homeZ,
+    startZ = homeZ,
     minZ,
     speedX,
     speedZ,
@@ -30,7 +31,7 @@ export function createStateMachine(options = {}) {
 
   let state = STATES.IDLE;
   let gantryX = homeX;
-  let gantryZ = homeZ;
+  let gantryZ = startZ;
   let cameraView = CAMERA_VIEWS.FRONT;
   let stateTimer = 0;
   // Seconds left to aim; counts down from the first press.
@@ -133,6 +134,11 @@ export function createStateMachine(options = {}) {
       if (timeLeft < 1e-9) timeLeft = 0;
     }
 
+    // once it has let go, the claw glides forward to where the next play starts
+    if (gantryZ < startZ && (state === STATES.IDLE || state === STATES.MOVING_X || state === STATES.WAIT_Z)) {
+      gantryZ = Math.min(startZ, gantryZ + returnSpeed * dt);
+    }
+
     switch (state) {
       case STATES.MOVING_X: {
         gantryX = Math.min(maxX, gantryX + speedX * moveDt);
@@ -210,7 +216,7 @@ export function createStateMachine(options = {}) {
 
   function resetToIdle() {
     gantryX = homeX;
-    gantryZ = homeZ;
+    gantryZ = startZ;
     stateTimer = 0;
     if (state !== STATES.IDLE) {
       transition(STATES.IDLE);

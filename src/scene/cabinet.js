@@ -512,7 +512,7 @@ export function createCabinet(scene, mats) {
 
   // --- gantry --------------------------------------------------------------
   const bridge = new THREE.Group();
-  bridge.position.set(0, railY, CABINET.gantry.homeZ);
+  bridge.position.set(0, railY, CABINET.gantry.startZ);
   group.add(bridge);
   const bridgeBatch = createBatch();
   for (const dz of [-0.045, 0.045]) bridgeBatch.add(chrome, new THREE.CylinderGeometry(0.018, 0.018, width - 0.16, 10), [0, 0, dz], [0, 0, Math.PI / 2]);

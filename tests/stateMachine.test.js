@@ -10,7 +10,7 @@ describe('createStateMachine', () => {
     assert.equal(sm.getState(), STATES.IDLE);
     assert.deepEqual(sm.getGantryTarget(), {
       x: CABINET.gantry.homeX,
-      z: CABINET.gantry.homeZ,
+      z: CABINET.gantry.startZ,
     });
     assert.equal(sm.getCameraView(), CAMERA_VIEWS.FRONT);
     assert.equal(sm.isButton1Enabled(), true);
@@ -24,7 +24,7 @@ describe('createStateMachine', () => {
     target.z = -999;
     assert.deepEqual(sm.getGantryTarget(), {
       x: CABINET.gantry.homeX,
-      z: CABINET.gantry.homeZ,
+      z: CABINET.gantry.startZ,
     });
   });
 
@@ -56,7 +56,7 @@ describe('createStateMachine', () => {
     sm.step(0.5);
     const afterX = sm.getGantryTarget();
     assert.ok(Math.abs(afterX.x - (CABINET.gantry.homeX + CABINET.gantry.speedX * 0.5)) < 1e-9);
-    assert.equal(afterX.z, CABINET.gantry.homeZ);
+    assert.equal(afterX.z, CABINET.gantry.startZ);
 
     // MOVING_X -> WAIT_Z
     assert.equal(sm.releaseButton1(), true);
@@ -73,7 +73,7 @@ describe('createStateMachine', () => {
     sm.step(0.4);
     const afterZ = sm.getGantryTarget();
     assert.ok(Math.abs(afterZ.x - afterX.x) < 1e-9);
-    assert.ok(Math.abs(afterZ.z - (CABINET.gantry.homeZ - CABINET.gantry.speedZ * 0.4)) < 1e-9);
+    assert.ok(Math.abs(afterZ.z - (CABINET.gantry.startZ - CABINET.gantry.speedZ * 0.4)) < 1e-9);
 
     // MOVING_Z -> DROPPING
     assert.equal(sm.releaseButton2(), true);
@@ -227,7 +227,7 @@ describe('createStateMachine', () => {
     sm.step(10);
     assert.equal(sm.getState(), STATES.WAIT_Z);
     assert.equal(sm.getGantryTarget().x, CABINET.gantry.maxX);
-    assert.equal(sm.getGantryTarget().z, CABINET.gantry.homeZ);
+    assert.equal(sm.getGantryTarget().z, CABINET.gantry.startZ);
 
     assert.equal(sm.pressButton2(), true);
     // Step far past minZ
@@ -296,6 +296,26 @@ describe('createStateMachine', () => {
       CAMERA_VIEWS.FRONT,
       CAMERA_VIEWS.SIDE,
     ]);
+  });
+
+  it('lets go over the chute, then glides forward to where the next play starts', () => {
+    const gantry = { homeX: -0.6, maxX: 0.6, homeZ: 0.3, startZ: 0.48, minZ: -0.3, speedX: 0.5, speedZ: 0.5, returnSpeed: 0.6 };
+    const sm = createStateMachine({ gantryConfig: gantry });
+    assert.equal(sm.getGantryTarget().z, gantry.startZ);
+    sm.pressButton1();
+    sm.releaseButton1();
+    sm.pressButton2();
+    sm.step(0.2);
+    sm.releaseButton2();
+    while (sm.getState() !== STATES.RELEASING) {
+      sm.step(1 / 60);
+      if (sm.getState() === STATES.DROPPING) sm.advanceFromDropping();
+      if (sm.getState() === STATES.LIFTING) sm.advanceFromLifting();
+    }
+    assert.equal(sm.getGantryTarget().z, gantry.homeZ, 'the prize is released at the release point');
+    while (sm.getState() !== STATES.IDLE) sm.step(1 / 60);
+    for (let i = 0; i < 60; i++) sm.step(1 / 60);
+    assert.equal(sm.getGantryTarget().z, gantry.startZ);
   });
 
   it('RETURNING moves linearly along direction vector to exact (homeX, homeZ) and transitions RELEASING -> IDLE', () => {
@@ -381,7 +401,7 @@ describe('createStateMachine', () => {
     assert.equal(sm.getStateTimer(), 0);
     assert.deepEqual(sm.getGantryTarget(), {
       x: CABINET.gantry.homeX,
-      z: CABINET.gantry.homeZ,
+      z: CABINET.gantry.startZ,
     });
     assert.deepEqual(transitions.at(-1), [STATES.GRABBING, STATES.IDLE]);
   });

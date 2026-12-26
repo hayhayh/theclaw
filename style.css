@@ -907,6 +907,29 @@ body[data-zoomed="true"] .side-inset {
   text-align: center;
 }
 
+/* Short phones (a browser bar takes its share): a slimmer monitor, its name laid over the picture */
+@media (orientation: portrait) and (max-height: 600px) {
+  .side-inset,
+  body[data-zoomed="true"] .side-inset {
+    --win-h: clamp(80px, calc(var(--claw-top, 200px) - 16px - var(--safe-t)), 140px);
+    padding-bottom: 6px;
+  }
+
+  .side-inset::before {
+    border-bottom-width: 6px;
+  }
+
+  .side-inset-label {
+    position: absolute;
+    right: 12px;
+    bottom: 9px;
+    height: auto;
+    padding: 3px 6px;
+    border-radius: 4px;
+    background: var(--shell);
+  }
+}
+
 /* ---------- Panels: drawers that slide out of the deck ---------- */
 .sheet {
   position: fixed;

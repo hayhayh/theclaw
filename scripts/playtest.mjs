@@ -89,6 +89,33 @@ export async function openGame(browser, url, kind, errors) {
 }
 
 const game = (page, fn, arg) => page.evaluate(fn, arg);
+
+// A phone with the browser's bar showing: while judging the second axis the monitor must leave the claw clear
+async function shortPhone(ctx, check, shot) {
+  const page = await ctx.context.newPage();
+  page.setDefaultTimeout(60000);
+  await page.setViewportSize({ width: 375, height: 548 });
+  await page.goto(ctx.page.url(), { waitUntil: 'networkidle', timeout: 60000 });
+  await page.waitForFunction(() => Boolean(window.__GAME__), undefined, { timeout: 60000 });
+  await game(page, () => window.__GAME__.setManualClock(true));
+  await advance(page, 1.5, true);
+  await page.keyboard.down('d');
+  await advance(page, 0.8, true);
+  await page.keyboard.up('d');
+  await page.click('#btn-view-side');
+  await advance(page, 1.5, true);
+  const seen = await game(page, () => {
+    const monitor = document.getElementById('side-inset');
+    return {
+      shown: !monitor.hidden,
+      monitorBottom: monitor.getBoundingClientRect().bottom,
+      clawTop: window.__GAME__.getScreenBoxes().claw.top,
+    };
+  });
+  await shot(page, '12-short-phone');
+  check('monitorClearOfClawShort', seen.shown && seen.monitorBottom <= seen.clawTop + 4, seen);
+  await page.close();
+}
 export const advance = (page, seconds, draw = false) =>
   game(page, ([s, d]) => window.__GAME__.advance(s, d), [seconds, draw]);
 export const state = (page) => game(page, () => window.__GAME__.getState());
@@ -570,6 +597,7 @@ async function run(kind, browser, url) {
     check('layout', layout.deckTop > layout.height * 0.55 && !layout.overflowX, layout);
     // last, since its payout plays move the play count on
     await staffHelp(ctx, check, shot);
+    if (ctx.touch) await shortPhone(ctx, check, shot);
   } finally {
     check('noConsoleErrors', errors.length === 0, errors);
     await ctx.context.close();

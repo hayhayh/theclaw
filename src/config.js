@@ -39,7 +39,8 @@ export const CABINET = {
     railY: 2.06,
     homeX: -0.62,
     maxX: 0.62,
-    homeZ: 0.3,
+    homeZ: 0.3,         // release point, over the middle of the chute
+    startZ: 0.48,       // where a play starts: near the front glass, open arms 4 cm short of it
     minZ: -0.28,
     speedX: 0.56,
     speedZ: 0.42,

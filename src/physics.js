@@ -411,7 +411,7 @@ export function createPhysicsWorld(options = {}) {
   // --- Hinged claw ---
   const gantryTarget = {
     x: CABINET.gantry.homeX,
-    z: CABINET.gantry.homeZ,
+    z: CABINET.gantry.startZ,
   };
   let targetHeadY = CABINET.gantry.topHeadY;
   let clawState = STATES.IDLE;
@@ -1162,7 +1162,7 @@ export function createPhysicsWorld(options = {}) {
   function beyondReach(p) {
     const g = CABINET.gantry;
     const x = clamp(p.x, g.homeX, g.maxX);
-    const z = clamp(p.z, g.minZ, g.homeZ);
+    const z = clamp(p.z, g.minZ, g.startZ);
     const outZ = Math.abs(p.z - z);
     return { x, z, outZ, out: Math.hypot(p.x - x, outZ) };
   }
