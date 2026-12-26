@@ -457,8 +457,11 @@ let hintPaused = 0; // when the last slice ended
 
 function pumpHint() {
   // Where drawing a frame is slow, take longer slices, or the search hardly gets a turn
-  const found = hintSearch.run(Math.min(90, Math.max(14, performance.now() - hintPaused)));
+  // While the claw is at rest nothing needs to move smoothly, so the search may take more of each frame
+  const least = sm.getState() === STATES.IDLE ? 30 : 14;
+  const found = hintSearch.run(Math.min(90, Math.max(least, performance.now() - hintPaused)));
   if (found === undefined) {
+    if (hintSearch.deep) ui.setHint('thinking', 'Looking two moves ahead...');
     hintPaused = performance.now();
     hintTimer = setTimeout(pumpHint, 0);
     return;

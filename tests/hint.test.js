@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createHintSearch, hintMoves, chuteDistance } from '../src/hint.js';
 import { createPhysicsWorld } from '../src/physics.js';
 import { getMachine } from '../src/machines.js';
@@ -51,4 +52,16 @@ test('chute distance is zero over the opening', () => {
   const { minX, maxX, minZ, maxZ } = CABINET.chute;
   assert.equal(chuteDistance({ x: (minX + maxX) / 2, z: (minZ + maxZ) / 2 }), 0);
   assert.ok(chuteDistance({ x: maxX + 0.3, z: minZ }) > 0.29);
+});
+
+test('when no single move helps, it looks two moves ahead and calls the move a set-up', () => {
+  const machine = getMachine('neko');
+  const poses = JSON.parse(readFileSync(new URL('./fixtures/stuck-cat.json', import.meta.url)));
+  const search = createHintSearch({ machine, poses, tuning: TUNING_PRESETS.standard });
+  const hint = search.run();
+  assert.ok(search.deep, 'this cat was stuck for one move when saved: has the physics or the machine changed?');
+  assert.ok(inReach(hint));
+  assert.equal(hint.setup, true);
+  assert.match(hint.text, /set-up/);
+  assert.ok(hint.text.length < 90, hint.text);
 });

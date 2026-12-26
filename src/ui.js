@@ -951,7 +951,7 @@ export function createUI(callbacks = {}, options = {}) {
   function setHint(status, text = '') {
     setVisible(hintPrompt, status !== 'off');
     hintPrompt?.classList.toggle('is-thinking', status === 'thinking');
-    if (hintText) hintText.textContent = status === 'thinking' ? 'Trying a few moves...' : text;
+    if (hintText) hintText.textContent = status === 'thinking' ? text || 'Trying a few moves...' : text;
   }
 
   btnHint?.addEventListener('click', () => callbacks.onHint?.());
