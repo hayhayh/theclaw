@@ -476,8 +476,8 @@ async function run(kind, browser, url) {
     await selectFromHud(page, 'mix');
     const mixCount = (await prizes(page)).length;
     await shot(page, '03-mix');
-    await page.click('#btn-machine-next'); // past the rabbit
-    await page.click('#btn-machine-next'); // back to the bear
+    // walk on along the row until the bear comes round again
+    for (let i = 0; i < 12 && (await game(page, () => window.__GAME__.getMachineId())) !== 'kuma'; i++) await page.click('#btn-machine-next');
     await advance(page, 0.05, true);
     const back = await prizes(page);
     const drift = Math.max(...left.map((p) => {

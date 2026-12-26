@@ -8,7 +8,52 @@
 // `support` spheres are extra torso colliders for details the renderer draws itself.
 // All numbers are multiples of spec.radius until getPlushShape() scales them.
 
+// Ten beads round a hole wide enough for one arm, lying flat
+const RING = Array.from({ length: 10 }, (_, i) => {
+  const a = (i / 10) * 2 * Math.PI;
+  return { r: 0.5, p: [1.1 * Math.cos(a), 0, 1.1 * Math.sin(a)] };
+});
+
 const VARIANTS = {
+  ring: { com: [0, -0.03, 0], core: RING, parts: [] },
+  // Long and thin, asleep in a lazy curve: head at the +X end
+  eel: {
+    com: [0.36, -0.02, 0.02],
+    core: [
+      { r: 0.76, p: [1.6, 0.08, 0.46] },
+      { r: 0.58, p: [0.98, -0.04, 0.02] },
+      { r: 0.53, p: [0.4, -0.05, -0.2] },
+      { r: 0.5, p: [-0.18, -0.06, -0.18] },
+      { r: 0.45, p: [-0.72, -0.08, 0.04] },
+      { r: 0.38, p: [-1.2, -0.1, 0.38] },
+      { r: 0.3, p: [-1.55, -0.12, 0.76] },
+    ],
+    parts: [],
+  },
+  // Flat and wider than the open arms, so they cannot close round the middle: only the edges can be hooked
+  ray: {
+    com: [0, 0, 0.05],
+    core: [
+      { r: 0.4, p: [0, 0, 0.95] },
+      { r: 0.44, p: [0, 0.03, 0.4] },
+      { r: 0.44, p: [0, 0.03, -0.25] },
+      { r: 0.36, p: [0, 0, -0.85] },
+      { r: 0.36, p: [-0.55, 0, 0.7] },
+      { r: 0.36, p: [0.55, 0, 0.7] },
+      { r: 0.38, p: [-0.62, 0, 0.08] },
+      { r: 0.38, p: [0.62, 0, 0.08] },
+      { r: 0.34, p: [-0.52, -0.02, -0.52] },
+      { r: 0.34, p: [0.52, -0.02, -0.52] },
+      { r: 0.31, p: [-1.05, -0.04, 0.3] },
+      { r: 0.31, p: [1.05, -0.04, 0.3] },
+      { r: 0.29, p: [-1.08, -0.05, -0.18] },
+      { r: 0.29, p: [1.08, -0.05, -0.18] },
+      { r: 0.22, p: [-1.5, -0.06, 0] },
+      { r: 0.22, p: [1.5, -0.06, 0] },
+      { r: 0.18, p: [0, -0.05, -1.25] },
+    ],
+    parts: [],
+  },
   // Long lounging shiba: heavy head at the +X end
   pillow: {
     com: [0.3, -0.02, 0],

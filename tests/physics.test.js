@@ -1,3 +1,4 @@
+import { hintMoves } from '../src/hint.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as CANNON from 'cannon-es';
@@ -428,7 +429,7 @@ test('every preset grabs and lifts with the same strong power, then holding powe
 });
 
 test('the grip never rises from an easier machine to a harder one, on any difficulty', () => {
-  const ladder = ['kaeru', 'shiba', 'mix', 'usagi', 'kuma', 'penguin', 'neko'].map(getMachine);
+  const ladder = ['kaeru', 'shiba', 'donut', 'mix', 'usagi', 'ei', 'kuma', 'penguin', 'unagi', 'neko'].map(getMachine);
   assert.equal(ladder.length, MACHINES.length);
   for (const { gripStrength } of Object.values(TUNING_PRESETS)) {
     for (const value of [(m) => m.grip, (m) => machineHoldTorque(gripStrength, m.hold), (m) => machineHoldTime(gripStrength, m.holdTime)]) {
@@ -470,6 +471,14 @@ test('prize poses survive a trip through JSON; broken data and other machines ar
 });
 
 test('a payout boost carries the prize home on a decent aim, on every featured machine and with no welding', () => {
+  // The slim eel may need several strong plays: the boost stays on until the win
+  const tries = { unagi: 10 };
+  // The flat ray cannot be held by the middle, so a decent aim there is its far side
+  const decent = (id, prize) => {
+    if (id !== 'ei') return { x: 0, z: 0 };
+    const far = hintMoves(prize).moves.find((m) => m.kind === 'far');
+    return { x: far.x - prize.body.position.x, z: far.z - prize.body.position.z };
+  };
   for (const machine of MACHINES.filter((m) => m.featuredPrizeId)) {
     let wins = 0;
     const aims = [[0, 0], [0.03, 0], [-0.03, 0], [0, 0.03], [0, -0.03]];
@@ -479,9 +488,11 @@ test('a payout boost carries the prize home on a decent aim, on every featured m
       sim.setPayoutBoost(true);
       stepMany(sim, 180);
       const phases = [];
-      const res = playOnce(sim, sim.getPrizes()[0], {
-        dx,
-        dz,
+      const aim = decent(machine.id, sim.getPrizes()[0]);
+      let res = { won: false };
+      for (let play = 0; play < (tries[machine.id] ?? 1) && !res.won; play++) res = playOnce(sim, sim.getPrizes()[0], {
+        dx: aim.x + dx,
+        dz: aim.z + dz,
         onStep: () => {
           assertNoWelding(sim, `on a boosted play (${machine.id})`);
           if (sim.getGripPhase() === 'TRANSIT') phases.push(sim.getActiveTorqueNm());
@@ -792,10 +803,10 @@ test('plushies land with soft cotton-stuffed damping instead of rubber-ball boun
 test('each plushie has a distinct physical shapeVariant and collider footprint', () => {
   const sim = createPhysicsWorld({ catalog: PRIZE_CATALOG });
   const plushies = sim.getPrizes().filter((p) => p.spec.type === 'plushie');
-  assert.equal(plushies.length, 5, 'Should have 5 distinct plushies');
+  assert.equal(plushies.length, 8, 'Should have 8 distinct plushies');
 
   const variants = new Set(plushies.map((p) => p.spec.shapeVariant));
-  assert.equal(variants.size, 5, `All 5 plushies should have distinct shapeVariants, got ${[...variants].join(', ')}`);
+  assert.equal(variants.size, 8, `All 8 plushies should have distinct shapeVariants, got ${[...variants].join(', ')}`);
 
   // Verify compound collider footprints actually differ meaningfully across species
   const signatures = new Set(
@@ -829,7 +840,8 @@ test('plush bodies sit on their centre of mass with inertia taken from their rea
     // Radius of gyration must be plausible for a body this size
     for (const axis of ['x', 'y', 'z']) {
       const k = Math.sqrt(p.body.inertia[axis] / p.body.mass);
-      assert.ok(k > p.spec.radius * 0.5 && k < p.spec.radius * 2, `${p.spec.id} gyration radius ${axis}=${k.toFixed(3)}`);
+      // the eel is long and thin, so it turns easily about its length
+      assert.ok(k > p.spec.radius * (p.spec.shapeVariant === 'eel' ? 0.35 : 0.5) && k < p.spec.radius * 2, `${p.spec.id} gyration radius ${axis}=${k.toFixed(3)}`);
     }
   }
   const shiba = sim.getPrizes().find((p) => p.spec.id === 'plush-shiba').body.inertia;
@@ -948,7 +960,7 @@ test('the chute panels follow the lipHeight of the machine', () => {
   sim.loadMachine(MACHINES[0]);
   assert.equal(sim.world.bodies.length, count, 'old panels must go');
   // The wall shows how hard a machine is: every step up the ladder stands higher
-  const walls = ['kaeru', 'shiba', 'mix', 'usagi', 'kuma', 'penguin', 'neko'].map((id) => getMachine(id).lipHeight);
+  const walls = ['kaeru', 'shiba', 'donut', 'mix', 'usagi', 'ei', 'kuma', 'penguin', 'unagi', 'neko'].map((id) => getMachine(id).lipHeight);
   assert.ok(walls.every((h, i) => i === 0 || h > walls[i - 1]), `walls must rise: ${walls}`);
 });
 

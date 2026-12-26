@@ -290,6 +290,59 @@ export const PRIZE_CATALOG = [
     spawnYaw: 0.6,
   },
 
+  // --- Shapes with no neck to go for: each wants its own catch ---
+  {
+    id: 'plush-donut',
+    name: 'BIG Ichigo Donut',
+    jpName: 'いちごドーナツ クッションBIG',
+    type: 'plushie',
+    species: 'donut',
+    shapeVariant: 'ring', // A real hole: put one arm through it
+    rarity: 'Common',
+    color: '#d9a066',
+    accent: '#f49ab5',
+    mass: 0.9,
+    friction: 0.88,
+    restitution: 0.04,
+    radius: 0.27,
+    spawn: [0.5, 0.2, 0.0],
+    spawnYaw: 0,
+  },
+  {
+    id: 'plush-eel',
+    name: 'BIG Nemuri Unagi',
+    jpName: 'ねむりうなぎ 抱き枕BIG',
+    type: 'plushie',
+    species: 'eel',
+    shapeVariant: 'eel', // Long and thin: the middle slips, the heavy head end swings
+    rarity: 'Super Rare',
+    color: '#7f8fc4',
+    accent: '#f3ead9',
+    mass: 0.8,
+    friction: 0.88,
+    restitution: 0.04,
+    radius: 0.24,
+    spawn: [0.45, 0.17, 0.0],
+    spawnYaw: -0.2,
+  },
+  {
+    id: 'plush-ray',
+    name: 'BIG Hirari Ray',
+    jpName: 'ひらりエイ BIG',
+    type: 'plushie',
+    species: 'ray',
+    shapeVariant: 'ray', // Flat: hook a wing and tip it up
+    rarity: 'Rare',
+    color: '#5b9aa8',
+    accent: '#f6efe2',
+    mass: 0.8,
+    friction: 0.88,
+    restitution: 0.04,
+    radius: 0.31,
+    spawn: [0.5, 0.2, 0.05],
+    spawnYaw: 0.3,
+  },
+
   // --- 1 Ultra Rare BIG Golden Prize tucked near the back-right corner ---
   {
     id: 'golden-neko',
