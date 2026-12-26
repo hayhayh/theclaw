@@ -775,11 +775,7 @@ function eel(spec, shape, r) {
 function ray(spec, shape, r) {
   const row = shape.core;
   const nose = row[0], bl = row[8];
-  // a skin over every pair of neighbouring beads
-  const prims = [];
-  row.forEach((c, i) => row.slice(i + 1).forEach((o) => {
-    if (Math.hypot(...sub(c.p, o.p)) < 0.82 * r) prims.push(cone(c.p, o.p, c.r, o.r, prims.length ? 0.1 * r : 0));
-  }));
+  const prims = web(row, 0.82 * r, 0.1 * r);
   const lump = { amp: 0.008 * r, size: 1.2 * r };
   const f = createField(prims, [], lump, shape.limit);
   const P = painter(r);
@@ -801,7 +797,80 @@ function ray(spec, shape, r) {
   };
 }
 
-const BUILDERS = { ring: donut, eel, ray, pillow: shiba, mochi: frog, 'tall-ears': bunny, 'pear-wings': penguin, 'seated-arms': bear };
+// A skin over every pair of beads that nearly touch
+function web(row, near, k) {
+  const prims = [];
+  row.forEach((c, i) => row.slice(i + 1).forEach((o) => {
+    if (Math.hypot(...sub(c.p, o.p)) < near) prims.push(cone(c.p, o.p, c.r, o.r, prims.length ? k : 0));
+  }));
+  return prims;
+}
+
+const PLAIN = { grooves: [], seams: [], furLen: 0, density: 245, frost: 0.08, grain: 0.5, maxFur: 2 };
+
+// Toadstool: coral cap with cream spots and a sleepy face on its front, cream stem
+function mushroom(spec, shape, r) {
+  const row = shape.core;
+  const prims = web(row, 0.95 * r, 0.1 * r);
+  const lump = { amp: 0.01 * r, size: 1.2 * r };
+  const f = createField(prims, [], lump, shape.limit);
+  const P = painter(r);
+  P.patch([0, 1.02 * r, 0], [3 * r, 0.66 * r, 3 * r], spec.accent, false, [0, 0, 1], { soft: 0.04 });
+  const mid = [0, 0.6 * r, 0];
+  for (const [a, up, k] of [[-0.6, 1.1, 0.24], [0.7, 0.75, 0.18], [2.2, 1, 0.25], [3.5, 0.8, 0.2], [4.6, 0.7, 0.24], [0, 6, 0.27], [2.9, 0.35, 0.13], [5.4, 0.35, 0.13], [0.15, 0.4, 0.13]]) {
+    P.oval(surface(f, mid, [Math.cos(a), up, Math.sin(a)], 2), k * r, k * r, '#fff4e0');
+  }
+  const front = [0, 0.5 * r, 1.25 * r];
+  eyes(P, f, front, [0, 0.55, 0.83], [1, 0, 0], 0.75, 0, 0.085 * r, 0.105 * r);
+  catMouth(P, surface(f, front, [0, 0.28, 0.96]), r, INK, 0.9);
+  for (const s of [-1, 1]) P.blush(surface(f, front, [s * 1.05, 0.3, 0.8]), 0.13 * r, 0.085 * r, '#ffb0a0');
+  return { ...PLAIN, prims, lump, marks: P.marks, base: spec.color, furLen: 0.012 * r, tag: surface(f, row[row.length - 1].p, [-0.6, 0.1, -1]) };
+}
+
+// Octopus: a squashed head with a big face and six soft legs
+function octopus(spec, shape, r) {
+  const prims = web(shape.core, 1.0 * r, 0.14 * r);
+  const lump = { amp: 0.01 * r, size: 1.2 * r };
+  const f = createField(prims, [], lump, shape.limit);
+  const P = painter(r);
+  const head = shape.core[0].p;
+  P.patch([0, -0.6 * r, 0], [3.2 * r, 0.42 * r, 3.2 * r], spec.accent, false, [0, 0, 1], { soft: 0.06 });
+  for (const [x, z, k] of [[0.35, -0.35, 0.13], [0.55, -0.1, 0.08], [0.15, -0.6, 0.08], [-0.5, -0.4, 0.1]]) {
+    P.oval(surface(f, head, [x, 1, z]), k * r, k * r, spec.accent);
+  }
+  eyes(P, f, head, [0, 0.42, 0.9], [1, 0, 0], 0.4, 0, 0.12 * r, 0.15 * r);
+  P.arc(surface(f, head, [0, 0.2, 0.95]).p, surface(f, head, [0, 0.2, 0.95]).n, 0.085 * r, 0.026 * r, 3.1, '#a13f7e');
+  for (const s of [-1, 1]) P.blush(surface(f, head, [s * 0.68, 0.24, 0.8]), 0.17 * r, 0.11 * r, '#ff6f9c');
+  const parts = shape.parts.map((part) => {
+    const beads = part.spheres.map((c) => ({ r: c.r, p: add(part.pivot, c.p) }));
+    return { key: part.key, prims: [cone(part.pivot, beads[0].p, beads[0].r * 0.95, beads[0].r, 0), ...beads.slice(1).map((b, i) => cone(beads[i].p, b.p, beads[i].r, b.r, 0.06 * r))] };
+  });
+  return { ...PLAIN, prims, lump, marks: P.marks, parts, base: spec.color, furLen: 0.012 * r, tag: surface(f, head, [-0.5, 0.3, -1]) };
+}
+
+// Crescent moon asleep, with stitched craters
+function moon(spec, shape, r) {
+  const row = shape.core;
+  const prims = row.slice(1).map((c, i) => cone(row[i].p, c.p, row[i].r, c.r, i ? 0.08 * r : 0));
+  const lump = { amp: 0.01 * r, size: 1.2 * r };
+  const f = createField(prims, [], lump, shape.limit);
+  const P = painter(r);
+  const mid = row[5].p;
+  // it looks out through the opening of the curve
+  const face = (x, y, z) => surface(f, mid, [z, y, -x]);
+  sleepyEyes(P, [-1, 1].map((s) => face(s * 0.5, 1, 0.5)), 0.16 * r, 0.04 * r);
+  catMouth(P, face(0, 0.68, 0.8), r, INK, 1.3);
+  for (const s of [-1, 1]) P.blush(face(s * 0.9, 0.7, 0.75), 0.16 * r, 0.1 * r, '#ff8f9c');
+  for (const [i, x, z, k] of [[2, 0.2, 0, 0.12], [3, -0.3, 0.2, 0.08], [7, 0.1, 0.3, 0.13], [8, -0.2, -0.2, 0.09], [9, 0.1, 0.1, 0.06]]) {
+    P.oval(surface(f, row[i].p, [x, 1, z]), k * r, k * r, spec.accent);
+  }
+  for (const [i, x, z, k] of [[1, 0, 0, 0.12], [3, 0.4, -0.3, 0.14], [6, -0.2, 0.2, 0.1], [8, 0.35, 0.35, 0.13], [10, 0, 0, 0.09]]) {
+    P.star(surface(f, row[i].p, [x, 1, z]), k * 1.25 * r, '#7f8fdc');
+  }
+  return { ...PLAIN, prims, lump, marks: P.marks, base: spec.color, furLen: 0.012 * r, tag: surface(f, row[3].p, [-0.6, 0.1, -1]) };
+}
+
+const BUILDERS = { mushroom, octopus, crescent: moon, ring: donut, eel, ray, pillow: shiba, mochi: frog, 'tall-ears': bunny, 'pear-wings': penguin, 'seated-arms': bear };
 
 export function designPlush(spec, shape, r) {
   const gold = spec.type === 'golden';

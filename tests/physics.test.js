@@ -429,7 +429,7 @@ test('every preset grabs and lifts with the same strong power, then holding powe
 });
 
 test('the grip never rises from an easier machine to a harder one, on any difficulty', () => {
-  const ladder = ['kaeru', 'shiba', 'donut', 'mix', 'usagi', 'ei', 'kuma', 'penguin', 'unagi', 'neko'].map(getMachine);
+  const ladder = ['kaeru', 'shiba', 'donut', 'kinoko', 'mix', 'tsuki', 'usagi', 'ei', 'kuma', 'tako', 'penguin', 'unagi', 'neko'].map(getMachine);
   assert.equal(ladder.length, MACHINES.length);
   for (const { gripStrength } of Object.values(TUNING_PRESETS)) {
     for (const value of [(m) => m.grip, (m) => machineHoldTorque(gripStrength, m.hold), (m) => machineHoldTime(gripStrength, m.holdTime)]) {
@@ -471,13 +471,15 @@ test('prize poses survive a trip through JSON; broken data and other machines ar
 });
 
 test('a payout boost carries the prize home on a decent aim, on every featured machine and with no welding', () => {
-  // The slim eel may need several strong plays: the boost stays on until the win
-  const tries = { unagi: 10 };
-  // The flat ray cannot be held by the middle, so a decent aim there is its far side
+  // The slim eel and the moon may need several strong plays: the boost stays on until the win
+  const tries = { unagi: 8, tsuki: 3 };
+  // These are too wide to be held by the middle, so a decent aim there is the far side
   const decent = (id, prize) => {
-    if (id !== 'ei') return { x: 0, z: 0 };
-    const far = hintMoves(prize).moves.find((m) => m.kind === 'far');
-    return { x: far.x - prize.body.position.x, z: far.z - prize.body.position.z };
+    // the moon's weight lies in its thick side, so its middle is not where the body's origin is
+    const kind = { ei: 'far', kinoko: 'far', tako: 'far', tsuki: 'middle' }[id];
+    if (!kind) return { x: 0, z: 0 };
+    const spot = hintMoves(prize).moves.find((m) => m.kind === kind);
+    return { x: spot.x - prize.body.position.x, z: spot.z - prize.body.position.z };
   };
   for (const machine of MACHINES.filter((m) => m.featuredPrizeId)) {
     let wins = 0;
@@ -488,9 +490,10 @@ test('a payout boost carries the prize home on a decent aim, on every featured m
       sim.setPayoutBoost(true);
       stepMany(sim, 180);
       const phases = [];
-      const aim = decent(machine.id, sim.getPrizes()[0]);
       let res = { won: false };
-      for (let play = 0; play < (tries[machine.id] ?? 1) && !res.won; play++) res = playOnce(sim, sim.getPrizes()[0], {
+      for (let play = 0; play < (tries[machine.id] ?? 1) && !res.won; play++) {
+        const aim = decent(machine.id, sim.getPrizes()[0]);
+        res = playOnce(sim, sim.getPrizes()[0], {
         dx: aim.x + dx,
         dz: aim.z + dz,
         onStep: () => {
@@ -498,6 +501,7 @@ test('a payout boost carries the prize home on a decent aim, on every featured m
           if (sim.getGripPhase() === 'TRANSIT') phases.push(sim.getActiveTorqueNm());
         },
       });
+      }
       assert.ok(phases.every((t) => t >= GRIP.boostTorque), 'Boost must keep its power through transit');
       if (res.won) wins++;
     }
@@ -803,10 +807,10 @@ test('plushies land with soft cotton-stuffed damping instead of rubber-ball boun
 test('each plushie has a distinct physical shapeVariant and collider footprint', () => {
   const sim = createPhysicsWorld({ catalog: PRIZE_CATALOG });
   const plushies = sim.getPrizes().filter((p) => p.spec.type === 'plushie');
-  assert.equal(plushies.length, 8, 'Should have 8 distinct plushies');
+  assert.equal(plushies.length, 11, 'Should have 11 distinct plushies');
 
   const variants = new Set(plushies.map((p) => p.spec.shapeVariant));
-  assert.equal(variants.size, 8, `All 8 plushies should have distinct shapeVariants, got ${[...variants].join(', ')}`);
+  assert.equal(variants.size, 11, `All 11 plushies should have distinct shapeVariants, got ${[...variants].join(', ')}`);
 
   // Verify compound collider footprints actually differ meaningfully across species
   const signatures = new Set(
@@ -960,7 +964,7 @@ test('the chute panels follow the lipHeight of the machine', () => {
   sim.loadMachine(MACHINES[0]);
   assert.equal(sim.world.bodies.length, count, 'old panels must go');
   // The wall shows how hard a machine is: every step up the ladder stands higher
-  const walls = ['kaeru', 'shiba', 'donut', 'mix', 'usagi', 'ei', 'kuma', 'penguin', 'unagi', 'neko'].map((id) => getMachine(id).lipHeight);
+  const walls = ['kaeru', 'shiba', 'donut', 'kinoko', 'mix', 'tsuki', 'usagi', 'ei', 'kuma', 'tako', 'penguin', 'unagi', 'neko'].map((id) => getMachine(id).lipHeight);
   assert.ok(walls.every((h, i) => i === 0 || h > walls[i - 1]), `walls must rise: ${walls}`);
 });
 
@@ -1207,7 +1211,7 @@ test('nothing jams for good in the chute: random drops fall through, and what is
   for (const machine of MACHINES.filter((m) => m.featuredPrizeId)) {
     const sim = createPhysicsWorld({ machine });
     let left = 0;
-    for (let n = 0; n < 40; n++) {
+    for (let n = 0; n < (machine.id === 'tsuki' ? 120 : 40); n++) { // the moon once stood on its horns in there
       sim.resetPrizes();
       sim.setGantryTarget(homeX, homeZ);
       sim.setClawState(STATES.RETURNING);
@@ -1222,6 +1226,7 @@ test('nothing jams for good in the chute: random drops fall through, and what is
       for (let i = 0; i < 600 && sim.getPrizes().length; i++) sim.step(1 / 120);
       if (!sim.getPrizes().length) continue;
       left++;
+      assert.ok(body.position.y > 0.06, `${machine.id} came to rest inside the chute without counting as a win`);
       const force = Math.max(0, ...sim.world.contacts.filter((c) => c.bi === body || c.bj === body).map((c) => c.multiplier));
       assert.ok(force < 100, `${machine.id} is wedged with ${force.toFixed(0)} N`);
     }

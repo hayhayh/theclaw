@@ -14,9 +14,59 @@ const RING = Array.from({ length: 10 }, (_, i) => {
   return { r: 0.5, p: [1.1 * Math.cos(a), 0, 1.1 * Math.sin(a)] };
 });
 
+// Crescent moon lying flat: thick in the middle, thin at both horns. The opening faces +X
+const CRESCENT = Array.from({ length: 11 }, (_, i) => {
+  const t = i / 5 - 1; // -1 at one horn, 1 at the other
+  const a = Math.PI + t * 1.9;
+  return { r: 0.66 - 0.44 * Math.abs(t) ** 1.4, p: [Math.cos(a) * 1.5, 0, Math.sin(a) * 1.5] };
+});
+
+// Rim that makes the mushroom's cap wider than the open arms
+const CAP = Array.from({ length: 10 }, (_, i) => {
+  const a = (i / 10) * 2 * Math.PI;
+  return { r: 0.34, p: [Math.cos(a) * 1.25, 0.5, Math.sin(a) * 1.25] };
+});
+const CAP_TOP = Array.from({ length: 6 }, (_, i) => {
+  const a = (i / 6) * 2 * Math.PI;
+  return { r: 0.44, p: [Math.cos(a) * 0.68, 0.66, Math.sin(a) * 0.68] };
+});
+// Low dome of the octopus: too wide and too close to the bed for the arms to get under
+const DOME = Array.from({ length: 6 }, (_, i) => {
+  const a = (i / 6) * 2 * Math.PI;
+  return { r: 0.55, p: [Math.cos(a) * 0.68, 0, Math.sin(a) * 0.68] };
+});
+
+// Octopus legs: short, soft and splayed all round
+const LEGS = Array.from({ length: 6 }, (_, i) => {
+  const a = ((i + 0.5) / 6) * 2 * Math.PI;
+  const c = Math.cos(a), s = Math.sin(a);
+  return {
+    key: `leg${i}`, pivot: [c * 0.95, -0.2, s * 0.95], massFrac: 0.05, maxAngle: 1.0,
+    spheres: [{ r: 0.3, p: [c * 0.28, -0.04, s * 0.28] }, { r: 0.26, p: [c * 0.62, -0.08, s * 0.62] }, { r: 0.22, p: [c * 0.92, -0.12, s * 0.92] }],
+  };
+});
+
 const VARIANTS = {
+  crescent: { com: [-0.98, -0.02, 0], core: CRESCENT, parts: [] },
+  mushroom: {
+    com: [0, 0.3, 0],
+    core: [
+      { r: 0.62, p: [0, 0.7, 0] },
+      ...CAP_TOP,
+      ...CAP,
+      { r: 0.52, p: [0, 0.1, 0] },
+      { r: 0.54, p: [0, -0.35, 0] },
+    ],
+    parts: [],
+  },
+  octopus: {
+    com: [0, 0.05, 0],
+    core: [{ r: 0.8, p: [0, 0.3, 0] }, ...DOME],
+    parts: LEGS,
+  },
   ring: { com: [0, -0.03, 0], core: RING, parts: [] },
-  // Long and thin, asleep in a lazy curve: head at the +X end
+  // Long and thin, asleep in a lazy curve: head at the +X end.
+  // Beans in the tail balance the big head
   eel: {
     com: [0.36, -0.02, 0.02],
     core: [

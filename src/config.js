@@ -21,7 +21,7 @@ export const CABINET = {
     depth: 0.85,          // pit floor at Y = -0.85
     barrierHeight: 0.18,  // panels around the opening, height above the bed; machine.lipHeight overrides it
     barrierThickness: 0.032,
-    sensorY: -0.05,       // prize center Y below this inside chute X/Z triggers WIN
+    sensorY: 0.06,        // prize center Y below this inside chute X/Z triggers WIN
   },
 
   // Ramp along the left wall behind the chute, from the wall (high edge) down to the bed.
@@ -314,7 +314,7 @@ export const PRIZE_CATALOG = [
     jpName: 'ねむりうなぎ 抱き枕BIG',
     type: 'plushie',
     species: 'eel',
-    shapeVariant: 'eel', // Long and thin: the middle slips, the heavy head end swings
+    shapeVariant: 'eel', // Long and thin: read how it lies, the ends slip away
     rarity: 'Super Rare',
     color: '#7f8fc4',
     accent: '#f3ead9',
@@ -340,6 +340,57 @@ export const PRIZE_CATALOG = [
     restitution: 0.04,
     radius: 0.31,
     spawn: [0.5, 0.2, 0.05],
+    spawnYaw: 0.3,
+  },
+  {
+    id: 'plush-mushroom',
+    name: 'BIG Poko Kinoko',
+    jpName: 'ぽこきのこ クッションBIG',
+    type: 'plushie',
+    species: 'mushroom',
+    shapeVariant: 'mushroom', // Wide cap, slim stem: hook under the cap
+    rarity: 'Common',
+    color: '#f6ead6',
+    accent: '#e0705a',
+    mass: 0.8,
+    friction: 0.88,
+    restitution: 0.04,
+    radius: 0.27,
+    spawn: [0.5, 0.3, 0.0],
+    spawnYaw: 0.4,
+  },
+  {
+    id: 'plush-octopus',
+    name: 'BIG Yura Tako',
+    jpName: 'ゆらタコ BIG',
+    type: 'plushie',
+    species: 'octopus',
+    shapeVariant: 'octopus', // Smooth head, floppy legs: catch the legs
+    rarity: 'Rare',
+    color: '#d58ac4',
+    accent: '#fbe3ee',
+    mass: 0.9,
+    friction: 0.88,
+    restitution: 0.04,
+    radius: 0.26,
+    spawn: [0.5, 0.24, 0.0],
+    spawnYaw: 0,
+  },
+  {
+    id: 'plush-moon',
+    name: 'BIG Oyasumi Moon',
+    jpName: 'おやすみムーン 抱き枕BIG',
+    type: 'plushie',
+    species: 'moon',
+    shapeVariant: 'crescent', // Hang it from one arm by the inside of the curve
+    rarity: 'Common',
+    color: '#f8e8ac',
+    accent: '#e6cf86',
+    mass: 0.8,
+    friction: 0.88,
+    restitution: 0.04,
+    radius: 0.215,
+    spawn: [0.5, 0.16, 0.0],
     spawnYaw: 0.3,
   },
 
