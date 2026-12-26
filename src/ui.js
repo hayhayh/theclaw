@@ -382,6 +382,9 @@ export function createUI(callbacks = {}, options = {}) {
   const btnCloseMachines = doc.getElementById('btn-close-machines');
   const machineList = doc.getElementById('machine-list');
   const staffPrompt = doc.getElementById('staff-prompt');
+  const hintPrompt = doc.getElementById('hint-prompt');
+  const hintText = doc.getElementById('hint-text');
+  const btnHint = doc.getElementById('btn-hint');
 
   const sideInset = doc.getElementById('side-inset');
   const sideInsetWindow = doc.getElementById('side-inset-window');
@@ -797,6 +800,8 @@ export function createUI(callbacks = {}, options = {}) {
     for (const btn of [btnInsertCoin, btnMenu]) if (btn) btn.disabled = active;
     syncMachineButtons();
     statusPill?.setAttribute('data-state', String(state));
+    // hints are for aiming: not once the claw is on its way down
+    if (btnHint) btnHint.disabled = !['IDLE', 'MOVING_X', 'WAIT_Z', 'MOVING_Z'].includes(state);
     renderPrompts();
     setVisible(sideInset, isSideInsetShown());
 
@@ -941,6 +946,16 @@ export function createUI(callbacks = {}, options = {}) {
     renderMachineList();
     syncMachineButtons();
   }
+
+  // status: 'off', 'thinking' or 'ready'
+  function setHint(status, text = '') {
+    setVisible(hintPrompt, status !== 'off');
+    hintPrompt?.classList.toggle('is-thinking', status === 'thinking');
+    if (hintText) hintText.textContent = status === 'thinking' ? 'Trying a few moves...' : text;
+  }
+
+  btnHint?.addEventListener('click', () => callbacks.onHint?.());
+  doc.getElementById('btn-hint-close')?.addEventListener('click', () => callbacks.onHintClose?.());
 
   function setStaffPrompt(show) {
     setVisible(staffPrompt, Boolean(show));
@@ -1333,6 +1348,7 @@ export function createUI(callbacks = {}, options = {}) {
     updateTelemetry,
     setMuted,
     setAimMarker,
+    setHint,
     showWinBanner,
     hideWinBanner,
     setReplayBarState,

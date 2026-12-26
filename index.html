@@ -11,32 +11,33 @@
         "imports": {
           "three": "https://esm.sh/three@0.170.0",
           "cannon-es": "https://esm.sh/cannon-es@0.20.0",
-          "./src/audio.js": "./src/audio.js?v=2.0.27",
-          "./src/config.js": "./src/config.js?v=2.0.27",
-          "./src/coulombSolver.js": "./src/coulombSolver.js?v=2.0.27",
-          "./src/economy.js": "./src/economy.js?v=2.0.27",
-          "./src/machines.js": "./src/machines.js?v=2.0.27",
-          "./src/payout.js": "./src/payout.js?v=2.0.27",
-          "./src/physics.js": "./src/physics.js?v=2.0.27",
-          "./src/plushShapes.js": "./src/plushShapes.js?v=2.0.27",
-          "./src/replay.js": "./src/replay.js?v=2.0.27",
-          "./src/replayVideo.js": "./src/replayVideo.js?v=2.0.27",
-          "./src/scene.js": "./src/scene.js?v=2.0.27",
-          "./src/stateMachine.js": "./src/stateMachine.js?v=2.0.27",
-          "./src/ui.js": "./src/ui.js?v=2.0.27",
-          "./src/scene/balls.js": "./src/scene/balls.js?v=2.0.27",
-          "./src/scene/cabinet.js": "./src/scene/cabinet.js?v=2.0.27",
-          "./src/scene/claw.js": "./src/scene/claw.js?v=2.0.27",
-          "./src/scene/hall.js": "./src/scene/hall.js?v=2.0.27",
-          "./src/scene/plush.js": "./src/scene/plush.js?v=2.0.27",
-          "./src/scene/plushMaterial.js": "./src/scene/plushMaterial.js?v=2.0.27",
-          "./src/scene/sdf.js": "./src/scene/sdf.js?v=2.0.27",
-          "./src/scene/species.js": "./src/scene/species.js?v=2.0.27",
-          "./src/scene/util.js": "./src/scene/util.js?v=2.0.27"
+          "./src/audio.js": "./src/audio.js?v=2.0.28",
+          "./src/hint.js": "./src/hint.js?v=2.0.28",
+          "./src/config.js": "./src/config.js?v=2.0.28",
+          "./src/coulombSolver.js": "./src/coulombSolver.js?v=2.0.28",
+          "./src/economy.js": "./src/economy.js?v=2.0.28",
+          "./src/machines.js": "./src/machines.js?v=2.0.28",
+          "./src/payout.js": "./src/payout.js?v=2.0.28",
+          "./src/physics.js": "./src/physics.js?v=2.0.28",
+          "./src/plushShapes.js": "./src/plushShapes.js?v=2.0.28",
+          "./src/replay.js": "./src/replay.js?v=2.0.28",
+          "./src/replayVideo.js": "./src/replayVideo.js?v=2.0.28",
+          "./src/scene.js": "./src/scene.js?v=2.0.28",
+          "./src/stateMachine.js": "./src/stateMachine.js?v=2.0.28",
+          "./src/ui.js": "./src/ui.js?v=2.0.28",
+          "./src/scene/balls.js": "./src/scene/balls.js?v=2.0.28",
+          "./src/scene/cabinet.js": "./src/scene/cabinet.js?v=2.0.28",
+          "./src/scene/claw.js": "./src/scene/claw.js?v=2.0.28",
+          "./src/scene/hall.js": "./src/scene/hall.js?v=2.0.28",
+          "./src/scene/plush.js": "./src/scene/plush.js?v=2.0.28",
+          "./src/scene/plushMaterial.js": "./src/scene/plushMaterial.js?v=2.0.28",
+          "./src/scene/sdf.js": "./src/scene/sdf.js?v=2.0.28",
+          "./src/scene/species.js": "./src/scene/species.js?v=2.0.28",
+          "./src/scene/util.js": "./src/scene/util.js?v=2.0.28"
         }
       }
     </script>
-    <link rel="stylesheet" href="./style.css?v=2.0.27" />
+    <link rel="stylesheet" href="./style.css?v=2.0.28" />
   </head>
   <body>
     <!-- One icon set: 24 px grid, one stroke weight. -->
@@ -81,6 +82,19 @@
           <button id="btn-staff-move" class="key key-solo" data-testid="btn-staff-move" type="button">Move it</button>
           <button id="btn-staff-dismiss" class="close-btn" data-testid="btn-staff-dismiss" type="button" aria-label="Dismiss"><svg class="ic" aria-hidden="true"><use href="#ic-close" /></svg></button>
         </div>
+        <div id="hint-prompt" class="staff-prompt hint-prompt hidden" data-testid="hint-prompt" role="group" aria-label="Hint" hidden>
+          <svg class="hint-claw" viewBox="0 0 40 44" aria-hidden="true">
+            <path class="hint-cable" d="M20 0v12" />
+            <g class="hint-arm hint-arm-left"><path d="M13 24C4 28 4 37 12 41" /></g>
+            <g class="hint-arm hint-arm-right"><path d="M27 24C36 28 36 37 28 41" /></g>
+            <circle class="hint-head" cx="20" cy="20" r="10" />
+            <circle class="hint-eye" cx="16.5" cy="19" r="1.6" />
+            <circle class="hint-eye" cx="23.5" cy="19" r="1.6" />
+            <path class="hint-mouth" d="M17.5 23q2.5 2 5 0" />
+          </svg>
+          <p id="hint-text" class="staff-text" data-testid="hint-text" role="status"></p>
+          <button id="btn-hint-close" class="close-btn" data-testid="btn-hint-close" type="button" aria-label="Close hint"><svg class="ic" aria-hidden="true"><use href="#ic-close" /></svg></button>
+        </div>
       </div>
 
       <!-- View and zoom: always to hand, never in the menu -->
@@ -88,6 +102,9 @@
         <div class="key-block view-switch" role="group" aria-label="View">
           <button id="btn-view-front" class="key view-key is-selected" data-testid="btn-view-front" data-view="FRONT" type="button" aria-pressed="true">Front</button>
           <button id="btn-view-side" class="key view-key" data-testid="btn-view-side" data-view="SIDE" type="button" aria-pressed="false">Side</button>
+        </div>
+        <div class="key-block hint-keys">
+          <button id="btn-hint" class="key" data-testid="btn-hint" type="button">Hint</button>
         </div>
         <div class="key-block zoom-keys" role="group" aria-label="Zoom">
           <button id="btn-zoom-out" class="key" data-testid="btn-zoom-out" type="button" aria-label="Zoom out" disabled><svg class="ic" aria-hidden="true"><use href="#ic-minus" /></svg></button>
@@ -318,6 +335,6 @@
       </div>
     </aside>
 
-    <script type="module" src="./main.js?v=2.0.27"></script>
+    <script type="module" src="./main.js?v=2.0.28"></script>
   </body>
 </html>

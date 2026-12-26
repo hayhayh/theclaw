@@ -8,6 +8,7 @@ import { createArcadeScene } from './src/scene.js';
 import { createAudioEngine } from './src/audio.js';
 import { createUI, rankOf, rarityStars } from './src/ui.js';
 import { createReplayRecorder } from './src/replay.js';
+import { createHintSearch } from './src/hint.js';
 import { createReplayVideo } from './src/replayVideo.js';
 
 const canvas = document.getElementById('game-canvas');
@@ -218,6 +219,7 @@ const physics = createPhysicsWorld({
     }
 
     payout.recordWin(machine.id);
+    clearHint();
     boostMisses.delete(machine.id);
     turnScored = true;
     updatePayoutStatus();
@@ -288,6 +290,7 @@ function posed(body) {
 
 function startWinReplay() {
   finishReplayTail();
+  clearHint();
   if (!replayRecorder.hasWinReplay()) return;
   unlockAndStartAudio();
   replayVideo.reset();
@@ -332,6 +335,7 @@ function updatePayoutStatus() {
 
 // Fresh prizes, dropping anything still tied to the old ones
 function restock() {
+  clearHint();
   restockPending = false;
   settleTime = null;
   finishReplayTail();
@@ -353,6 +357,7 @@ function selectMachine(id) {
   restockPending = false;
   machine = next;
   physics.loadMachine(machine);
+  clearHint();
   // Changes nothing if there is no record, or a broken one
   physics.importPoses(savedPrizes[machine.id]);
   physics.setPayoutBoost(false);
@@ -434,6 +439,50 @@ function syncStaffPrompt() {
   ui?.setStaffPrompt(staffPrizeId !== null);
 }
 
+// The hint searches in small slices, so the page keeps moving while it thinks
+const AIMING = [STATES.IDLE, STATES.MOVING_X, STATES.WAIT_Z, STATES.MOVING_Z];
+let hintSearch = null;
+let hintTimer = 0;
+let hint = null; // { status, x, z, text }
+
+function clearHint() {
+  clearTimeout(hintTimer);
+  hintSearch = null;
+  hint = null;
+  ui?.setHint('off');
+  scene.setHint(null);
+}
+
+let hintPaused = 0; // when the last slice ended
+
+function pumpHint() {
+  // Where drawing a frame is slow, take longer slices, or the search hardly gets a turn
+  const found = hintSearch.run(Math.min(90, Math.max(14, performance.now() - hintPaused)));
+  if (found === undefined) {
+    hintPaused = performance.now();
+    hintTimer = setTimeout(pumpHint, 0);
+    return;
+  }
+  hintSearch = null;
+  if (!found) return clearHint();
+  hint = { status: 'ready', ...found };
+  ui.setHint('ready', found.text);
+  scene.setHint(found);
+}
+
+function requestHint() {
+  unlockAndStartAudio();
+  if (activeReplayPlayer || !AIMING.includes(sm.getState()) || hintSearch) return;
+  clearHint();
+  if (restockPending) return;
+  hintSearch = createHintSearch({ machine, poses: physics.exportPoses(), tuning: physics.getTuning() });
+  hint = { status: 'thinking' };
+  ui.setHint('thinking');
+  // let the card appear before the first slice of work
+  hintPaused = performance.now() + 50;
+  hintTimer = setTimeout(pumpHint, 50);
+}
+
 // Charges nothing and leaves the payout count alone
 function handleStaffMove() {
   unlockAndStartAudio();
@@ -442,6 +491,7 @@ function handleStaffMove() {
   finishReplayTail();
   replayRecorder.stopRecording();
   physics.respawnPrize(staffPrizeId);
+  clearHint();
   boostMisses.delete(machine.id);
   audio.playStaffReset();
   ui.showToast('Staff moved it back.', 'info');
@@ -565,6 +615,7 @@ sm = createStateMachine({
       if (sm.getCameraView() !== CAMERA_VIEWS.FRONT) sm.toggleCameraView();
     }
     if (nextState !== STATES.IDLE) syncStaffPrompt();
+    if (!AIMING.includes(nextState)) clearHint();
 
     if (nextState !== STATES.MOVING_X) heldButtons.btn1 = false;
     if (nextState !== STATES.MOVING_Z) heldButtons.btn2 = false;
@@ -706,6 +757,7 @@ function handleToggleMute() {
 }
 
 function handleTuningChange(nextTuning) {
+  clearHint();
   physics.setTuning(nextTuning);
   ui.updateTuning(physics.getTuning());
 }
@@ -746,6 +798,8 @@ ui = createUI({
   onStaffReset: handleStaffReset,
   onStaffMove: handleStaffMove,
   onStaffDismiss: handleStaffDismiss,
+  onHint: requestHint,
+  onHintClose: clearHint,
   onToggleMute: handleToggleMute,
   onToggleAimMarker: handleToggleAimMarker,
   onTuningChange: handleTuningChange,
@@ -1113,6 +1167,8 @@ requestAnimationFrame(tick);
 
 // Clean read/inspection bridge for automated playtest harness
 window.__GAME__ = {
+  requestHint,
+  getHint: () => hint,
   getState: () => sm.getState(),
   getMachineId: () => machine.id,
   selectMachine,

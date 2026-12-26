@@ -696,6 +696,23 @@ export function createArcadeScene(canvas) {
   });
   marker.position.set(CABINET.gantry.homeX, 0.11, CABINET.gantry.homeZ);
   scene.add(marker);
+  // where the hint says to put the claw: seen through the plush, with a beam to line up against
+  const hintMat = new THREE.MeshBasicMaterial({ color: '#ff3d8b', transparent: true, opacity: 0.9, depthWrite: false, depthTest: false });
+  const beamMat = hintMat.clone();
+  beamMat.opacity = 0.45;
+  const hintMark = new THREE.Group();
+  const hintRing = new THREE.Mesh(new THREE.RingGeometry(0.115, 0.15, 32), hintMat);
+  hintRing.rotation.x = -Math.PI / 2;
+  const hintBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 1, 8), beamMat);
+  hintBeam.position.y = 0.5;
+  hintMark.add(hintRing, hintBeam);
+  hintMark.children.forEach((m) => (m.renderOrder = 3));
+  hintMark.visible = false;
+  scene.add(hintMark);
+  function setHint(point) {
+    hintMark.visible = Boolean(point);
+    if (point) hintMark.position.set(point.x, 0.11, point.z);
+  }
   // plumb line, only drawn in the side inset
   const plumb = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 1, 6), markerMat);
   plumb.visible = false;
@@ -1738,6 +1755,7 @@ export function createArcadeScene(canvas) {
     setCabinetDisplay,
     setInsetRect,
     setAimMarker,
+    setHint,
     setDeckInset,
     mountPrizeShowcase,
     unmountPrizeShowcase,

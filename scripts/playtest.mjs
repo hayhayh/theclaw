@@ -478,6 +478,15 @@ async function run(kind, browser, url) {
     }));
     check('reloadKeepsPositions', moved < 0.03, { moved });
 
+    // 2c) the hint button searches, says what to do, and starting a drop takes it away
+    await page.click('#btn-hint');
+    await page.waitForFunction(() => window.__GAME__.getHint()?.status === 'ready', undefined, { timeout: 90000 });
+    const hinted = await game(page, () => ({ ...window.__GAME__.getHint(), shown: !document.getElementById('hint-prompt').hidden }));
+    await shot(page, '03b-hint');
+    await page.click('#btn-hint-close');
+    const closed = await game(page, () => window.__GAME__.getHint() === null && document.getElementById('hint-prompt').hidden);
+    check('hintAnswers', hinted.shown && hinted.text.length > 10 && closed, { text: hinted.text, closed });
+
     // 3) timer expiry drops the claw, and a late press does not grab in mid-air
     await button(ctx, '#btn-move-x', true);
     await advance(page, 0.6);
