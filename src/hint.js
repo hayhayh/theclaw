@@ -7,6 +7,7 @@ import { createStateMachine } from './stateMachine.js';
 const DT = 1 / 120;
 const SLOP = 0.04; // m, how far a good aim by eye may be off
 const WIN = 10; // score of a win, far above any gain in metres
+const HELPS = 0.05; // m, a move that gains less than this is not worth suggesting
 
 // Distance on the floor from a point to the chute opening
 export function chuteDistance({ x, z }) {
@@ -51,26 +52,32 @@ export function hintMoves(prize) {
   const middle = at('middle', 0);
   const far = at('far', -0.7);
   const first = standing && !atWall ? [middle, far, near] : [near, middle, far];
-  return { standing, atWall, moves: [...first, at('beside', 1.3), at('side', 0.3, 0.7), at('side', 0.3, -0.7)] };
+  // more spots, for when none of the likely moves gets anywhere
+  const spread = [];
+  for (const along of [1.2, 0.5, -0.2, -1]) for (const across of [-0.8, 0.8]) spread.push(at('side', along, across));
+  return { standing, atWall, shape: { mid, width, depth }, moves: [...first, at('beside', 1.3), at('side', 0.3, 0.7), at('side', 0.3, -0.7)], spread };
 }
 
 // Among several prizes a player goes for the one nearest the chute
 const nearest = (prizes, n) => [...prizes].sort((a, b) => chuteDistance(a.body.position) - chuteDistance(b.body.position)).slice(0, n);
 
-const TEXT = {
-  near: 'Catch only the end nearest the chute.',
-  middle: 'Grab it through the middle.',
-  far: 'Catch its far side to tip it toward the chute.',
-  beside: 'Aim just beside it, on the chute side, so the arms catch its edge.',
-  side: 'Catch it a little off to one side.',
-};
+// Which part of the plush a spot is on, in the words of the front view
+function where({ x, z }, { mid, width, depth }) {
+  const dx = (x - mid.x) / (width / 2);
+  const dz = (z - mid.z) / (depth / 2);
+  const side = [dz > 0.3 ? 'front' : dz < -0.3 ? 'back' : '', dx < -0.3 ? 'left' : dx > 0.3 ? 'right' : ''].filter(Boolean).join('-');
+  if (!side) return 'Grab it through the middle.';
+  return Math.abs(dx) > 1.1 || Math.abs(dz) > 1.1 ? `Aim just past its ${side} edge.` : `Catch its ${side} side.`;
+}
 
-function describe({ kind, score, wins }, standing, atWall) {
-  const state = atWall ? 'At the wall. ' : standing ? 'Standing. ' : '';
-  if (wins >= 0.5) return `${state}${TEXT[kind]} This can win it.`;
+function describe(spot, shape, { wins, score, turns }, name) {
+  const move = name ? `${name}: ${where(spot, shape).replace(/^./, (c) => c.toLowerCase())}` : where(spot, shape);
+  if (wins === 1) return `${move} Should win it.`;
+  if (wins >= 0.5) return `${move} Could win it, but might miss.`;
   const cm = Math.round(score * 100);
-  if (cm >= 5) return `${state}${TEXT[kind]} About ${cm} cm closer.`;
-  return `${state}Nothing I tried gets it closer. ${TEXT[kind]}`;
+  if (cm >= 5) return `${move} Should end about ${cm} cm nearer the chute.`;
+  if (turns) return `${move} No closer yet, but it turns it for the next try.`;
+  return `${move} I can't find a move that helps from here.`;
 }
 
 /**
@@ -100,6 +107,7 @@ export function createHintSearch({ machine, poses, tuning }) {
       load();
       const prize = sim.getPrizes().find((p) => p.spec.id === id);
       const before = chuteDistance(prize.body.position);
+      const was = prize.body.quaternion.clone();
       let won = false;
       let n = 0;
       const tick = () => {
@@ -114,34 +122,49 @@ export function createHintSearch({ machine, poses, tuning }) {
       sm.releaseButton2();
       while (sm.getState() !== STATES.IDLE && n < 3600) if (tick()) yield;
       for (let i = 0; i < 90; i++) if (tick()) yield;
-      return { won, score: won ? WIN : before - chuteDistance(prize.body.position) };
+      const q = prize.body.quaternion;
+      const turned = 2 * Math.acos(Math.min(1, Math.abs(q.x * was.x + q.y * was.y + q.z * was.z + q.w * was.w))); // rad
+      return { won, turned, score: won ? WIN : before - chuteDistance(prize.body.position) };
     }
 
-    const targets = nearest(sim.getPrizes(), 2).map((p) => ({ id: p.spec.id, ...hintMoves(p) }));
+    const targets = nearest(sim.getPrizes(), 2).map((p) => ({ id: p.spec.id, name: machine.featuredPrizeId ? '' : p.spec.name, ...hintMoves(p) }));
     const tries = [];
+    function* attempt(target, move) {
+      const r = yield* turn(target.id, move);
+      tries.push({ ...move, target, turned: r.turned, scores: [r.score], wins: r.won ? 1 : 0 });
+    }
+    const mean = (a) => a.scores.reduce((x, y) => x + y, 0) / a.scores.length;
+    const ranked = () => [...tries].sort((a, b) => mean(b) - mean(a));
+
     for (const [i, t] of targets.entries()) {
       // the second prize of a pile only gets its two likeliest moves
-      for (const move of i === 0 ? t.moves : t.moves.slice(0, 2)) {
-        const r = yield* turn(t.id, move);
-        tries.push({ ...move, id: t.id, standing: t.standing, atWall: t.atWall, scores: [r.score], wins: r.won ? 1 : 0 });
-      }
+      for (const move of i === 0 ? t.moves : t.moves.slice(0, 2)) yield* attempt(t, move);
     }
+    if (mean(ranked()[0]) < HELPS) for (const move of targets[0].spread) yield* attempt(targets[0], move);
     // Nobody aims to the millimetre: the best three must also work a little off the mark
-    const mean = (a) => a.scores.reduce((x, y) => x + y, 0) / a.scores.length;
-    const best = [...tries].sort((a, b) => mean(b) - mean(a)).slice(0, 3);
+    const best = ranked().slice(0, 3);
     for (const move of best) {
       for (const [dx, dz] of [[SLOP, SLOP], [-SLOP, -SLOP]]) {
-        const r = yield* turn(move.id, { x: move.x + dx, z: move.z + dz });
+        const r = yield* turn(move.target.id, { x: move.x + dx, z: move.z + dz });
         move.scores.push(r.score);
         move.wins += r.won ? 1 : 0;
       }
     }
-    const pick = best.sort((a, b) => mean(b) - mean(a))[0];
+    let pick = best.sort((a, b) => mean(b) - mean(a))[0];
+    // Nothing gets it closer: turn it over without losing ground, so the next try is a different one
+    let turns = false;
+    if (mean(pick) < HELPS) {
+      const flip = tries.filter((t) => mean(t) > -HELPS && t.turned > 0.35).sort((a, b) => b.turned - a.turned)[0];
+      if (flip) {
+        pick = flip;
+        turns = true;
+      }
+    }
     const wins = pick.wins / pick.scores.length;
     const misses = pick.scores.filter((s) => s < WIN);
     const score = misses.length ? misses.reduce((x, y) => x + y, 0) / misses.length : 0;
-    const out = { x: pick.x, z: pick.z, kind: pick.kind, wins, score };
-    return { ...out, text: describe(out, pick.standing, pick.atWall) };
+    const out = { x: pick.x, z: pick.z, kind: pick.kind, wins, score, turns };
+    return { ...out, text: describe(pick, pick.target.shape, out, pick.target.name) };
   }
 
   const it = search();

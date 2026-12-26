@@ -37,7 +37,7 @@ test('a hint names a spot and says what to do, in slices, and leaves the real ma
   }
   assert.ok(slices > 3, 'the search must give the page a turn in between');
   assert.ok(inReach(hint));
-  assert.ok(hint.text.length > 10 && hint.text.length < 110, hint.text);
+  assert.ok(hint.text.length > 10 && hint.text.length < 120, hint.text);
   assert.ok(hint.wins > 0 || hint.score > 0.03, `the best move from the start should get the prize nearer: ${hint.score}`);
   assert.equal(JSON.stringify(sim.exportPoses()), before);
 });
