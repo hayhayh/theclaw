@@ -393,6 +393,40 @@ export const PRIZE_CATALOG = [
     spawn: [0.5, 0.16, 0.0],
     spawnYaw: 0.3,
   },
+  {
+    id: 'plush-snail',
+    name: 'BIG Noro Katatsumuri',
+    jpName: 'のろかたつむり BIG',
+    type: 'plushie',
+    species: 'snail',
+    shapeVariant: 'snail', // Round shell on a flat foot
+    rarity: 'Rare',
+    color: '#f3e6c4',
+    accent: '#8f7bd0',
+    mass: 0.85,
+    friction: 0.88,
+    restitution: 0.04,
+    radius: 0.27,
+    spawn: [0.5, 0.2, 0.0],
+    spawnYaw: 0,
+  },
+  {
+    id: 'plush-giraffe',
+    name: 'BIG Nagai Kirin',
+    jpName: 'ながーいきりん BIG',
+    type: 'plushie',
+    species: 'giraffe',
+    shapeVariant: 'giraffe', // Heavy body, long thin neck: the neck is a trap
+    rarity: 'Rare',
+    color: '#f4cd76',
+    accent: '#b9713d',
+    mass: 0.85,
+    friction: 0.88,
+    restitution: 0.04,
+    radius: 0.225,
+    spawn: [0.5, 0.2, 0.0],
+    spawnYaw: 0,
+  },
 
   // --- 1 Ultra Rare BIG Golden Prize tucked near the back-right corner ---
   {

@@ -870,7 +870,70 @@ function moon(spec, shape, r) {
   return { ...PLAIN, prims, lump, marks: P.marks, base: spec.color, furLen: 0.012 * r, tag: surface(f, row[3].p, [-0.6, 0.1, -1]) };
 }
 
-const BUILDERS = { mushroom, octopus, crescent: moon, ring: donut, eel, ray, pillow: shiba, mochi: frog, 'tall-ears': bunny, 'pear-wings': penguin, 'seated-arms': bear };
+// Snail: a swirled shell riding on a cream foot
+function snail(spec, shape, r) {
+  const [shell, ...foot] = shape.core;
+  const head = foot[foot.length - 1].p;
+  const prims = [sphere(shell.p, shell.r, 0), ...web(foot, 0.95 * r, 0.1 * r)];
+  for (const s of shape.support) prims.push(cone(add(head, [0, 0.2 * r, (s.p[2] - head[2]) * 0.6]), s.p, 0.11 * r, 0.1 * r, 0.04 * r), sphere(s.p, s.r, 0.03 * r));
+  const lump = { amp: 0.01 * r, size: 1.2 * r };
+  const f = createField(prims, [], lump, shape.limit);
+  const P = painter(r);
+  P.patch(add(shell.p, [0, 0.2 * r, 0]), [1.3 * r, 1.04 * r, 1.3 * r], spec.accent, false, [0, 0, 1], { soft: 0.03 });
+  for (const side of [1, -1]) {
+    // the swirl, as short dashes that follow the shell
+    for (let i = 0; i < 13; i++) {
+      const a = 0.9 + i * 0.72 - i * i * 0.012;
+      const k = 0.1 + i * 0.058;
+      P.oval(surface(f, shell.p, [Math.cos(a) * k, Math.sin(a) * k + 0.12, side * Math.sqrt(1 - k * k)]), (0.075 + k * 0.12) * r, (0.075 + k * 0.06) * r, '#e4dcff', { spin: side * (a + Math.PI / 2) });
+    }
+  }
+  for (const s of shape.support) {
+    const hit = surface(f, s.p, [0.35, 0.25, 1]);
+    P.oval(hit, 0.095 * r, 0.115 * r, INK);
+    P.glint({ p: add(hit.p, [0.03 * r, 0.04 * r, 0]), n: hit.n }, 0.035 * r);
+  }
+  catMouth(P, surface(f, head, [0.45, 0, 1]), r, INK, 1.1);
+  P.blush(surface(f, head, [-0.25, -0.05, 1]), 0.13 * r, 0.09 * r, '#ff9a86');
+  P.blush(surface(f, head, [1, -0.05, 0.5]), 0.13 * r, 0.09 * r, '#ff9a86');
+  return { ...PLAIN, prims, lump, marks: P.marks, base: spec.color, furLen: 0.012 * r, tag: surface(f, foot[0].p, [-1, 0.4, -0.4]) };
+}
+
+// Giraffe flopped on its side, face up, with patches and soft brown hooves
+function giraffe(spec, shape, r) {
+  const row = shape.core;
+  const head = row[row.length - 2].p, nose = row[row.length - 1].p;
+  const [hornL, hornR, earL, earR] = shape.support;
+  const prims = web(row, 0.9 * r, 0.12 * r);
+  for (const s of [hornL, hornR]) prims.push(cone(head, s.p, 0.09 * r, 0.08 * r, 0.04 * r), sphere(s.p, s.r, 0.03 * r));
+  for (const s of [earL, earR]) prims.push(cone(head, s.p, 0.13 * r, 0.12 * r, 0.05 * r));
+  const lump = { amp: 0.01 * r, size: 1.2 * r };
+  const f = createField(prims, [], lump, shape.limit);
+  const P = painter(r);
+  for (const [i, x, z, a, b] of [[0, 0, 0.1, 0.3, 0.24], [1, -0.5, -0.1, 0.22, 0.25], [1, 0.75, -0.3, 0.2, 0.17], [2, -0.45, 0.7, 0.2, 0.17], [2, 0.5, 0.1, 0.25, 0.27], [3, -0.2, -0.2, 0.28, 0.22], [4, 0.2, 0.1, 0.19, 0.16], [5, -0.1, 0.4, 0.15, 0.13], [6, 0.2, 0.4, 0.13, 0.12], [7, -0.1, 0.4, 0.12, 0.11]]) {
+    P.oval(surface(f, row[i].p, [-x, 1, z]), a * r, b * r, spec.accent, { spin: -i - x });
+  }
+  for (const s of [hornL, hornR]) P.patch(s.p, [0.17 * r, 0.17 * r, 0.17 * r], spec.accent, false);
+  const face = (x, y, z) => surface(f, head, [x, y, z]);
+  for (const s of [-1, 1]) {
+    const hit = face(s * 0.62 - 0.12, 0.42, 0.9);
+    P.oval(hit, 0.095 * r, 0.125 * r, INK);
+    P.glint({ p: add(hit.p, [0.03 * r, 0.04 * r, 0]), n: hit.n }, 0.03 * r);
+  }
+  const muzzle = (x, y, z) => surface(f, nose, [x, y, z]);
+  P.oval(muzzle(0, 0.1, 1), 0.32 * r, 0.25 * r, '#fff1d2');
+  for (const s of [-1, 1]) P.oval(muzzle(s * 0.3, 0.5, 1), 0.03 * r, 0.04 * r, INK);
+  catMouth(P, muzzle(0, 0.08, 1), r, INK, 0.95);
+  for (const s of [-1, 1]) P.blush(face(s * 0.95 - 0.12, 0, 0.75), 0.11 * r, 0.08 * r, '#ff8f7c');
+  const parts = shape.parts.map((part) => {
+    const [a, b] = part.spheres.map((c) => ({ r: c.r, p: add(part.pivot, c.p) }));
+    P.patch(add(b.p, [0, 0, 0.16 * r]), [0.4 * r, 0.4 * r, 0.2 * r], spec.accent, false, [0, 0, 1], { soft: 0.02 });
+    return { key: part.key, prims: [cone(part.pivot, a.p, a.r, a.r * 0.95, 0), cone(a.p, b.p, a.r * 0.95, b.r, 0.05 * r)] };
+  });
+  return { ...PLAIN, prims, lump, marks: P.marks, parts, base: spec.color, furLen: 0.012 * r, tag: surface(f, row[1].p, [1, 0.2, -0.6]) };
+}
+
+const BUILDERS = { snail, giraffe, mushroom, octopus, crescent: moon, ring: donut, eel, ray, pillow: shiba, mochi: frog, 'tall-ears': bunny, 'pear-wings': penguin, 'seated-arms': bear };
 
 export function designPlush(spec, shape, r) {
   const gold = spec.type === 'golden';
