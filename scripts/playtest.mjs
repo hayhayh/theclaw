@@ -235,7 +235,7 @@ async function viewChecks(ctx, check, shot) {
     for (let i = 0; i < frames; i++) await advance(page, 0.2, true);
   };
 
-  if (await bannerOpen(page)) await page.click('#btn-win-play-again');
+  if (await bannerOpen(page)) await page.keyboard.press('Escape');
   await game(page, () => window.__GAME__.selectMachine('kuma'));
   if ((await game(page, () => window.__GAME__.getEconomy().yen)) < 100) await page.click('#btn-insert-coin');
   await page.click('#btn-menu');
@@ -326,7 +326,7 @@ async function viewChecks(ctx, check, shot) {
     await advance(page, 0.2);
   }
   await advance(page, 2, true);
-  if (await bannerOpen(page)) await page.click('#btn-win-play-again');
+  if (await bannerOpen(page)) await page.keyboard.press('Escape');
   await settle(7);
   const end = await look();
 
@@ -468,7 +468,7 @@ async function run(kind, browser, url) {
       { seen: turn.seen, yen, won: turn.banner, toast: await toastText(page) },
     );
     check('playCounted', turn.banner || status.playsSinceWin === 1, status);
-    if (await bannerOpen(page)) await page.click('#btn-win-play-again');
+    if (await bannerOpen(page)) await page.keyboard.press('Escape');
     await advance(page, 0.2, true);
 
     // 2) switching machines keeps the prizes where they were left
@@ -534,7 +534,7 @@ async function run(kind, browser, url) {
     });
     await finishTurn(page);
     await advance(page, 2, true);
-    if (await bannerOpen(page)) await page.click('#btn-win-play-again');
+    if (await bannerOpen(page)) await page.keyboard.press('Escape');
     await advance(page, 0.2);
 
     // 4) a payout play wins, shows the banner, replays, and the machine restocks

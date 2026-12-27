@@ -187,7 +187,7 @@ function createMockDocument() {
   reg('win-banner-status', 'span');
   reg('win-banner-progress-fill', 'div');
   reg('win-banner-progress-text', 'div');
-  reg('btn-win-play-again', 'button');
+  reg('btn-win-next', 'button');
   reg('btn-win-replay', 'button');
   reg('btn-win-open-shelf', 'button');
 
@@ -678,7 +678,7 @@ test('win banner showcase renders SVG emblem, NEW/duplicate status, progress bar
     'win-banner-status',
     'win-banner-progress-fill',
     'win-banner-progress-text',
-    'btn-win-play-again',
+    'btn-win-next',
     'btn-win-replay',
     'btn-win-open-shelf',
     'replay-bar',
@@ -719,8 +719,8 @@ test('win banner showcase renders SVG emblem, NEW/duplicate status, progress bar
   assert.equal(progressFill.style.getPropertyValue('width'), '10%');
   assert.match(progressText.textContent, /1\s*\/\s*10/);
 
-  // Clicking PLAY AGAIN! dismisses banner cleanly
-  doc.getElementById('btn-win-play-again').dispatchEvent({ type: 'click' });
+  // Next machine dismisses the banner cleanly
+  doc.getElementById('btn-win-next').dispatchEvent({ type: 'click' });
   assert.equal(banner.hidden, true);
   assert.equal(banner.getAttribute('aria-hidden'), 'true');
 
@@ -810,6 +810,25 @@ test('index.html has the v2 elements and no old branding', () => {
   assert.match(html, /Hold power \(after lift\)/);
   assert.match(html, /v2\.0/);
   assert.doesNotMatch(html, /UFO CATCHER|SEGA|Namco/i);
+});
+
+test('Next machine on the win card moves on, waiting for the claw if it must', () => {
+  const doc = createV2Document();
+  const picked = [];
+  const ui = createUI({ onMachineSelect: (id) => picked.push(id) }, { document: doc });
+  ui.updateMachines([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], 'b');
+  ui.showWinBanner(PRIZE_CATALOG[0]);
+  click(doc, 'btn-win-next');
+  assert.equal(doc.getElementById('win-banner').hidden, true);
+  assert.deepEqual(picked, ['a'], 'the last machine leads back to the first');
+
+  ui.setMachineSwitchEnabled(false);
+  ui.showWinBanner(PRIZE_CATALOG[0]);
+  click(doc, 'btn-win-next');
+  assert.equal(picked.length, 1);
+  ui.setMachineSwitchEnabled(true);
+  ui.setMachineSwitchEnabled(true);
+  assert.equal(picked.length, 2, 'moves on once');
 });
 
 test('machine picker steps, lists, and is disabled during a turn', () => {
@@ -1117,10 +1136,10 @@ test('a v1.10 save and damaged saves load into the shelf', () => {
   }
 });
 
-test('the win dialog takes focus on Play again and ignores a key held from play', () => {
+test('the win dialog takes focus on Next machine and ignores a key held from play', () => {
   const doc = createV2Document();
   const banner = doc.getElementById('win-banner');
-  const again = doc.getElementById('btn-win-play-again');
+  const again = doc.getElementById('btn-win-next');
   const opener = doc.getElementById('btn-move-x');
   for (const el of [again, opener]) el.focus = () => { doc.activeElement = el; };
   banner.contains = (el) => el === again;

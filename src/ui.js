@@ -342,7 +342,7 @@ export function createUI(callbacks = {}, options = {}) {
   const winBannerStatus = doc.getElementById('win-banner-status');
   const winBannerProgressFill = doc.getElementById('win-banner-progress-fill');
   const winBannerProgressText = doc.getElementById('win-banner-progress-text');
-  const btnWinPlayAgain = doc.getElementById('btn-win-play-again');
+  const btnWinNext = doc.getElementById('btn-win-next');
   const btnWinReplay = doc.getElementById('btn-win-replay');
   const btnWinOpenShelf = doc.getElementById('btn-win-open-shelf');
 
@@ -426,6 +426,8 @@ export function createUI(callbacks = {}, options = {}) {
   let machines = [];
   let currentMachineId = null;
   let machineSwitchEnabled = true;
+  // Next machine was pressed while the claw was still on its way home
+  let nextMachineDue = false;
 
   const matchMedia = options.matchMedia ?? globalThis.matchMedia?.bind(globalThis);
   const finePointer = matchMedia?.(FINE_POINTER_QUERY) ?? null;
@@ -605,9 +607,11 @@ export function createUI(callbacks = {}, options = {}) {
       hideWinBanner();
     }
   });
-  btnWinPlayAgain?.addEventListener('click', (e) => {
+  btnWinNext?.addEventListener('click', (e) => {
     e?.stopPropagation?.();
     hideWinBanner();
+    if (canSwitchMachine()) stepMachine(1);
+    else nextMachineDue = true;
   });
   btnWinReplay?.addEventListener('click', (e) => {
     e?.stopPropagation?.();
@@ -967,6 +971,10 @@ export function createUI(callbacks = {}, options = {}) {
   function setMachineSwitchEnabled(enabled) {
     machineSwitchEnabled = Boolean(enabled);
     syncMachineButtons();
+    if (nextMachineDue && canSwitchMachine()) {
+      nextMachineDue = false;
+      stepMachine(1);
+    }
   }
 
   function setPayoutMode(mode) {
@@ -1225,7 +1233,7 @@ export function createUI(callbacks = {}, options = {}) {
     syncPanelFlag();
     bannerKeys.clear();
     // Another open dialog keeps its own focus
-    if (openModal() === winBanner) btnWinPlayAgain?.focus?.({ preventScroll: true });
+    if (openModal() === winBanner) btnWinNext?.focus?.({ preventScroll: true });
     winBannerTimer = setTimeout(() => {
       hideWinBanner();
     }, winBannerDurationMs);
