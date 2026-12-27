@@ -470,6 +470,24 @@ test('prize poses survive a trip through JSON; broken data and other machines ar
   assert.equal(createPhysicsWorld({ machine: getMachine('kuma') }).importPoses(saved), false);
 });
 
+test('every big prize starts fully inside its own area: clear of the chute panel, walls and glass', () => {
+  let seed = 9;
+  const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const machine of MACHINES.filter((m) => m.featuredPrizeId)) {
+    const sim = createPhysicsWorld({ machine, rng });
+    for (let n = 0; n < 60; n++) {
+      sim.resetPrizes();
+      const [prize] = sim.getPrizes();
+      for (const b of [prize.body, ...prize.parts.map((part) => part.body)]) {
+        b.updateAABB();
+        const { lowerBound: lo, upperBound: hi } = b.aabb;
+        const inside = lo.x > CABINET.chute.maxX && hi.x < CABINET.halfW && lo.z > -CABINET.halfD && hi.z < CABINET.halfD;
+        assert.ok(inside, `${machine.id} starts at x ${lo.x.toFixed(2)}..${hi.x.toFixed(2)}, z ${lo.z.toFixed(2)}..${hi.z.toFixed(2)}`);
+      }
+    }
+  }
+});
+
 test('a payout boost carries the prize home on a decent aim, on every featured machine and with no welding', () => {
   // The slim eel, the moon and the giraffe may need several strong plays: the boost stays on until the win
   const tries = { unagi: 8, tsuki: 3, kirin: 3 };
@@ -580,7 +598,7 @@ test('a plush grabbed by one end sags at the heavy end, and hangs roughly level 
   // moving a spawn point does not change the test. How the three arms fall around the prize matters too.
   const lying = { spawnTiltX: -0.3, spawnTiltZ: 1.5, spawnYaw: 0.3, spawn: [0.5, 0.38, 0] };
   const cases = {
-    usagi: { axis: [0, 1, 0], head: [0.3, 0.35, 0.4], middle: null },
+    usagi: { axis: [0, 1, 0], head: [0.3, 0.35, 0.4], middle: null, pose: { spawn: [0.5, 0.3, 0], spawnTiltX: -0.6, spawnTiltZ: 1.55, spawnYaw: 0.5, spawnTurn: 0.2 } },
     shiba: { axis: [1, 0, 0], head: [-0.3, -0.2], middle: [0], pose: { spawn: [0.55, 0.28, -0.05] }, yaws: Array.from({ length: 12 }, (_, i) => (i * Math.PI) / 6) },
     kuma: { axis: [0, 1, 0], head: [0.4], middle: [-0.1, 0.1], pose: lying, headPose: { ...lying, spawnYaw: 0.75 } },
     penguin: { axis: [0, 1, 0], head: [], middle: [0.05, 0.1, 0.2], pose: lying },

@@ -565,6 +565,11 @@ export function createArcadeScene(canvas) {
     // before a play the parked claw does not matter
     const claw = busyTurn || !prizeAt ? clawBox(view, head) : null;
     if (claw) claw.top -= headroom; // the camera trails a rising claw a little
+    if (prizeAt) {
+      // and a prize that swings as it is lifted
+      prizeAt.left -= headroom / 3;
+      prizeAt.right += headroom / 3;
+    }
     const boxes = [claw, prizeAt].filter(Boolean);
     const box = {
       left: Math.min(...boxes.map((b) => b.left)),
