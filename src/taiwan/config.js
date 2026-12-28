@@ -85,27 +85,28 @@ for (const [key, p] of Object.entries(PRIZES)) p.key = key;
 //   carriage   m/s, how briskly the joystick moves it: decides how easily the claw swings
 //   drop, rise m/s of the winch
 //   maxSwing   rad, how loose the anti-swing plate is
-//   throwTilt  rad, how far the plate knocks the claw away from the chute at the top, always along THROW_WAY
+//   throwTilt  rad, how far the plate knocks the claw at the top: along THROW_WAY, away from the chute, unless a good swing beats it
+//   catch      m, how far toward the chute the claw must be swinging at the top to be thrown that way instead
 //   wall       height of the clear panels round the chute: tall, because they also hold back a deep pile
 //   step       the bed is raised by h behind z, so the pile climbs toward the back wall
 //   seats      where each toy sits when the machine is filled in rows instead of poured
 //   claw       which claw it has, room: what differs in its cabinet, restock: refilled when fewer than this are left
 //   ceiling    NT$ after which the machine gives full grip until something is won
 // One small plush each, on the same frame, claw and rhythm
-const small = (id, name, zh, hard, stock) => ({ id, name, zh, railY: 0.8, carriage: 0.36, drop: 0.64, rise: 0.6, maxSwing: 0.75, step: { h: 0.1, z: -0.12 }, ...hard, stock });
+const small = (id, name, zh, hard, stock) => ({ id, name, zh, railY: 0.8, carriage: 0.2, drop: 0.64, rise: 0.6, maxSwing: 0.75, step: { h: 0.1, z: -0.12 }, ...hard, stock });
 
 export const MACHINES = [
-  small('bao', 'Dumpling House', '小籠包專賣', { throwTilt: 0.5, wall: 0.12, ceiling: 120 }, { bao: 26 }),
-  small('boba', 'Bubble Tea Bar', '珍奶夾夾樂', { throwTilt: 0.53, wall: 0.14, ceiling: 150 }, { boba: 34 }),
-  small('cat', 'Long Cat Alley', '長條貓巷', { throwTilt: 0.56, wall: 0.155, ceiling: 190 }, { cat: 26 }),
-  small('seal', 'Seal Bay', '海豹樂園', { throwTilt: 0.6, wall: 0.17, ceiling: 230 }, { seal: 26 }),
-  small('shark', 'Shark King', '鯊魚王', { throwTilt: 0.63, wall: 0.185, ceiling: 260 }, { shark: 26 }),
-  small('pineapple', 'Lucky Pineapple', '旺旺鳳梨王', { throwTilt: 0.66, wall: 0.2, ceiling: 290 }, { pineapple: 32 }),
+  small('bao', 'Dumpling House', '小籠包專賣', { throwTilt: 0.5, catch: 0.004, wall: 0.12, ceiling: 120 }, { bao: 26 }),
+  small('boba', 'Bubble Tea Bar', '珍奶夾夾樂', { throwTilt: 0.53, catch: 0.005, wall: 0.14, ceiling: 150 }, { boba: 34 }),
+  small('cat', 'Long Cat Alley', '長條貓巷', { throwTilt: 0.56, catch: 0.006, wall: 0.155, ceiling: 190 }, { cat: 26 }),
+  small('seal', 'Seal Bay', '海豹樂園', { throwTilt: 0.6, catch: 0.007, wall: 0.17, ceiling: 230 }, { seal: 26 }),
+  small('shark', 'Shark King', '鯊魚王', { throwTilt: 0.63, catch: 0.008, wall: 0.185, ceiling: 260 }, { shark: 26 }),
+  small('pineapple', 'Lucky Pineapple', '旺旺鳳梨王', { throwTilt: 0.66, catch: 0.009, wall: 0.2, ceiling: 290 }, { pineapple: 32 }),
   { id: 'big', name: 'Big Plush', zh: '大型娃娃台',
     claw: 'long', room: { chute: { minX: -0.39, maxX: -0.03, minZ: -0.02, maxZ: 0.36, wall: 0.012, pit: 0.42 }, home: { x: -0.2, z: 0.175 }, reach: { minX: -0.2, maxX: 0.24, minZ: -0.21, maxZ: 0.21 } },
-    railY: 1.18, carriage: 0.36, drop: 0.55, rise: 1.1, maxSwing: 0.7, throwTilt: 0.7, wall: 0.38, ceiling: 390, restock: 3,
+    railY: 1.18, carriage: 0.2, drop: 0.55, rise: 1.1, maxSwing: 0.7, throwTilt: 0.7, catch: 0.025, wall: 0.38, ceiling: 390, restock: 3,
     // seated packed in one layer: [x, z] of each seat, the back row of three first. Five are all that fit at this size
-    seats: [[-0.255, -0.21], [0, -0.22], [0.255, -0.22], [0.125, 0.01], [0.245, 0.215]],
+    seats: [[-0.266, -0.18, 0.18], [0, -0.239, -0.25], [0.267, -0.235, -0.25], [0.159, -0.009, 0.25], [0.246, 0.219, 0]],
     stock: { bigTeddy: 3, bigBear: 2 } },
 ];
 

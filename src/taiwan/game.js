@@ -4,7 +4,7 @@ import { PLAY_COST, PLAY_SECONDS, MACHINES, getMachine, PRIZES, roomOf } from '.
 export const SAVE_KEY = 'taiwan-mode-v1';
 export const restockBelow = (machine) => machine.restock ?? 10; // staff refill the machine when it gets this empty
 
-const LAYOUT = 5; // piles saved with an older chute or wall would sit inside the new one, so they are poured again
+const LAYOUT = 6; // piles saved with an older chute or wall would sit inside the new one, so they are poured again
 export const COIN_PLAYS = 5; // one coin buys this many plays, as on the Japanese machines
 
 const count = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -18,7 +18,7 @@ export function loadSave(storage) {
     const reached = m.id === 'big' && !(raw?.layout >= 4) && paid >= 290; // full grip came at NT$290 there before, and it stays earned
     save.sinceWin[m.id] = reached ? m.ceiling : Math.min(m.ceiling, count(paid));
     const pile = raw?.piles?.[m.id];
-    const fits = raw?.layout === LAYOUT || (raw?.layout === 4 && m.id !== 'big'); // only Big Plush changed after 4
+    const fits = raw?.layout === LAYOUT || (raw?.layout >= 4 && m.id !== 'big'); // only Big Plush changed after 4
     if (fits && Array.isArray(pile) && pile.length >= restockBelow(m) && pile.length <= 40
       && pile.every((p) => Array.isArray(p) && p.length === 8 && PRIZES[p[0]] && p.slice(1).every(Number.isFinite))) save.piles[m.id] = pile;
   }

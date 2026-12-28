@@ -85,6 +85,7 @@ export function createReplayRecorder(options = {}) {
   const sampleHz = options.sampleHz ?? 30;
   const sampleInterval = 1 / sampleHz;
   const maxFrames = options.maxFrames ?? 480; // up to 16s at 30 Hz
+  const leadIn = options.leadIn ?? 0.55; // seconds kept from before the drop
 
   let recording = false;
   let elapsed = 0;
@@ -136,11 +137,11 @@ export function createReplayRecorder(options = {}) {
   function freezeWinReplay(wonPrize, { machineId = null } = {}) {
     if (buffer.length < 2) return null;
 
-    // Trim long pre-drop X/Z alignment lead-in so replay starts ~0.55s before DROPPING!
+    // Trim long pre-drop X/Z alignment lead-in so replay starts `leadIn` seconds before DROPPING!
     const dropIdx = buffer.findIndex((f) => f.state === STATES.DROPPING || f.state === STATES.GRABBING);
     let startIdx = 0;
     if (dropIdx > 0) {
-      const leadFrames = Math.round(0.55 * sampleHz);
+      const leadFrames = Math.round(leadIn * sampleHz);
       startIdx = Math.max(0, dropIdx - leadFrames);
     }
 

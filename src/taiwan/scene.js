@@ -1,6 +1,7 @@
 // The picture of Taiwan mode: camera, light, the machine in its shop, the pile of plush and the claw.
 import * as THREE from 'three';
 import { canvasTexture, rng } from '../scene/util.js';
+import { createShelf } from '../scene/shelf.js';
 import { createCabinet, OUTER, SKINS } from './cabinet.js';
 import { createClaw } from './claw.js';
 import { MACHINES, ON_FLOOR, ROOM, clawOf, roomOf } from './config.js';
@@ -145,7 +146,7 @@ export function createTaiwanScene(canvas) {
   let insets = { top: 0, bottom: 0 };
   let W = 1, H = 1;
   let lastClaw = null, lastDt = 1 / 60;
-  const cam = { turn: 0, frames: {}, now: { s: 1, cx: 0, cy: 0 }, push: 0, fresh: true };
+  const cam = { lean: 0, turn: 0, frames: {}, now: { s: 1, cx: 0, cy: 0 }, push: 0, fresh: true };
 
   // one path for both views: turn 0 stands in front, turn 1 at the right side
   function place(target, turn) {
@@ -200,6 +201,7 @@ export function createTaiwanScene(canvas) {
   }
 
   // Zoom enlarges the same picture and keeps the claw and the pile under it in the free area
+  const LEAN = 0.3; // rad per metre of carriage travel
   const MAX_ZOOM = 2.4, ZOOM_STEP = 1.35;
   const zoom = { front: 1, side: 1 };
   function setZoom(level) {
@@ -228,6 +230,12 @@ export function createTaiwanScene(canvas) {
     const { front: f, side: s } = cam.frames;
     const base = { s: f.s + (s.s - f.s) * k, cx: f.cx + (s.cx - f.cx) * k, cy: f.cy + (s.cy - f.cy) * k };
     place(camera, cam.turn);
+    // Like a player's head, the camera leans a little after the carriage: near plush slide past far ones, which shows depth
+    const { cart } = lastClaw ?? {}, side = view === 'side';
+    cam.lean += ((cart && !calm?.matches ? (side ? -cart.z : cart.x) * LEAN : 0) - cam.lean) * (1 - Math.exp(-dt * 2.2));
+    camera.position.applyAxisAngle(camera.up, cam.lean);
+    camera.lookAt(0, cabinet.height * 0.42, 0);
+    camera.updateMatrixWorld();
     // the shop-front light comes from the player's side
     front.position.copy(camera.position).applyAxisAngle(camera.up, 0.3);
     const settled = cam.turn === goal;
@@ -246,6 +254,28 @@ export function createTaiwanScene(canvas) {
     camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(H / 2 / n.s));
     camera.setViewOffset(W, H, W / 2 - n.cx, H / 2 - n.cy, W, H);
     camera.updateProjectionMatrix();
+  }
+
+  // --- the other view, small, while aiming --------------------------------------
+  let inset = null;
+  const spy = new THREE.PerspectiveCamera(20, 1, 0.3, 14);
+  function drawInset() {
+    if (!inset) return;
+    const { left, top, width, height } = inset, h = machine.railY, side = view === 'front', far = 4;
+    const lo = -0.03, hi = h + 0.03, across = side ? OUTER.halfD : OUTER.halfW;
+    spy.aspect = width / height;
+    spy.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.max((hi - lo) / 2, across / spy.aspect) / (far - 0.3)));
+    spy.position.set(side ? far : 0, (hi + lo) / 2 + 0.35, side ? 0 : far);
+    spy.lookAt(0, (hi + lo) / 2, 0);
+    spy.updateProjectionMatrix();
+    renderer.setViewport(left, H - top - height, width, height);
+    renderer.setScissor(left, H - top - height, width, height);
+    renderer.setScissorTest(true);
+    renderer.shadowMap.autoUpdate = false;
+    renderer.render(scene, spy);
+    renderer.shadowMap.autoUpdate = true;
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, W, H);
   }
 
   function resize() {
@@ -369,6 +399,20 @@ export function createTaiwanScene(canvas) {
     return url;
   }
 
+  // The same shelf as on the Japanese machines. These plush are modelled small, so they are blown up to its scale
+  const shelfToy = (mesh, spec) => {
+    const inner = new THREE.Group(), outer = new THREE.Group();
+    mesh.rotation.y = FACING[spec.of ?? spec.key] ?? 0;
+    inner.add(mesh);
+    inner.scale.setScalar(4);
+    return outer.add(inner);
+  };
+  const shelf = createShelf({
+    environment: () => env.texture,
+    prize: ({ spec }) => shelfToy(makePlush(spec), spec),
+    silhouette: ({ spec }) => shelfToy(new THREE.Mesh(farPlush(spec).geometry, new THREE.MeshBasicMaterial({ color: new THREE.Color('#c4b6a4'), toneMapped: false })), spec),
+  });
+
   let show = null;
   function showcase(spec, element) {
     clearShowcase();
@@ -420,6 +464,7 @@ export function createTaiwanScene(canvas) {
     cabinet.update(time, party);
     moveBits(dt);
     if (show) show.time += dt;
+    shelf.update(dt, time);
     frameCamera(dt);
   }
 
@@ -428,12 +473,14 @@ export function createTaiwanScene(canvas) {
     renderer.info.reset();
     drawShowcase();
     renderer.render(scene, camera);
+    drawInset();
   }
 
   resize();
   setMachine(machine);
 
   return {
+    mountShelf: shelf.mount, unmountShelf: shelf.unmount,
     prebuild, setMachine, sync, update, render, resize, celebrate, showcase, clearShowcase, thumbnail,
     setStick(x, z) { stick = [x, z]; cabinet.setStick(x, z); },
     setPressed(on) { pressed = !!on; cabinet.setPressed(pressed); },
@@ -444,6 +491,8 @@ export function createTaiwanScene(canvas) {
     getZoom: () => zoom[view],
     stepZoom: (by) => setZoom(zoom[view] * ZOOM_STEP ** by),
     maxZoom: MAX_ZOOM,
+    /** Where on the canvas to draw the other view: { left, top, width, height } in CSS pixels, or null. */
+    setInset(rect) { inset = rect; },
     setCloseUp(on) { closeUp = !!on; },
     setInsets({ top = insets.top, bottom = insets.bottom } = {}) {
       if (top === insets.top && bottom === insets.bottom) return;

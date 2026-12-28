@@ -284,7 +284,7 @@ test('staff never touch a plush that is about to drop, or one worked up behind t
   assert.equal(ph.frontLow(), true);
   ph.tidy();
   assert.ok(worked.body.position.x < chute.maxX && worked.body.position.z < chute.minZ, `moved to ${worked.body.position}`);
-  ph.stock([['bigTeddy', -0.25, 0.13, -0.26, 0, 0, 0, 1], ['bigTeddy', 0, 0.13, -0.26, 0, 0, 0, 1], ['bigTeddy', 0.07, 0.13, -0.03, 0, 0, 0, 1], ['bigTeddy', 0.28, 0.13, -0.03, 0, 0, 0, 1]]);
+  ph.stock(machine.seats.slice(0, 4).map(([x, z, turn]) => ['bigTeddy', x, 0.19, z, 0, Math.sin(turn / 2), 0, Math.cos(turn / 2)]));
   assert.equal(ph.frontLow(), true, 'four left and none at the front');
   ph.tidy();
   assert.equal(ph.frontLow(), false);
@@ -312,4 +312,34 @@ test('a big plush that lands across the chute sags in and counts as won', () => 
     assert.ok(mine || !(body.position.x < chute.maxX && body.position.z > chute.minZ), `stuck at ${body.position}`);
   }
   assert.ok(won > 60, `won ${won}`);
+});
+
+test('no plush starts inside another one, and none moves far or falls in by itself', () => {
+  const inside = (ph) => {
+    const balls = ph.getPrizes().map(({ body }) => body.shapes.map((s, i) => ({ at: body.quaternion.vmult(body.shapeOffsets[i]).vadd(body.position), r: s.radius })));
+    let deepest = 0;
+    balls.forEach((a, i) => balls.slice(i + 1).forEach((b) => a.forEach((p) => b.forEach((q) => { deepest = Math.max(deepest, p.r + q.r - p.at.distanceTo(q.at)); }))));
+    return deepest;
+  };
+  for (const machine of MACHINES) for (const seed of [1, 2, 3]) {
+    let won = 0;
+    const ph = createTaiwanPhysics({ machine, rng: seeded(seed * 1001), onWin: () => won++ });
+    ph.stock();
+    assert.ok(inside(ph) < (machine.seats ? 0.018 : 0.011), `${machine.id} ${seed}: ${(inside(ph) * 1000).toFixed(0)} mm inside each other`);
+    const before = ph.getPrizes().map(({ body }) => body.position.clone());
+    for (const { body } of ph.getPrizes()) body.wakeUp();
+    run(ph, 3);
+    ph.getPrizes().forEach(({ body }, i) => assert.ok(body.position.distanceTo(before[i]) < 0.09, `${machine.id} ${seed}: one moved ${body.position.distanceTo(before[i]).toFixed(2)} m`));
+    assert.equal(won, 0, machine.id);
+  }
+});
+
+test('a saved pile with one plush inside another is sorted out when it is loaded', () => {
+  let won = 0;
+  const ph = createTaiwanPhysics({ machine: getMachine('cat'), rng: seeded(3), onWin: () => won++ });
+  ph.stock([['cat', 0.05, 0.05, 0, 0, 0, 0, 1], ['cat', 0.06, 0.06, 0.01, 0, 0, 0, 1], ['cat', 0.2, 0.05, 0.1, 0, 0, 0, 1]]);
+  const [a, b] = ph.getPrizes().map((p) => p.body.position);
+  assert.ok(a.distanceTo(b) > 0.05, `still ${a.distanceTo(b).toFixed(3)} apart`);
+  run(ph, 3);
+  assert.equal(won, 0);
 });

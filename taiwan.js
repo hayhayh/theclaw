@@ -1,8 +1,12 @@
 // Taiwan mode: a swinging claw over a pile of small plush. Its own page, so nothing here touches the Japanese machines.
 import { MACHINES, ON_FLOOR, PRIZES, PLAY_COST, PLAY_SECONDS, rarityOf } from './src/taiwan/config.js';
-import { createTaiwanPhysics, PHASE } from './src/taiwan/physics.js';
+import { createTaiwanPhysics, PHASE, STEP } from './src/taiwan/physics.js';
 import { createTaiwanScene } from './src/taiwan/scene.js';
 import { createGame, describe, COIN_PLAYS, restockBelow } from './src/taiwan/game.js';
+import { createBrain } from './src/taiwan/brain.js';
+import { createReplayRecorder } from './src/replay.js';
+import { createReplayVideo } from './src/replayVideo.js';
+import { STATES } from './src/config.js';
 import { createAudioEngine } from './src/audio.js';
 
 const $ = (id) => document.getElementById(`tw-${id}`);
@@ -30,12 +34,15 @@ let bankedWins = [];
 let winTimer = 0;
 let toastTimer = 0;
 let staffWait = 0;                 // after a play, staff wait for the plush to lie still before they touch the pile
+let hint = null;                   // a move being worked out, or shown on a copy of the pile
 let manual = false;                // tests drive the clock themselves
 let last = 0;
 
 // --- machine ---------------------------------------------------------------
 
 function useMachine(id, { fresh = false } = {}) {
+  endHint();
+  recorder.stopRecording();
   if (physics) keepPile();
   game.setMachine(id);
   const machine = game.machine();
@@ -60,6 +67,7 @@ function useMachine(id, { fresh = false } = {}) {
 // Pouring takes a moment of hard work: put the cover up first, so the page does not just freeze
 function fill(done, work = (ph) => ph.stock()) {
   const target = physics;
+  recorder.stopRecording(); // the pile is about to be changed by hand
   filling = true;
   $('load-fill').style.width = '100%';
   $('loading').hidden = false;
@@ -86,7 +94,7 @@ const nextMachine = () => MACHINES[(MACHINES.indexOf(game.machine()) + 1) % MACH
 // --- a play ----------------------------------------------------------------
 
 function insertCoin() {
-  if (!ready || !game.insertCoin()) return;
+  if (!ready || hint || !game.insertCoin()) return;
   audio.playCoinInsert();
   hideToast();
   refresh();
@@ -94,19 +102,20 @@ function insertCoin() {
 
 // Moving the stick starts a play, if there is credit
 function start() {
-  if (!ready || filling || bankedWins.length || game.playing || physics.isBusy() || sheetOpen()) return;
+  if (!ready || hint || filling || bankedWins.length || game.playing || physics.isBusy() || sheetOpen()) return;
   if (!game.start()) {
     if ($('toast').hidden) { toast('Insert a coin first.'); audio.playNoFunds(); }
     return;
   }
   hideToast();
   staffWait = 0;
+  recorder.startRecording();
   if (game.guaranteed()) toast('Full grip: the claw holds on until you win.');
   refresh();
 }
 
 function drop() {
-  if (!game.playing || !physics.drop({ full: game.guaranteed() })) return;
+  if (hint || !game.playing || !physics.drop({ full: game.guaranteed() })) return;
   physics.setStick(0, 0);
   game.dropped(physics.getPrizes());
   audio.playButtonClick();
@@ -159,6 +168,10 @@ function showWin() {
   const spec = bankedWins[bankedWins.length - 1];
   const extra = bankedWins.length - 1;
   bankedWins = [];
+  const filmed = recorder.isRecording() && Boolean(recorder.freezeWinReplay(spec, { machineId: game.machine().id }));
+  recorder.stopRecording();
+  byId('btn-win-replay').hidden = !filmed;
+  video.setWinAvailable(filmed);
   $('win-pic').src = scene.thumbnail(spec);
   $('win-name').textContent = spec.name;
   $('win-note').textContent = `${spec.zh} - ${spec.rarity}${extra ? `, and ${extra} more` : ''}`;
@@ -168,9 +181,165 @@ function showWin() {
   audio.playWinJingle();
 }
 
+// --- replay ----------------------------------------------------------------
+// The recorder, the slow-motion player and the video file are those of the Japanese machines
+
+const recorder = createReplayRecorder({ leadIn: 3.2 }); // long enough to see the swing being built
+let player = null;
+let partied = false;
+
+const posed = ({ position: p, quaternion: q }) => ({ p: [p.x, p.y, p.z], q: [q.x, q.y, q.z, q.w] });
+const unposed = ({ p, q }) => ({ position: { x: p[0], y: p[1], z: p[2] }, quaternion: { x: q[0], y: q[1], z: q[2], w: q[3] } });
+
+function film(dt) {
+  if (!recorder.isRecording()) return;
+  const claw = physics.getClaw();
+  recorder.captureFrame(dt, {
+    state: physics.isBusy() ? STATES.DROPPING : STATES.MOVING_X, gantry: claw.cart, head: posed(claw.head), prongs: claw.arms.map(posed), prongYaws: [],
+    prizes: physics.getPrizes().map((p) => ({ spec: { id: p.id, spec: p.spec }, ...posed(p.body) })),
+  });
+}
+
+// A recorded frame, dressed up as a machine the scene can draw
+function filmed(frame) {
+  const prizes = frame.prizes.map((p) => ({ id: p.spec.id, spec: p.spec.spec, body: unposed(p) }));
+  const claw = { cart: frame.gantry, head: unposed(frame.head), arms: frame.prongs.map(unposed), railY: game.machine().railY, cable: 0, tension: 7 };
+  return { getPrizes: () => prizes, getClaw: () => claw };
+}
+
+const video = createReplayVideo({
+  source: $('canvas'),
+  getReplay: () => player && { prizeName: player.wonPrize.name, accent: getComputedStyle(document.body).getPropertyValue('--steel').trim(), speed: player.getSpeed() },
+  restart: () => { player.restart(); partied = false; },
+  watch: startReplay,
+});
+
+function startReplay() {
+  player = recorder.createPlayer({ speed: 0.65 });
+  if (!player) return;
+  video.reset();
+  partied = false;
+  closeSheet('win');
+  document.body.dataset.replay = 'on';
+  replayBar.style.minHeight = `${$('deck').getBoundingClientRect().height}px`;
+  replayBar.hidden = false;
+  scene.setCloseUp(true);
+  showSpeed();
+}
+
+// Back to the win card, where the next machine is one tap away
+function endReplay() {
+  if (!player) return;
+  video.reset();
+  player = null;
+  delete document.body.dataset.replay;
+  replayBar.hidden = true;
+  scene.setCloseUp(false);
+  openSheet('win');
+}
+
+const byId = (id) => document.getElementById(id);
+const replayBar = byId('replay-bar');
+function showSpeed() { byId('btn-replay-speed').textContent = player.getSpeed() < 0.9 ? 'Slow' : 'Full speed'; }
+byId('btn-win-replay').addEventListener('click', startReplay);
+byId('btn-replay-exit').addEventListener('click', endReplay);
+byId('btn-replay-restart').addEventListener('click', () => { player.restart(); partied = false; });
+byId('btn-replay-speed').addEventListener('click', () => { player.setSpeed(player.getSpeed() < 0.9 ? 1 : 0.65); showSpeed(); });
+byId('btn-replay-view').addEventListener('click', () => { setView(view === 'front' ? 'side' : 'front'); byId('btn-replay-view').textContent = view === 'front' ? 'Side' : 'Front'; });
+
+// --- hint --------------------------------------------------------------------
+// Tries moves on hidden copies of the pile, plays the best one on a copy the player can watch, then shows their own pile again.
+// The real machine stands still meanwhile, so nothing is paid, won or moved.
+
+const LESSON = {
+  full: ['Stop right over it.', 'Now straight down.'],
+  thin: ['Stop over its edge, not its middle.', 'Now straight down. It slips out before the claw throws it back.'],
+  tip: ['Stop just on its chute side.', 'Now straight down. One finger lands on top and the claw tips over it.'],
+  push: ['Stop on its far side.', 'Now straight down, to push it over the wall.'],
+  circle: ['Stop on its chute side, not over it.', 'Now! The claw swings out over it and pulls it back.'],
+  rock: ['Stop on its chute side, not over it.', 'Now! The claw swings out over it and pulls it back.'],
+};
+const SWUNG = { circle: 'Circle the stick, in time with the claw:', rock: 'Rock the stick left and right, in time with the claw:' };
+const SLICE = 40; // ms of thinking per frame
+
+function say(text, { progress = null, button = 'Stop' } = {}) {
+  if ($('lesson-text').textContent !== text) $('lesson-text').textContent = text;
+  $('lesson-bar').hidden = progress === null;
+  if (progress !== null) $('lesson-fill').style.width = `${Math.round(progress * 100)}%`;
+  $('lesson-stop').textContent = button;
+}
+
+function startHint() {
+  if (!ready || hint || filling || bankedWins.length || physics.isBusy() || sheetOpen()) return;
+  releaseStick();
+  hideToast();
+  hint = { stage: 'wait' };
+  $('lesson').hidden = false;
+  document.body.dataset.lesson = 'on';
+  say('Trying moves on a copy of your pile...', { progress: 0 });
+  refresh();
+}
+
+function endHint(text) {
+  if (!hint) return;
+  hint = null;
+  $('lesson').hidden = true;
+  delete document.body.dataset.lesson;
+  $('drop').classList.remove('pressed');
+  $('ball').style.transform = '';
+  audio.stopMotor();
+  scene.setStick(0, 0);
+  scene.setPressed(false);
+  scene.setCloseUp(false);
+  if (text) toast(text);
+  refresh();
+}
+
+function* thinkHint(poses) {
+  const brain = createBrain({ machine: game.machine() });
+  const move = yield* brain.choose(poses, 'swing', (p) => { hint.progress = p * 0.9; });
+  if (!move) return null;
+  return { brain, move, ...(yield* brain.rehearse(poses, move)) };
+}
+
+function showHint({ brain, move, take, won }) {
+  const { r, seed } = brain.takeOf(take), real = physics.getPrizes().filter((p) => !p.won);
+  const copy = createTaiwanPhysics({ machine: game.machine(), rng: seed, onEvent, onWin: () => { hint.won = true; audio.playChuteThud(); } });
+  copy.stock(hint.poses);
+  copy.getPrizes().forEach((p, i) => { p.id = real[i].id; }); // so every plush keeps its looks
+  const [where, press] = LESSON[move.kind];
+  const tell = (what, x, z) => {
+    if (what === 'stick') { scene.setStick(x, z); $('ball').style.transform = `translate(${x * 70}%, ${z * 70}%)`; }
+    else if (what === 'aim') say(`1. ${where}`);
+    else if (what === 'swing') hint.swinging = 0;
+    else { hint.swinging = null; $('drop').classList.add('pressed'); scene.setPressed(true); scene.setCloseUp(true); say(`${move.beat === undefined ? 2 : 3}. ${press}`); }
+  };
+  Object.assign(hint, { stage: 'show', copy, move, turn: brain.turn, sure: won, steps: brain.play(copy, move, r, { tell }), owed: 0, rest: 1.6, swinging: null });
+}
+
+function advanceHint(dt) {
+  if (hint.stage === 'think') {
+    const until = performance.now() + SLICE;
+    let next;
+    do next = hint.steps.next(); while (!next.done && performance.now() < until);
+    if (!next.done) return say('Trying moves on a copy of your pile...', { progress: hint.progress ?? 0 });
+    if (!next.value) return endHint('Nothing within reach just now. Ask staff to refill it, in the menu.');
+    return showHint(next.value);
+  }
+  hint.owed = Math.min(hint.owed + dt, 0.1);
+  while (hint.owed >= STEP && !hint.over) { hint.owed -= STEP; hint.over = hint.steps.next().done; }
+  if (hint.swinging !== null) {
+    hint.swinging += dt;
+    say(`2. ${SWUNG[hint.move.kind]} ${Math.floor(hint.swinging / hint.turn) + 1}`);
+  }
+  if (!hint.over) return;
+  if (hint.rest === 1.6) say(hint.won ? 'In it goes. Your turn next.' : 'It will not win this time, but it brings a plush closer.');
+  if ((hint.rest -= dt) <= 0) endHint('Your turn. Every plush is back where it was.');
+}
+
 // --- interface -------------------------------------------------------------
 
-const sheetOpen = () => ['help', 'menu', 'machines', 'win'].some((id) => !$(id).hidden);
+const sheetOpen = () => ['help', 'menu', 'machines', 'prizes', 'win'].some((id) => !$(id).hidden);
 
 function openSheet(id) {
   releaseStick();
@@ -184,13 +353,14 @@ function toast(text) { $('toast').textContent = text; $('toast').hidden = false;
 function hideToast() { $('toast').hidden = true; toastTimer = 0; }
 
 function refresh() {
-  const busy = physics.isBusy() || filling || bankedWins.length > 0;
+  const busy = physics.isBusy() || filling || bankedWins.length > 0 || hint !== null;
+  $('hint').disabled = busy;
   const left = game.left();
   $('meter-text').textContent = left ? `${money(left)} to full grip` : 'Full grip now';
   $('credit').textContent = game.save.credit;
   $('coin').classList.toggle('wanted', !game.save.credit && !game.playing && !busy);
   $('meter-fill').style.width = `${100 * (1 - left / game.machine().ceiling)}%`;
-  $('drop').disabled = !game.playing || physics.isBusy(); // it only ever drops the claw
+  $('drop').disabled = !game.playing || physics.isBusy() || hint !== null; // it only ever drops the claw
   for (const [id, off] of [['prev', MACHINES[0]], ['next', MACHINES[MACHINES.length - 1]]]) $(id).disabled = busy || game.playing || game.machine() === off;
   scene.setSpent(game.spentHere(), game.machine().ceiling);
 }
@@ -203,7 +373,7 @@ function showTime() {
 
 // The row of machines, as on the Japanese side: easiest first
 function openMachines() {
-  if (filling || bankedWins.length) return;
+  if (hint || filling || bankedWins.length) return;
   if (game.playing || physics.isBusy()) return toast('Finish this play first.');
   $('list').replaceChildren(...MACHINES.map((machine) => {
     const here = machine === game.machine(), keys = Object.keys(machine.stock);
@@ -233,11 +403,24 @@ function openMachines() {
 }
 
 function openMenu() {
-  if (filling || bankedWins.length) return;
+  if (hint || filling || bankedWins.length) return;
   if (game.playing || physics.isBusy()) return toast('Finish this play first.');
   $('spent').textContent = `${money(game.save.spent)} `;
   $('wins').textContent = game.save.wins;
-  $('shelf').replaceChildren(...Object.values(PRIZES).filter((p) => ON_FLOOR.includes(p) || game.save.shelf[p.key]).map((spec) => {
+  $('shelf-count').textContent = `${shelfItems().filter((i) => i.won).length}/${shelfItems().length}`;
+  openSheet('menu');
+}
+
+const shelfItems = () => Object.values(PRIZES).filter((p) => ON_FLOOR.includes(p) || game.save.shelf[p.key])
+  .map((spec) => ({ id: spec.key, spec, count: game.save.shelf[spec.key], won: game.save.shelf[spec.key] > 0, rarity: spec.rarity }));
+
+// Tap a prize to turn it round up close, tap again for the whole shelf
+function showShelf(chosen = null) {
+  const items = shelfItems(), one = items.find((i) => i.id === chosen && i.won);
+  scene.mountShelf(items, $('stage'), one?.id ?? null);
+  $('stage-note').textContent = one ? `${one.spec.name} ${one.spec.zh}` : 'Pick a prize to look closer';
+  $('stage-all').hidden = !one;
+  $('shelf').replaceChildren(...items.map(({ spec }) => {
     const n = game.save.shelf[spec.key];
     const fig = document.createElement('figure');
     const img = document.createElement('img');
@@ -248,15 +431,36 @@ function openMenu() {
     fig.classList.toggle('none', !n);
     const tile = document.createElement('span');
     tile.append(img);
-    fig.append(tile, name);
+    if (n) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.testid = `tw-prize-${spec.key}`;
+      button.setAttribute('aria-pressed', String(spec.key === one?.id));
+      button.addEventListener('click', () => showShelf(spec.key === one?.id ? null : spec.key));
+      button.append(tile);
+      fig.append(button, name);
+    } else fig.append(tile, name);
     return fig;
   }));
-  openSheet('menu');
 }
+
+let shelfFrom = null; // the card it was opened from comes back after
+function openShelf(from) { shelfFrom = from; closeSheet(from); showShelf(); openSheet('prizes'); }
+function closeShelf() {
+  if ($('prizes').hidden) return;
+  scene.unmountShelf();
+  closeSheet('prizes');
+  if (shelfFrom === 'win') openSheet('win');
+}
+$('shelf-open').addEventListener('click', () => openShelf('menu'));
+$('win-shelf').addEventListener('click', () => openShelf('win'));
+$('prizes-close').addEventListener('click', closeShelf);
+$('stage-all').addEventListener('click', () => showShelf());
 
 function setView(next) {
   view = next;
   scene.setView(next);
+  $('inset-name').textContent = next === 'side' ? 'Front' : 'Side';
   $('front').setAttribute('aria-pressed', String(next === 'front'));
   $('side').setAttribute('aria-pressed', String(next === 'side'));
   showZoom();
@@ -301,7 +505,7 @@ const keys = new Set();
 function sendStick() {
   // The claw goes the way it is pushed on the screen; from the side, right on the screen is the back of the machine
   const { x, z } = view === 'side' ? { x: stick.z, z: -stick.x } : stick;
-  if (!physics) return;
+  if (!physics || hint) return;
   const live = game.playing && !physics.isBusy();
   physics.setStick(live ? x : 0, live ? z : 0);
   scene.setStick(x, z);
@@ -310,6 +514,7 @@ function sendStick() {
 }
 
 function setStick(x, z) {
+  if (hint) return;
   const n = Math.hypot(x, z);
   const f = n > 1 ? 1 / n : 1;
   stick = n < 0.14 ? { x: 0, z: 0 } : { x: x * f, z: z * f };
@@ -348,9 +553,12 @@ function keyStick() {
 
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
-  if (sheetOpen()) { if (e.code === 'Escape') for (const id of ['help', 'menu', 'machines', 'win']) closeSheet(id); return; }
+  if (sheetOpen()) { if (e.code === 'Escape') { closeShelf(); for (const id of ['help', 'menu', 'machines', 'win']) closeSheet(id); } return; }
+  if (player) { if (e.code === 'Escape') endReplay(); return; }
   if (ARROWS[e.code]) { e.preventDefault(); if (!e.repeat) { keys.add(e.code); keyStick(); } }
   else if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) drop(); }
+  else if (e.code === 'Escape') endHint();
+  else if (e.code === 'KeyH' && !e.repeat) startHint();
   else if (e.code === 'KeyC' && !e.repeat) insertCoin();
   else if (e.code === 'KeyV' && !e.repeat) setView(view === 'front' ? 'side' : 'front');
 });
@@ -365,6 +573,8 @@ $('coin-text').textContent = money(PLAY_COST * COIN_PLAYS);
 $('drop').addEventListener('pointerdown', (e) => { e.preventDefault(); drop(); });
 $('drop').addEventListener('click', (e) => { if (e.detail === 0) drop(); }); // keyboard and screen readers
 
+$('hint').addEventListener('click', startHint);
+$('lesson-stop').addEventListener('click', () => endHint());
 $('front').addEventListener('click', () => setView('front'));
 $('side').addEventListener('click', () => setView('side'));
 $('prev').addEventListener('click', () => useMachine(MACHINES[MACHINES.indexOf(game.machine()) - 1].id));
@@ -390,15 +600,19 @@ function layout() {
   const wide = window.matchMedia('(orientation: landscape) and (max-height: 560px)').matches;
   scene.setInsets({ top: 0, bottom: wide ? 0 : $('deck').getBoundingClientRect().height });
   scene.resize();
+  showInset.on = null;
 }
 window.addEventListener('resize', layout);
 document.addEventListener('visibilitychange', () => { last = 0; if (document.hidden && physics) { releaseStick(); keepPile(); } });
 
 function advance(dt) {
-  if (sheetOpen() || filling) return;
+  if (sheetOpen() || filling || player) return;
+  if (hint?.stage === 'wait' && staffWait <= 0) Object.assign(hint, { stage: 'think', poses: physics.exportPrizes() }, { steps: thinkHint(physics.exportPrizes()) });
+  if (hint && hint.stage !== 'wait') return advanceHint(dt);
   const wasBusy = physics.isBusy();
   if (game.countDown(dt)) drop();
   physics.step(dt);
+  film(dt);
   if (physics.isBusy()) game.watch(physics.getPrizes());
   else if (wasBusy) endPlay();
   else if (staffWait > 0) {
@@ -409,29 +623,48 @@ function advance(dt) {
   if (winTimer > 0 && !physics.isBusy() && !game.playing && (winTimer -= dt) <= 0) showWin();
 }
 
+// The other view stays in the corner while a claw is being aimed, so there is no need to switch to judge depth
+function showInset() {
+  const on = !sheetOpen() && !filling && !player && (hint?.copy ? !hint.copy.isBusy() && !hint.over : game.playing && !physics.isBusy());
+  if (on === !$('inset').hidden && on === showInset.on) return;
+  showInset.on = on;
+  $('inset').hidden = !on;
+  const r = on && $('inset').getBoundingClientRect();
+  scene.setInset(on ? { left: r.left + 3, top: r.top + 3, width: r.width - 6, height: r.height - 6 } : null);
+}
+
 function draw(dt) {
-  scene.sync(physics, 1);
+  showInset();
+  const frame = player?.step(dt);
+  scene.sync(frame ? filmed(frame) : hint?.copy ?? physics, 1);
   scene.update(dt);
   scene.render();
+  if (frame) {
+    const at = player.getProgress();
+    video.frame(at); // in the same task as the render
+    byId('replay-progress-fill').style.width = `${Math.round(at * 100)}%`;
+    if (at >= 0.92 && !partied) { partied = true; scene.celebrate(1); audio.playWinJingle(); }
+  }
   showTime();
 }
 
 function frame(now) {
   requestAnimationFrame(frame);
   if (manual || document.hidden) return;
-  const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
+  const dt = last ? Math.min(video.isRecording() ? 1 : 0.05, (now - last) / 1000) : 1 / 60;
   last = now;
   advance(dt);
   draw(dt);
 }
 
 window.__TAIWAN__ = {
-  game, scene, drop, insertCoin, setStick, useMachine,
+  game, scene, drop, insertCoin, setStick, useMachine, startHint, endHint,
+  get hint() { return hint; }, get player() { return player; },
   get physics() { return physics; },
   get ready() { return ready && !filling; },
   get soundOn() { return audio.isRunning(); },
   hold(on) { manual = on; last = 0; },
-  advance(seconds) { for (let t = 0; t < seconds - 1e-9; t += 1 / 60) { advance(1 / 60); scene.sync(physics, 1); scene.update(1 / 60); } draw(0); },
+  advance(seconds) { for (let t = 0; t < seconds - 1e-9; t += 1 / 60) { advance(1 / 60); scene.sync(hint?.copy ?? physics, 1); scene.update(1 / 60); } draw(0); },
 };
 
 await scene.prebuild((p) => { $('load-fill').style.width = `${Math.round(p * 100)}%`; });
