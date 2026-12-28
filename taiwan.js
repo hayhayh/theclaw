@@ -29,6 +29,7 @@ let stick = { x: 0, z: 0 };        // what the player holds, right and down on t
 let bankedWins = [];
 let winTimer = 0;
 let toastTimer = 0;
+let staffWait = 0;                 // after a play, staff wait for the plush to lie still before they touch the pile
 let manual = false;                // tests drive the clock themselves
 let last = 0;
 
@@ -43,6 +44,7 @@ function useMachine(id, { fresh = false } = {}) {
   const pile = fresh ? null : game.save.piles[machine.id];
   bankedWins = [];
   winTimer = 0;
+  staffWait = 0;
   if (pile) physics.stock(pile); else fill();
   scene.setCloseUp(false);
   document.body.dataset.machine = machine.id;
@@ -98,6 +100,7 @@ function start() {
     return;
   }
   hideToast();
+  staffWait = 0;
   if (game.guaranteed()) toast('Full grip: the claw holds on until you win.');
   refresh();
 }
@@ -138,10 +141,14 @@ function endPlay() {
   const text = describe(result);
   if (text && !bankedWins.length) toast(text);
   if (result.lifted && result.cm <= -3) audio.playNearMiss();
-  if (physics.getPrizes().filter((p) => !p.won).length < restockBelow(game.machine()) && !bankedWins.length) restock();
-  else if (physics.frontLow() && !bankedWins.length) fill(() => toast(`${text ?? ''} Staff moved some plush to the front.`.trim()), (ph) => ph.tidy());
+  staffWait = 3;
   keepPile();
   refresh();
+}
+
+function callStaff() {
+  if (physics.getPrizes().filter((p) => !p.won).length < restockBelow(game.machine())) restock();
+  else if (physics.frontLow()) fill(() => toast('Staff moved some plush to the front.'), (ph) => ph.tidy());
 }
 
 function restock() {
@@ -361,6 +368,10 @@ function advance(dt) {
   physics.step(dt);
   if (physics.isBusy()) game.watch(physics.getPrizes());
   else if (wasBusy) endPlay();
+  else if (staffWait > 0) {
+    staffWait = bankedWins.length ? 0 : staffWait - dt;
+    if (staffWait > 0 ? physics.atRest() : !bankedWins.length) { staffWait = 0; keepPile(); callStaff(); }
+  }
   if (toastTimer > 0 && (toastTimer -= dt) <= 0) hideToast();
   if (winTimer > 0 && !physics.isBusy() && !game.playing && (winTimer -= dt) <= 0) showWin();
 }

@@ -2,7 +2,7 @@ import test from 'node:test';
 import * as CANNON from 'cannon-es';
 import assert from 'node:assert/strict';
 import { createGame, describe, COIN_PLAYS, loadSave, SAVE_KEY } from '../src/taiwan/game.js';
-import { MACHINES, PRIZES, PLAY_COST, PLAY_SECONDS, THROW_WAY, getMachine, rarityOf } from '../src/taiwan/config.js';
+import { MACHINES, PRIZES, PLAY_COST, PLAY_SECONDS, THROW_WAY, getMachine, rarityOf, roomOf } from '../src/taiwan/config.js';
 import { createTaiwanPhysics, PHASE, STEP } from '../src/taiwan/physics.js';
 
 const memory = (value) => { const m = new Map(value ? [[SAVE_KEY, value]] : []); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; };
@@ -222,4 +222,41 @@ test('staff bring plush forward when the front runs low, and leave the rest alon
   for (const p of low.getPrizes()) p.body.wakeUp();
   run(low, 3);
   assert.equal(wins.length, 0);
+});
+
+test('staff leave the claw hanging ready for the next play', () => {
+  for (const id of ['cat', 'big']) {
+    const machine = getMachine(id), edge = roomOf(machine).chute.maxX;
+    const full = createTaiwanPhysics({ machine, rng: seeded(9) });
+    full.stock();
+    const ph = createTaiwanPhysics({ machine, rng: seeded(9) });
+    ph.stock(full.exportPrizes().filter(([, x, , z]) => !(x > edge && z > 0.06)));
+    const before = ph.getClaw().head.position.y;
+    ph.tidy();
+    const { head } = ph.getClaw();
+    assert.ok(Math.abs(head.position.y - before) < 0.02, `${id} hangs at ${head.position.y}`);
+    let low = head.position.y, high = head.position.y, bent = 0;
+    const watch = () => { low = Math.min(low, head.position.y); high = Math.max(high, head.position.y); bent = Math.max(bent, ...ph.getClaw().angles.map(Math.abs)); };
+    run(ph, 1, watch);
+    ph.drop();
+    run(ph, 9, watch);
+    assert.equal(ph.isBusy(), false);
+    assert.ok(low < before - 0.15 && low > 0, `${id} came down to ${low}`);
+    assert.ok(high < before + 0.1 && bent < 1.6, `${id} rose to ${high}, arms bent ${bent}`);
+  }
+});
+
+test('staff never touch a plush that is about to drop, or one worked up behind the chute', () => {
+  const machine = getMachine('big'), { chute } = roomOf(machine), wins = [];
+  const ph = createTaiwanPhysics({ machine, rng: seeded(2), onWin: (p) => wins.push(p) });
+  const mid = (chute.minX + chute.maxX) / 2, deep = (chute.minZ + chute.maxZ) / 2;
+  ph.stock([['bigTeddy', mid, 0.31, -0.1, 0, 0, 0, 1], ['bigTeddy', 0.25, 0.13, -0.24, 0, 0, 0, 1]]);
+  const worked = ph.getPrizes()[0];
+  assert.equal(ph.frontLow(), true);
+  ph.tidy();
+  assert.ok(worked.body.position.x < chute.maxX && worked.body.position.z < chute.minZ, `moved to ${worked.body.position}`);
+  ph.stock([['bigTeddy', mid, 0.3, deep, 0, 0, 0, 1], ['bigTeddy', 0.25, 0.13, -0.24, 0, 0, 0, 1]]);
+  assert.equal(ph.frontLow(), false, 'one is falling into the chute');
+  run(ph, 2);
+  assert.equal(wins.length, 1);
 });

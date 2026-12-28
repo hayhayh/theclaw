@@ -107,9 +107,13 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
   // Pour the stock in from above, heaped against the wall of the chute, then let it settle
   function stock(poses = null) {
     clearPrizes();
+    clawAway(() => pour(poses));
+  }
+  // Nothing holds the claw up while the pile alone is being worked on, so it is kept out of the way and hung up again after
+  function clawAway(work) {
     const claw = [head, ...arms.map((a) => a.body)];
-    for (const b of claw) b.collisionFilterMask = 0; // out of the way while the prizes pour in
-    pour(poses);
+    for (const b of claw) b.collisionFilterMask = 0;
+    work();
     for (const b of claw) b.collisionFilterMask = GROUP.PRIZE | GROUP.STATIC;
     resetClaw();
   }
@@ -171,20 +175,27 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
     p.body.velocity.setZero(); p.body.angularVelocity.setZero(); p.body.wakeUp();
   }
 
-  // Every throw goes to the back, so the front runs low. Staff then bring plush forward from the top of the heap.
+  // Every throw goes to the back, so the front runs low. Staff then bring plush forward from the top of the heap,
+  // but never one behind or beside the chute, where the player may have worked it up against the wall.
   const inFront = (p) => p.body.position.x > chute.maxX && p.body.position.z > 0.06;
-  const atBack = (p) => p.body.position.x > chute.maxX && p.body.position.z <= 0.06;
+  const spare = (p) => p.body.position.x > chute.maxX + 0.05 && p.body.position.z < -0.05;
   function frontLow() {
     const left = prizes.filter((p) => !p.won), front = left.filter(inFront).length;
-    return machine.seats ? front === 0 && left.some(atBack) : front < 0.6 * left.filter(atBack).length;
+    if (!left.some(spare) || left.some((p) => overEdge(p.body.position))) return false; // none to bring, or one is about to drop
+    return machine.seats ? front === 0 : front < 0.6 * left.filter((p) => p.body.position.x > chute.maxX && !inFront(p)).length;
   }
+  const atRest = () => prizes.every((p) => p.won || (p.body.velocity.length() < 0.04 && p.body.angularVelocity.length() < 0.5));
   function tidy() {
-    const left = prizes.filter((p) => !p.won), front = left.filter(inFront).length, back = left.filter(atBack).length;
+    clawAway(() => { for (let i = 0; i < 3 && frontLow(); i++) bringForward(i); });
+  }
+  function bringForward(round) {
+    const left = prizes.filter((p) => !p.won), front = left.filter(inFront).length;
+    const back = left.filter((p) => p.body.position.x > chute.maxX).length - front;
     const n = machine.seats ? 1 : Math.ceil((0.9 * back - front) / 1.9);
-    const moved = left.filter((p) => p.body.position.z < -0.05).sort((a, b) => b.body.position.y - a.body.position.y).slice(0, n);
-    const seat = machine.seats?.findLast(([x, z]) => x > chute.maxX && z > 0.06);
+    const moved = left.filter(spare).sort((a, b) => b.body.position.y - a.body.position.y).slice(0, n);
+    const seats = machine.seats?.filter(([x, z]) => x > chute.maxX && z > 0.06);
     moved.forEach((p, i) => {
-      if (seat) { put(p, seat[0], 0.2, seat[1]); p.body.quaternion.set(0, 0, 0, 1); } else put(p, chute.maxX + 0.16 + rng() * 0.16, 0.32 + i * 0.13, 0.1 + rng() * 0.17);
+      if (seats) { const [x, z] = seats[(round + 1) % seats.length]; put(p, x, 0.2, z); p.body.quaternion.set(0, 0, 0, 1); } else put(p, chute.maxX + 0.16 + rng() * 0.16, 0.32 + i * 0.13, 0.1 + rng() * 0.17);
     });
     for (let i = 0; i < 1 / STEP; i++) world.step(STEP);
     settle(moved);
@@ -265,7 +276,7 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
 
   function resetClaw() {
     cart.x = ROOM.home.x; cart.z = ROOM.home.z; cart.vx = cart.vz = 0;
-    cable = CABLE.top; winch = 0;
+    cable = CABLE.top; winch = 0; twist = 0;
     head.position.set(cart.x, machine.railY - cable - CLAW.attachY, cart.z);
     head.quaternion.set(0, 0, 0, 1);
     head.velocity.setZero(); head.angularVelocity.setZero();
@@ -435,7 +446,7 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
 
   resetClaw();
   return {
-    step, tick, stock, exportPrizes, resetClaw, frontLow, tidy,
+    step, tick, stock, exportPrizes, resetClaw, frontLow, atRest, tidy,
     setStick(x, z) { const n = Math.hypot(x, z); const f = n > 1 ? 1 / n : 1; stick = { x: x * f, z: z * f }; },
     drop({ full = false } = {}) {
       if (phase !== PHASE.AIM) return false;
