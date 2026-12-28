@@ -255,6 +255,10 @@ test('staff never touch a plush that is about to drop, or one worked up behind t
   assert.equal(ph.frontLow(), true);
   ph.tidy();
   assert.ok(worked.body.position.x < chute.maxX && worked.body.position.z < chute.minZ, `moved to ${worked.body.position}`);
+  ph.stock([['bigTeddy', -0.25, 0.13, -0.26, 0, 0, 0, 1], ['bigTeddy', 0, 0.13, -0.26, 0, 0, 0, 1], ['bigTeddy', 0.07, 0.13, -0.03, 0, 0, 0, 1], ['bigTeddy', 0.28, 0.13, -0.03, 0, 0, 0, 1]]);
+  assert.equal(ph.frontLow(), true, 'four left and none at the front');
+  ph.tidy();
+  assert.equal(ph.frontLow(), false);
   ph.stock([['bigTeddy', mid, 0.3, deep, 0, 0, 0, 1], ['bigTeddy', 0.25, 0.13, -0.24, 0, 0, 0, 1]]);
   assert.equal(ph.frontLow(), false, 'one is falling into the chute');
   run(ph, 2);

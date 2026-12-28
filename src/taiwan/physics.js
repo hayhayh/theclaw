@@ -176,9 +176,9 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
   }
 
   // Every throw goes to the back, so the front runs low. Staff then bring plush forward from the top of the heap,
-  // but never one behind or beside the chute, where the player may have worked it up against the wall.
+  // but never one from behind the chute, where the player may have worked it up against the wall.
   const inFront = (p) => p.body.position.x > chute.maxX && p.body.position.z > 0.06;
-  const spare = (p) => p.body.position.x > chute.maxX + 0.05 && p.body.position.z < -0.05;
+  const spare = (p) => p.body.position.x > chute.maxX && p.body.position.z < -0.05;
   function frontLow() {
     const left = prizes.filter((p) => !p.won), front = left.filter(inFront).length;
     if (!left.some(spare) || left.some((p) => overEdge(p.body.position))) return false; // none to bring, or one is about to drop
