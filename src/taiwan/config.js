@@ -60,9 +60,11 @@ export const PRIZES = {
   bear: { id: 'tw-bear', name: 'Formosan Black Bear', zh: '台灣黑熊', rarity: 'Super Rare', size: 0.088, mass: 0.14, com: [0, 0.2, 0.05],
     spheres: [s(0.84, 0, -0.1), s(0.74, 0, 1.05, 0.05), s(0.22, -0.56, 1.62), s(0.22, 0.56, 1.62), s(0.3, -0.85, 0.1, 0.25), s(0.3, 0.85, 0.1, 0.25), s(0.34, -0.5, -0.65, 0.7), s(0.34, 0.5, -0.65, 0.7)] },
 };
+PRIZES.teddy = { ...PRIZES.bear, id: 'tw-teddy', name: 'Teddy Bear', zh: '泰迪熊', rarity: 'Rare' };
 // The big ones are the same characters, sewn larger. `of` says whose pattern they use, `scale` how much larger.
 const big = (of, scale, mass, name, zh, rarity) => ({ ...PRIZES[of], id: `tw-big-${of}`, name, zh, rarity, mass, of, scale, size: PRIZES[of].size * scale });
 Object.assign(PRIZES, {
+  bigTeddy: big('teddy', 1.35, 0.36, 'Giant Teddy', '巨無霸泰迪熊', 'Rare'),
   bigBao: big('bao', 1.4, 0.28, 'Giant Dumpling', '巨無霸小籠包', 'Rare'),
   bigBoba: big('boba', 1.7, 0.33, 'Giant Bubble Tea', '巨無霸珍奶', 'Rare'),
   bigSeal: big('seal', 1.45, 0.36, 'Giant Seal', '巨無霸海豹', 'Super Rare'),
@@ -77,18 +79,19 @@ for (const [key, p] of Object.entries(PRIZES)) p.key = key;
 //   maxSwing   rad, how loose the anti-swing plate is
 //   throwTilt  rad, how far the plate knocks the claw away from the chute at the top
 //   wall       height of the clear panels round the chute: tall, because they also hold back a deep pile
+//   step       the bed is raised by h behind z, so the pile climbs toward the back wall
 //   claw       which claw it has, room: what differs in its cabinet, restock: refilled when fewer than this are left
 //   ceiling    NT$ after which the machine gives full grip until something is won
 export const EVERY_MACHINE = [
   { id: 'nightmarket', name: 'Night Market', zh: '夜市經典台', note: 'Loose claw, gentle throw',
     tip: 'Rock the claw from the chute side of a plush, then press as it swings back past the middle, toward the chute. It lands about 6 cm out.',
-    railY: 0.8, carriage: 0.36, drop: 0.64, rise: 0.6, maxSwing: 0.75, throwTilt: 0.32, wall: 0.17, ceiling: 190,
+    railY: 0.8, carriage: 0.36, drop: 0.64, rise: 0.6, maxSwing: 0.75, throwTilt: 0.32, wall: 0.17, step: { h: 0.1, z: -0.12 }, ceiling: 190,
     stock: { boba: 8, bao: 8, pineapple: 7, seal: 4, shark: 4, cat: 4 } },
   { id: 'big', name: 'Big Plush', zh: '大型娃娃台', note: 'Long claw, giant plush',
-    tip: 'Same timing as Night Market, but one play rarely wins. Pull a giant to the wall first, then lift it over.',
-    claw: 'long', room: { chute: { minX: -0.39, maxX: -0.06, minZ: 0.02, maxZ: 0.36, wall: 0.012, pit: 0.42 }, home: { x: -0.2, z: 0.185 }, reach: { minX: -0.2, maxX: 0.22, minZ: -0.19, maxZ: 0.19 } },
-    railY: 0.95, carriage: 0.36, drop: 0.5, rise: 0.56, maxSwing: 0.7, throwTilt: 0.36, wall: 0.22, ceiling: 290, restock: 4,
-    stock: { bigBao: 3, bigBoba: 3, bigSeal: 2, bigBear: 2 } },
+    tip: 'Giants are heavy, so timing counts for less here. Most plays only shift one a little. Full grip starts at NT$290 and stays until you win.',
+    claw: 'long', room: { chute: { minX: -0.39, maxX: -0.03, minZ: -0.01, maxZ: 0.36, wall: 0.012, pit: 0.42 }, home: { x: -0.2, z: 0.175 }, reach: { minX: -0.2, maxX: 0.22, minZ: -0.19, maxZ: 0.19 } },
+    railY: 0.95, carriage: 0.36, drop: 0.5, rise: 0.56, maxSwing: 0.7, throwTilt: 0.55, wall: 0.24, ceiling: 290, restock: 4,
+    stock: { bigTeddy: 7, bigSeal: 1, bigBear: 2 } },
   { id: 'neon', parked: true, name: '24h Neon', zh: '霓虹無人店', note: 'Slow drop, stronger throw',
     tip: 'Slow drop: press as the claw swings back past the middle, toward the chute. It swings out again on the way down.',
     railY: 0.92, carriage: 0.36, drop: 0.46, rise: 0.68, maxSwing: 0.68, throwTilt: 0.42, wall: 0.085, ceiling: 290,

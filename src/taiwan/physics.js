@@ -62,6 +62,7 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
     const [bx, bhx] = span(-halfW, chute.maxX);
     const [bz, bhz] = span(-halfD, chute.minZ);
     wall('felt', bx, -T, bz, bhx, T, bhz);
+    if (machine.step) { const [sz, shz] = span(-halfD, machine.step.z); wall('felt', 0, machine.step.h - T, sz - T / 2, halfW + T, T, shz + T / 2); }
     wall('acrylic', halfW + T, 0.4, 0, T, 1, halfD + 2 * T);
     wall('acrylic', -halfW - T, 0.4, 0, T, 1, halfD + 2 * T);
     wall('acrylic', 0, 0.4, halfD + T, halfW + 2 * T, 1, T);
@@ -118,24 +119,31 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
     }
     const keys = Object.entries(machine.stock).flatMap(([k, n]) => Array(n).fill(k));
     for (let i = keys.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [keys[i], keys[j]] = [keys[j], keys[i]]; }
-    const tall = Math.max(1, ...keys.map((k) => PRIZES[k].scale ?? 1)), layer = tall > 1 ? 2 : 4, edge = chute.maxX + 0.06 * tall;
+    const tall = Math.max(1, ...keys.map((k) => PRIZES[k].scale ?? 1)), layer = tall > 1 ? 2 : 4, edge = chute.maxX + (tall > 1 ? 0.13 : 0.06), rear = chute.minZ - (tall > 1 ? 0.13 : 0.12);
     keys.forEach((key, i) => {
       const back = i % 4 === 3;
       const x = back ? -0.3 + rng() * 0.3 : edge + rng() * (0.3 - edge);
-      const z = back ? -0.28 + rng() * 0.24 : -0.27 + rng() * 0.54;
-      addPrize(key, x, 0.12 * tall + Math.floor(i / layer) * 0.16 * tall, z, randomQuat());
+      const z = back ? -0.28 + rng() * (rear + 0.28) : -0.27 + rng() * 0.54;
+      addPrize(key, x, (machine.step?.h ?? 0) + (machine.step ? 0.2 : 0.12) * tall + Math.floor(i / layer) * 0.16 * tall, z, randomQuat());
     });
     for (let i = 0; i < 4 / STEP && (i < 1 / STEP || prizes.some((p) => p.body.sleepState !== CANNON.Body.SLEEPING)); i++) world.step(STEP);
-    // Whatever tumbled into the chute while pouring goes back on the pile
-    for (let guard = 0; guard < 4; guard++) {
-      const fallen = prizes.filter((p) => p.body.position.y < 0.02 || inChute(p.body.position));
-      if (!fallen.length) break;
+    // Whatever tumbled into the chute, or was squeezed out past the glass, goes back on the pile
+    const lost = ({ x, y, z }) => y < 0.02 || y > machine.railY - 0.1 || Math.abs(x) > halfW || Math.abs(z) > halfD;
+    for (let guard = 0; guard < 10; guard++) {
+      const fallen = prizes.filter((p) => lost(p.body.position) || inChute(p.body.position));
+      if (!fallen.length && (tall === 1 || prizes.every((p) => p.body.sleepState === CANNON.Body.SLEEPING))) break; // a giant still toppling could roll in and count as won
       for (const p of fallen) {
-        p.body.position.set(0.05 + rng() * 0.2, 0.42 * tall, -0.2 + rng() * 0.4);
+        p.body.position.set(chute.maxX + 0.18 + rng() * 0.14, 0.42 * tall, -0.2 + rng() * (tall > 1 ? 0.2 : 0.4));
         p.body.velocity.setZero(); p.body.angularVelocity.setZero(); p.body.wakeUp();
       }
       for (let i = 0; i < 1.5 / STEP; i++) world.step(STEP);
     }
+    // One that will not stay put, or balances up where the claw hangs, is left out
+    prizes = prizes.filter((p) => {
+      const at = p.body.position, keep = !lost(at) && !inChute(at) && at.y < machine.railY - 0.4;
+      if (!keep) world.removeBody(p.body);
+      return keep;
+    });
   }
   const inChute = ({ x, z }) => x < chute.maxX && z > chute.minZ;
   const exportPrizes = () => prizes.filter((p) => !p.won && p.body.position.y > 0).map((p) => {

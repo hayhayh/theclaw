@@ -4,7 +4,7 @@ import { PLAY_COST, PLAY_SECONDS, EVERY_MACHINE, getMachine, PRIZES } from './co
 export const SAVE_KEY = 'taiwan-mode-v1';
 export const restockBelow = (machine) => machine.restock ?? 10; // staff refill the machine when it gets this empty
 
-const LAYOUT = 2; // piles saved with an older chute or wall would sit inside the new one, so they are poured again
+const LAYOUT = 3; // piles saved with an older chute or wall would sit inside the new one, so they are poured again
 export const COIN_PLAYS = 5; // one coin buys this many plays, as on the Japanese machines
 
 const count = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);

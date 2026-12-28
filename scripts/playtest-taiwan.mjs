@@ -118,6 +118,7 @@ async function run(name, base, browser) {
   await page.evaluate(() => { const T = window.__TAIWAN__; T.setStick(0, 0); T.drop(); }); await adv(2.6);
   await shot('big-lift');
   await adv(6);
+  if (await page.getByTestId('tw-win').isVisible()) { await page.getByTestId('tw-win-stay').click(); await settled(); } // that play can win too
   await page.getByTestId('tw-menu-btn').click();
   check(`${name} the shelf shows the prize`, (await text('tw-wins')) === String(await page.evaluate(() => window.__TAIWAN__.game.save.wins)) && Number(await text('tw-wins')) >= 1, await text('tw-wins'));
   await shot('menu');

@@ -305,6 +305,32 @@ const BUILD = {
   },
 };
 
+// A tan teddy on the bear's pattern: cream muzzle and paws, stitched nose, big ribbon
+BUILD.teddy = () => ({
+  ...BUILD.bear(), base: '#d79a55',
+  paint(P, f) {
+    const hit = towards(f, [0, 1.05, 0.05], [0, 0, 1], [1, 0, 0]);
+    P.patch([0, 0.86, 0.74], [0.35, 0.27, 0.32], '#f7e2bd');
+    P.patch([0, -0.12, 0.74], [0.42, 0.42, 0.4], '#ecc48b');
+    for (const s of [-1, 1]) {
+      P.oval(surface(f, [s * 0.52, -0.62, 0.7], [0, 0.06, 1], 1), 0.18, 0.19, '#f7e2bd');
+      P.oval(surface(f, [s * 0.56, 1.62, 0.02], [0, 0, 1], 0.6), 0.14, 0.14, '#f3cf9a');
+      const e = hit(s * 0.34, 0.08);
+      P.oval(e, 0.085, 0.095, '#2a1a14');
+      const [u, v] = frame(e.n);
+      P.glint({ p: add(add(e.p, u, 0.026), v, 0.036), n: e.n }, 0.03);
+      P.blush(hit(s * 0.56, -0.18), 0.16, 0.11, '#ff9a80');
+      P.arc(hit(s * 0.075, -0.33), 0.07, 0.024, 1.35, '#4a2a1c');
+    }
+    P.oval(hit(0, -0.13), 0.12, 0.085, '#4a2a1c');
+  },
+  sew(T) {
+    T.torus([0, 0.5, 0.02], [0, 1, 0], 0.6, 0.07, 'satin', '#d8402a', { seg: 20 });
+    for (const s of [-1, 1]) T.ball([s * 0.24, 0.42, 0.72], [s * 0.4, 0.2, 1], 0.24, 0.15, 0.08, 'satin', '#d8402a', { spin: s * 0.35 });
+    T.ball([0, 0.42, 0.78], [0, 0.2, 1], 0.09, 0.09, 0.07, 'satin', '#b52f1c');
+  },
+});
+
 const assets = new Map();
 
 // Skin limited to the colliders plus a few millimetres; `free` loosens it for fins, ears and tails
@@ -543,7 +569,7 @@ export function makePlush(spec, { bag = false } = {}) {
 }
 
 // which way each toy looks, so portraits can turn it to the camera
-export const FACING = { boba: 0, bao: 0, pineapple: 0, bear: 0, seal: -0.95, shark: -0.85, cat: -0.95, magpie: -0.75 };
+export const FACING = { boba: 0, bao: 0, pineapple: 0, bear: 0, teddy: 0, seal: -0.95, shark: -0.85, cat: -0.95, magpie: -0.75 };
 
 /** Meshing in small steps, for spreading over frames. */
 export function plushSteps() {

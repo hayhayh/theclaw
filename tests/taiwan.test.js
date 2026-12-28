@@ -149,6 +149,17 @@ for (const machine of MACHINES) {
   });
 }
 
+test('nothing falls into the chute of a machine nobody has played', () => {
+  for (const machine of MACHINES) for (let seed = 1; seed <= 6; seed++) {
+    let wins = 0, r = seed * 7919 + 13;
+    const physics = createTaiwanPhysics({ machine, onWin: () => wins++, rng: () => ((r = (r * 16807) % 2147483647) - 1) / 2147483646 });
+    physics.stock();
+    for (const p of physics.getPrizes()) p.body.wakeUp();
+    for (let i = 0; i < 3 / STEP; i++) physics.tick(STEP);
+    assert.equal(wins, 0, `${machine.id} seed ${seed}`);
+  }
+});
+
 test('a plush held to the top is thrown away from the chute', () => {
   let thrown = 0, held = 0;
   for (const [id, key] of [['nightmarket', 'bao'], ['big', 'bigBear']]) for (const off of [0.01, 0.02, 0.03]) {

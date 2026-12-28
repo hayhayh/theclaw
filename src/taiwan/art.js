@@ -164,14 +164,12 @@ export const signArt = {
   }),
 
   big: (machine, pics) => paper(1024, 320, (c, w, h) => {
-    c.fillStyle = '#5fb6ea'; c.fillRect(0, 0, w, h);
-    swirl(c, w / 2, h * 1.3, w * 0.8, 22, 0, ['#74c3f0', '#58aee4']);
-    // puffy clouds along the foot
-    c.fillStyle = '#ffffff';
-    for (const [x, y, r] of [[40, 318, 64], [130, 330, 70], [226, 332, 52], [w - 40, 318, 64], [w - 130, 330, 70], [w - 226, 332, 52], [w / 2, 352, 86], [w / 2 - 110, 350, 66], [w / 2 + 110, 350, 66]]) { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); }
-    sticker(c, pics.bigBear, 124, 158, 236, -0.08); sticker(c, pics.bigSeal, 902, 172, 226, 0.06);
-    lettering(c, machine.zh, w / 2, 142, 122, { fill: ['#ffd83a', '#ffffff'], rings: [['#12456e', 0.32], ['#ffffff', 0.2], ['#1d6ca6', 0.14]], drop: { x: 0.03, y: 0.08, color: '#0d3352' }, tilt: 0.03, hop: 5, gap: 1.02 });
-    badge(c, '超大隻', w / 2, 268, 38, '#e8372c', '#ffffff', '#ffffff');
+    c.fillStyle = '#ffd83a'; c.fillRect(0, 0, w, h);
+    swirl(c, w / 2, h * 1.3, w * 0.8, 22, 0, ['#ffe264', '#ffcf2a']);
+    [[232, 56, 26, '#e5533d'], [300, 278, 20, '#3f9fd8'], [792, 52, 22, '#4fae5a'], [724, 284, 24, '#e5533d'], [512, 40, 14, '#3f9fd8'], [26, 40, 20, '#4fae5a'], [998, 34, 22, '#3f9fd8']].forEach((b) => bubble(c, ...b));
+    sticker(c, pics.bigTeddy, 124, 164, 250, -0.08); sticker(c, pics.bigTeddy, 900, 168, 236, 0.1);
+    lettering(c, machine.zh, w / 2, 146, 118, { fill: ['#ffffff', '#fff3dc'], rings: [['#8a2413', 0.32], ['#ffffff', 0.2], ['#e0523a', 0.15]], drop: { x: 0.03, y: 0.08, color: '#6b1a0d' }, tilt: 0.03, hop: 5, gap: 1.02 });
+    badge(c, '超大隻', w / 2, 266, 38, '#8a4a1c', '#ffffff', '#ffffff');
   }),
 
   king: (machine, pics) => paper(1024, 320, (c, w, h) => {
@@ -196,7 +194,7 @@ export const signArt = {
 
 // --- body artwork: one big square used for the sides, and cropped for the front ---------
 
-const cast = { big: ['bigBear', 'bigSeal', 'bigBoba', 'bigBao'], nightmarket: ['seal', 'cat', 'bao', 'shark'], neon: ['shark', 'boba', 'seal', 'magpie'], king: ['bear', 'magpie', 'cat', 'shark'] };
+const cast = { big: ['bigTeddy', 'bigBear', 'bigSeal', 'bigTeddy'], nightmarket: ['seal', 'cat', 'bao', 'shark'], neon: ['shark', 'boba', 'seal', 'magpie'], king: ['bear', 'magpie', 'cat', 'shark'] };
 
 export function bodyArt(id, pics, side) {
   const [a, b, d, e] = cast[id];
@@ -242,15 +240,14 @@ export function bodyArt(id, pics, side) {
       return;
     }
     if (id === 'big') {
-      c.fillStyle = '#5fb6ea'; c.fillRect(0, 0, w, h);
-      swirl(c, x, y, w, 26, 0.4, ['#74c3f0', '#58aee4']);
-      for (const [r, col] of [[236, '#ffffff'], [216, '#ffd83a'], [194, '#ffffff']]) { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); }
-      c.fillStyle = '#ffffff';
-      for (let i = 0; i < 9; i++) { c.beginPath(); c.arc(i * 100 - 10, h + 8, 62 + (i % 3) * 10, 0, Math.PI * 2); c.fill(); }
-      sticker(c, pics[a], x, y - 10, 400, -0.04);
-      sticker(c, pics[b], x + 186, y + 160, 230, 0.08);
-      sticker(c, pics[d], x - 214, y + 150, 210, -0.1);
-      if (side) sticker(c, pics[e], x - 200, y - 180, 210, -0.1);
+      // yellow and orange with a ring round the bear and loose bubbles, after the jumbo machines
+      c.fillStyle = '#ffd83a'; c.fillRect(0, 0, w, h);
+      swirl(c, x, y, w, 20, 0.3, ['#ffe264', '#ffc21f']);
+      for (const [r, col] of [[240, '#ee6a2c'], [214, '#ffe264'], [192, '#f6923a'], [170, '#fff3cf']]) { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); }
+      [[70, 100, 44, '#4fae5a'], [150, 50, 24, '#e5533d'], [w - 60, 80, 38, '#3f9fd8'], [w - 60, h - 60, 46, '#e5533d'], [w - 140, h - 34, 24, '#4fae5a'], [66, h - 54, 34, '#3f9fd8'], [142, h - 96, 20, '#ffffff']].forEach((q) => bubble(c, ...q));
+      sticker(c, pics[a], x, y - 8, 380, -0.04);
+      sticker(c, pics[b], x + 186, y + 160, 220, 0.08);
+      if (side) sticker(c, pics[d], x - 214, y + 150, 220, -0.1);
       return;
     }
     // nightmarket: orange and red whirl with bubbles, like a fruit-stall wrapper

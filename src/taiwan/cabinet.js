@@ -27,8 +27,8 @@ export const SKINS = {
     wall: '#ddd6ee', wallLow: '#8f7fd0', floor: '#e6e4ef', grout: '#c4bfd8', sky: '#f3eaff', tube: '#ff8fd0', lift: 0.95,
   },
   big: {
-    frame: '#2f8fd0', frameDark: '#1d6ca6', accent: '#1d6ca6', plate: '#dff0fb', felt: '#3f7fb0', pit: '#3a6a94',
-    foil: '#e8eef4', foilTint: '#e6f5ff', foilGain: 0.36, foilWarm: 0.1, strip: ['#ffffff', '#ffd84a'], knob: '#ffd21f', button: '#e8372c', bulb: '#fff0b8',
+    frame: '#ffd43a', frameDark: '#f0b400', accent: '#d9452a', plate: '#ffe27a', felt: '#4f9a86', pit: '#8a6a2a',
+    foil: '#cfe3da', foilTint: '#eafff6', foilGain: 0.14, foilWarm: 0, strip: ['#ffffff', '#ffb347'], knob: '#e8372c', button: '#e8372c', bulb: '#fff0b8',
     wall: '#eef2f3', wallLow: '#7fb6d8', floor: '#eef0ee', grout: '#c9cecd', sky: '#f4fbff', tube: '#ffffff', lift: 1,
   },
   king: {
@@ -200,9 +200,9 @@ export function createCabinet(machine, { pics = {}, reflections } = {}) {
         put('paint', i % 2 ? '#fff3b8' : '#f4720b', g);
       }
     } else if (id === 'big') {
-      rim('#ffffff', 0.024, sign.z);
+      rim('#ffd43a', 0.024, sign.z);
       // a pair of bear ears peeping over the sign
-      for (const s of [-1, 1]) for (const [r, color, dz] of [[0.105, '#2b2b30', -0.012], [0.062, '#d9a87c', -0.002]]) {
+      for (const s of [-1, 1]) for (const [r, color, dz] of [[0.105, '#c98a4b', -0.012], [0.062, '#f3d7ac', -0.002]]) {
         put('paint', color, new THREE.CylinderGeometry(r, r, 0.03, lo ? 16 : 30), [s * sign.w * 0.36, TOP + 0.022, sign.z + dz], [Math.PI / 2, 0, 0]);
       }
     } else if (id === 'neon') {
@@ -282,6 +282,10 @@ export function createCabinet(machine, { pics = {}, reflections } = {}) {
     [chute.maxX, halfW + 0.02, -halfD - 0.01, halfD + 0.03],
     [-halfW - 0.02, chute.maxX, -halfD - 0.01, chute.minZ],
   ].map(([x0, x1, z0, z1]) => xform(plane(x1 - x0, z1 - z0, [x0, -z1, x1, -z0]), [(x0 + x1) / 2, 0, (z0 + z1) / 2], [-Math.PI / 2, 0, 0]));
+  if (machine.step) {
+    const { h, z } = machine.step, w = 2 * halfW + 0.04, z0 = -halfD - 0.01;
+    bed.push(xform(plane(w, z - z0, [-w / 2, -z, w / 2, -z0]), [0, h, (z + z0) / 2], [-Math.PI / 2, 0, 0]), xform(plane(w, h, [-w / 2, -z - h, w / 2, -z]), [0, h / 2, z]));
+  }
   shell(felt, bed, { receive: true });
   shell(glass, [
     xform(plane(2 * halfW, H), [0, H / 2, halfD + 0.003]),

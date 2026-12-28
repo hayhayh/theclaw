@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { merge, rng, xform } from '../scene/util.js';
 import { FONT, paper, texture } from './art.js';
 import { FLOOR_Y, OUTER } from './cabinet.js';
-import { PRIZES, ROOM } from './config.js';
+import { PRIZES, ROOM, roomOf } from './config.js';
 import { farPlush } from './plush.js';
 
 const PITCH = OUTER.halfW * 2 + 0.05;
@@ -133,7 +133,7 @@ export function createShop(cabinet, machine, still) {
   function stock() {
     toys.forEach((t) => { group.remove(t); t.dispose(); });
     toys = [];
-    const r = rng(17);
+    const r = rng(17), { chute } = roomOf(machine);
     const keys = Object.keys(machine.stock), giant = keys.some((k) => PRIZES[k].scale), lift = giant ? 0.05 : 0;
     const heaps = Object.fromEntries(keys.map((k) => [k, []]));
     const q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1);
@@ -145,9 +145,11 @@ export function createShop(cabinet, machine, still) {
         const px = -0.02 + (r() - 0.3) * 0.5, pz = (r() - 0.45) * 0.52;
         if (Math.abs(px) > ROOM.halfW - 0.13 - lift) continue;
         // a layer on the felt, then a few on top
-        const high = k >= count * 0.62;
+        const high = k >= count * 0.62, x = high ? px * 0.7 + 0.04 : px, z = high ? pz * 0.7 : pz;
+        if (x < chute.maxX && z > chute.minZ) continue;
+        const bed = machine.step && z < machine.step.z ? machine.step.h : 0;
         q.setFromEuler(e.set((r() - 0.5) * 0.8, r() * 6.28, (r() - 0.5) * 0.8));
-        heaps[key].push(new THREE.Matrix4().compose(new THREE.Vector3(high ? px * 0.7 + 0.04 : px, (high ? 0.15 + 2 * lift : 0.052 + lift) + r() * 0.02, high ? pz * 0.7 : pz), q, one).premultiply(m));
+        heaps[key].push(new THREE.Matrix4().compose(new THREE.Vector3(x, bed + (high ? 0.15 + 2 * lift : 0.052 + lift) + r() * 0.02, z), q, one).premultiply(m));
       }
     });
     for (const [key, list] of Object.entries(heaps)) {
