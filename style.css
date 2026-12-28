@@ -1029,6 +1029,22 @@ body[data-zoomed="true"] .side-inset {
   grid-column: 1 / -1;
 }
 
+.mode-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  min-height: 48px;
+  margin-bottom: 12px;
+  padding: 0 14px;
+  border-radius: var(--radius);
+  background: var(--display);
+  color: var(--display-text);
+  font-size: var(--t3);
+  font-weight: 700;
+  text-decoration: none;
+}
+
 .panel-footer {
   display: flex;
   gap: 16px;

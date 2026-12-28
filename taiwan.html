@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>PLUSH CATCHER DX - Taiwan mode</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23f4b71c'/%3E%3Cg fill='none' stroke='%232a1c14' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M16 4v7M16 13v10M13 13c-7 2-7 7-4 12M19 13c7 2 7 7 4 12'/%3E%3C/g%3E%3Ccircle cx='16' cy='12' r='4' fill='%23d8402a'/%3E%3C/svg%3E">
+    <meta name="theme-color" content="#f4b71c" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://esm.sh/three@0.170.0",
+          "cannon-es": "https://esm.sh/cannon-es@0.20.0",
+          "./src/audio.js": "./src/audio.js?v=2.0.38",
+          "./src/config.js": "./src/config.js?v=2.0.38",
+          "./src/coulombSolver.js": "./src/coulombSolver.js?v=2.0.38",
+          "./src/economy.js": "./src/economy.js?v=2.0.38",
+          "./src/hint.js": "./src/hint.js?v=2.0.38",
+          "./src/machines.js": "./src/machines.js?v=2.0.38",
+          "./src/payout.js": "./src/payout.js?v=2.0.38",
+          "./src/physics.js": "./src/physics.js?v=2.0.38",
+          "./src/plushShapes.js": "./src/plushShapes.js?v=2.0.38",
+          "./src/replay.js": "./src/replay.js?v=2.0.38",
+          "./src/replayVideo.js": "./src/replayVideo.js?v=2.0.38",
+          "./src/scene.js": "./src/scene.js?v=2.0.38",
+          "./src/scene/balls.js": "./src/scene/balls.js?v=2.0.38",
+          "./src/scene/cabinet.js": "./src/scene/cabinet.js?v=2.0.38",
+          "./src/scene/claw.js": "./src/scene/claw.js?v=2.0.38",
+          "./src/scene/hall.js": "./src/scene/hall.js?v=2.0.38",
+          "./src/scene/plush.js": "./src/scene/plush.js?v=2.0.38",
+          "./src/scene/plushMaterial.js": "./src/scene/plushMaterial.js?v=2.0.38",
+          "./src/scene/sdf.js": "./src/scene/sdf.js?v=2.0.38",
+          "./src/scene/species.js": "./src/scene/species.js?v=2.0.38",
+          "./src/scene/util.js": "./src/scene/util.js?v=2.0.38",
+          "./src/stateMachine.js": "./src/stateMachine.js?v=2.0.38",
+          "./src/taiwan/art.js": "./src/taiwan/art.js?v=2.0.38",
+          "./src/taiwan/cabinet.js": "./src/taiwan/cabinet.js?v=2.0.38",
+          "./src/taiwan/claw.js": "./src/taiwan/claw.js?v=2.0.38",
+          "./src/taiwan/config.js": "./src/taiwan/config.js?v=2.0.38",
+          "./src/taiwan/game.js": "./src/taiwan/game.js?v=2.0.38",
+          "./src/taiwan/physics.js": "./src/taiwan/physics.js?v=2.0.38",
+          "./src/taiwan/plush.js": "./src/taiwan/plush.js?v=2.0.38",
+          "./src/taiwan/scene.js": "./src/taiwan/scene.js?v=2.0.38",
+          "./src/taiwan/shop.js": "./src/taiwan/shop.js?v=2.0.38",
+          "./src/ui.js": "./src/ui.js?v=2.0.38"
+        }
+      }
+    </script>
+    <link rel="stylesheet" href="./taiwan.css?v=2.0.38" />
+  </head>
+  <body data-machine="nightmarket">
+    <canvas id="tw-canvas" data-testid="tw-canvas"></canvas>
+
+    <header id="tw-top" class="top">
+      <a id="tw-back" class="chip" data-testid="tw-back" href="./index.html">Japan</a>
+      <div class="picker" role="group" aria-label="Machine">
+        <button id="tw-prev" class="step" data-testid="tw-prev" type="button" aria-label="Previous machine">&lt;</button>
+        <div class="title"><b id="tw-zh" lang="zh-Hant"></b><span id="tw-name" data-testid="tw-name"></span></div>
+        <button id="tw-next" class="step" data-testid="tw-next" type="button" aria-label="Next machine">&gt;</button>
+      </div>
+      <button id="tw-menu-btn" class="chip" data-testid="tw-menu-btn" type="button" aria-haspopup="dialog">Menu</button>
+    </header>
+
+    <p id="tw-toast" class="toast" data-testid="tw-toast" role="status" aria-live="polite" hidden></p>
+
+    <footer id="tw-deck" class="deck">
+      <div class="meter" data-testid="tw-meter">
+        <span class="meter-label"><span lang="zh-Hant">保夾</span> <span id="tw-meter-text"></span></span>
+        <span class="meter-track"><span id="tw-meter-fill"></span></span>
+        <span id="tw-time" class="time" data-testid="tw-time">30</span>
+      </div>
+      <div class="controls">
+        <div id="tw-stick" class="stick" data-testid="tw-stick" role="application" tabindex="0" aria-label="Joystick. Use the arrow keys">
+          <span class="stick-shaft"></span><span id="tw-ball" class="stick-ball"></span>
+        </div>
+        <div class="views" role="group" aria-label="View">
+          <button id="tw-front" class="view" data-testid="tw-front" type="button" aria-pressed="true">Front</button>
+          <button id="tw-side" class="view" data-testid="tw-side" type="button" aria-pressed="false">Side</button>
+        </div>
+        <button id="tw-drop" class="drop" data-testid="tw-drop" type="button"><b id="tw-drop-big" lang="zh-Hant"></b><span id="tw-drop-small"></span></button>
+      </div>
+    </footer>
+
+    <div id="tw-help" class="sheet" data-testid="tw-help" role="dialog" aria-modal="true" aria-labelledby="tw-help-title" hidden>
+      <div class="card">
+        <h2 id="tw-help-title">These machines throw prizes back</h2>
+        <ol>
+          <li>Pick a plush near the chute. Move the claw to the <b>chute side</b> of it.</li>
+          <li><b>Rock the stick</b> left and right so the claw swings.</li>
+          <li><b>Press once</b>, so the claw lands swung out over the plush. It pulls back toward the chute as it rises.</li>
+        </ol>
+        <p>A perfect grab goes all the way up and gets thrown away. A crooked one slips on the way up and can fall closer to the chute, or in.</p>
+        <p id="tw-tip" class="tip"></p>
+        <button id="tw-help-ok" class="big" data-testid="tw-help-ok" type="button">Play</button>
+      </div>
+    </div>
+
+    <div id="tw-menu" class="sheet" data-testid="tw-menu" role="dialog" aria-modal="true" aria-labelledby="tw-menu-title" hidden>
+      <div class="card">
+        <h2 id="tw-menu-title">Menu</h2>
+        <div id="tw-shelf" class="shelf" data-testid="tw-shelf"></div>
+        <p class="sums">Spent <b id="tw-spent" data-testid="tw-spent"></b> Won <b id="tw-wins" data-testid="tw-wins"></b></p>
+        <button id="tw-mute" class="row" data-testid="tw-mute" type="button" aria-pressed="false">Sound: On</button>
+        <button id="tw-howto" class="row" type="button">How to play</button>
+        <button id="tw-restock" class="row" data-testid="tw-restock" type="button">Ask staff to refill the machine</button>
+        <button id="tw-menu-close" class="big" data-testid="tw-menu-close" type="button">Close</button>
+      </div>
+    </div>
+
+    <div id="tw-win" class="sheet" data-testid="tw-win" role="dialog" aria-modal="true" aria-labelledby="tw-win-name" hidden>
+      <div class="card win">
+        <p class="win-zh" lang="zh-Hant">出貨!</p>
+        <img id="tw-win-pic" alt="" />
+        <h2 id="tw-win-name" data-testid="tw-win-name"></h2>
+        <p id="tw-win-note"></p>
+        <button id="tw-win-next" class="big" data-testid="tw-win-next" type="button">Next machine</button>
+        <button id="tw-win-stay" class="link" data-testid="tw-win-stay" type="button">Stay at this one</button>
+      </div>
+    </div>
+
+    <div id="tw-loading" class="loading" data-testid="tw-loading"><b lang="zh-Hant">補貨中</b><span>Filling the machine</span><i><em id="tw-load-fill"></em></i></div>
+    <script type="module" src="./taiwan.js?v=2.0.38"></script>
+  </body>
+</html>

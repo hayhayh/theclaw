@@ -1,0 +1,356 @@
+// Taiwan mode: a swinging claw over a pile of small plush. Its own page, so nothing here touches the Japanese machines.
+import { MACHINES, PRIZES, PLAY_COST } from './src/taiwan/config.js';
+import { createTaiwanPhysics, PHASE } from './src/taiwan/physics.js';
+import { createTaiwanScene } from './src/taiwan/scene.js';
+import { createGame, describe, RESTOCK_BELOW } from './src/taiwan/game.js';
+import { createAudioEngine } from './src/audio.js';
+
+const $ = (id) => document.getElementById(`tw-${id}`);
+const money = (n) => `NT$${n.toLocaleString('en-US')}`;
+const HELP_KEY = 'taiwan-help-seen';
+
+let storage = null;
+try { storage = window.localStorage; } catch { /* storage blocked: play without saving */ }
+
+const game = createGame({ storage });
+const audio = createAudioEngine();
+const scene = createTaiwanScene($('canvas'));
+
+// Phones only allow sound after a touch, and which event counts differs. Capture, so the first coin is heard too
+for (const type of ['pointerdown', 'pointerup', 'mousedown', 'touchstart', 'touchend', 'keydown', 'click']) {
+  window.addEventListener(type, () => audio.unlock(), { capture: true, passive: true });
+}
+
+let physics = null;
+let ready = false;
+let filling = false;               // the cover is up while a new pile is poured in
+let view = 'front';
+let stick = { x: 0, z: 0 };        // what the player holds, right and down on the screen
+let bankedWins = [];
+let winTimer = 0;
+let toastTimer = 0;
+let manual = false;                // tests drive the clock themselves
+let last = 0;
+
+// --- machine ---------------------------------------------------------------
+
+function useMachine(id, { fresh = false } = {}) {
+  if (physics) keepPile();
+  game.setMachine(id);
+  const machine = game.machine();
+  physics = createTaiwanPhysics({ machine, onWin, onEvent });
+  scene.setMachine(machine);
+  const pile = fresh ? null : game.save.piles[machine.id];
+  bankedWins = [];
+  winTimer = 0;
+  if (pile) physics.stock(pile); else fill();
+  scene.setCloseUp(false);
+  document.body.dataset.machine = machine.id;
+  $('zh').textContent = machine.zh;
+  $('name').textContent = machine.name;
+  const i = MACHINES.indexOf(machine);
+  $('prev').disabled = i === 0;
+  $('next').disabled = i === MACHINES.length - 1;
+  $('tip').textContent = machine.tip;
+  refresh();
+}
+
+// Pouring takes a moment of hard work: put the cover up first, so the page does not just freeze
+function fill(done) {
+  const target = physics;
+  filling = true;
+  $('load-fill').style.width = '100%';
+  $('loading').hidden = false;
+  setTimeout(() => {
+    if (target !== physics) return;
+    target.stock();
+    filling = false;
+    last = 0;
+    $('loading').hidden = true;
+    keepPile();
+    refresh();
+    done?.();
+  }, 60);
+}
+
+function keepPile() {
+  if (physics.isBusy() || filling) return;
+  game.save.piles[game.save.machine] = physics.exportPrizes();
+  game.store();
+}
+
+const nextMachine = () => MACHINES[(MACHINES.indexOf(game.machine()) + 1) % MACHINES.length].id;
+
+// --- a play ----------------------------------------------------------------
+
+function pay() {
+  if (!ready || filling || bankedWins.length || game.playing || physics.isBusy() || sheetOpen()) return;
+  if (!game.pay()) return;
+  audio.playCoinInsert();
+  hideToast();
+  if (game.guaranteed()) toast('Full grip: the claw holds on until you win.');
+  refresh();
+}
+
+function drop() {
+  if (!game.playing || !physics.drop({ full: game.guaranteed() })) return;
+  physics.setStick(0, 0);
+  game.dropped(physics.getPrizes());
+  audio.playButtonClick();
+  scene.setPressed(true);
+  scene.setCloseUp(true);
+  refresh();
+}
+
+function onEvent(type, phase) {
+  if (type === 'touch') audio.playClawContact();
+  else if (type === 'close') audio.playClawClack();
+  else if (type === 'top') audio.playClawContact();
+  else if (type === 'letgo') audio.playGripLoosen();
+  else if (type === 'phase') {
+    if (phase === PHASE.DROP || phase === PHASE.RISE) audio.startMotor('Z');
+    else if (phase === PHASE.HOME) { audio.startMotor('X'); scene.setCloseUp(false); }
+    else audio.stopMotor();
+    if (phase === PHASE.CLOSE) scene.setPressed(false);
+  }
+}
+
+function onWin(prize) {
+  game.win(prize);
+  bankedWins.push(prize.spec);
+  audio.playChuteThud();
+  winTimer = 0.9; // let it be seen falling through first
+  refresh();
+}
+
+function endPlay() {
+  const result = game.finish(physics.getPrizes());
+  const text = describe(result);
+  if (text && !bankedWins.length) toast(text);
+  if (result.lifted && result.cm <= -3) audio.playNearMiss();
+  if (physics.getPrizes().filter((p) => !p.won).length < RESTOCK_BELOW && !bankedWins.length) restock();
+  keepPile();
+  refresh();
+}
+
+function restock() {
+  fill(() => { audio.playStaffReset(); toast('Staff refilled the machine.'); });
+}
+
+function showWin() {
+  const spec = bankedWins[bankedWins.length - 1];
+  const extra = bankedWins.length - 1;
+  bankedWins = [];
+  $('win-pic').src = scene.thumbnail(spec);
+  $('win-name').textContent = spec.name;
+  $('win-note').textContent = `${spec.zh} - ${spec.rarity}${extra ? `, and ${extra} more` : ''}`;
+  openSheet('win');
+  refresh();
+  scene.celebrate(spec.rarity === 'Super Rare' ? 3 : spec.rarity === 'Rare' ? 2 : 1);
+  audio.playWinJingle();
+}
+
+// --- interface -------------------------------------------------------------
+
+const sheetOpen = () => ['help', 'menu', 'win'].some((id) => !$(id).hidden);
+
+function openSheet(id) {
+  releaseStick();
+  $(id).hidden = false;
+  $(id).querySelector('.big').focus({ preventScroll: true });
+}
+
+function closeSheet(id) { $(id).hidden = true; }
+
+function toast(text) { $('toast').textContent = text; $('toast').hidden = false; toastTimer = 3.2; }
+function hideToast() { $('toast').hidden = true; toastTimer = 0; }
+
+function refresh() {
+  const busy = physics.isBusy() || filling || bankedWins.length > 0;
+  const left = game.left();
+  $('meter-text').textContent = left ? `${money(left)} to full grip` : 'Full grip until you win';
+  $('meter-fill').style.width = `${100 * (1 - left / game.machine().ceiling)}%`;
+  $('drop').disabled = busy && !(game.playing && !physics.isBusy()); // a late win must not lock a play already paid for
+  $('drop-big').textContent = game.playing ? '下爪' : '投幣';
+  $('drop-small').textContent = game.playing ? 'Drop' : `Insert ${PLAY_COST}`;
+  for (const [id, off] of [['prev', MACHINES[0]], ['next', MACHINES[MACHINES.length - 1]]]) $(id).disabled = busy || game.playing || game.machine() === off;
+  scene.setSpent(game.spentHere(), game.machine().ceiling);
+}
+
+function showTime() {
+  const s = game.playing ? Math.ceil(game.timeLeft) : 30;
+  if ($('time').textContent !== String(s)) $('time').textContent = s;
+  $('time').classList.toggle('low', game.playing && s <= 5);
+}
+
+function openMenu() {
+  if (filling || bankedWins.length) return;
+  if (game.playing || physics.isBusy()) return toast('Finish this play first.');
+  $('spent').textContent = `${money(game.save.spent)} `;
+  $('wins').textContent = game.save.wins;
+  $('shelf').replaceChildren(...Object.values(PRIZES).map((spec) => {
+    const n = game.save.shelf[spec.key];
+    const fig = document.createElement('figure');
+    const img = document.createElement('img');
+    const name = document.createElement('figcaption');
+    img.src = scene.thumbnail(spec);
+    img.alt = n ? spec.name : 'Not won yet';
+    name.textContent = n ? `${spec.name}${n > 1 ? ` x${n}` : ''}` : '?';
+    fig.classList.toggle('none', !n);
+    const tile = document.createElement('span');
+    tile.append(img);
+    fig.append(tile, name);
+    return fig;
+  }));
+  openSheet('menu');
+}
+
+function setView(next) {
+  view = next;
+  scene.setView(next);
+  $('front').setAttribute('aria-pressed', String(next === 'front'));
+  $('side').setAttribute('aria-pressed', String(next === 'side'));
+  sendStick();
+}
+
+// --- joystick --------------------------------------------------------------
+
+const keys = new Set();
+
+function sendStick() {
+  // The claw goes the way it is pushed on the screen; from the side, right on the screen is the back of the machine
+  const { x, z } = view === 'side' ? { x: stick.z, z: -stick.x } : stick;
+  if (!physics) return;
+  const live = game.playing && !physics.isBusy();
+  physics.setStick(live ? x : 0, live ? z : 0);
+  scene.setStick(x, z);
+  if (live && Math.hypot(x, z) > 0.05) audio.startMotor('X');
+  else if (!physics.isBusy()) audio.stopMotor();
+}
+
+function setStick(x, z) {
+  const n = Math.hypot(x, z);
+  const f = n > 1 ? 1 / n : 1;
+  stick = n < 0.14 ? { x: 0, z: 0 } : { x: x * f, z: z * f };
+  $('ball').style.transform = `translate(${stick.x * 34}%, ${stick.z * 34}%)`;
+  if (stick.x || stick.z) pay();
+  sendStick();
+}
+
+function releaseStick() { keys.clear(); stickPointer = null; setStick(0, 0); }
+
+let stickPointer = null;
+function dragStick(e) {
+  const r = $('stick').getBoundingClientRect();
+  const reach = r.width * 0.34;
+  setStick((e.clientX - r.left - r.width / 2) / reach, (e.clientY - r.top - r.height / 2) / reach);
+}
+
+$('stick').addEventListener('pointerdown', (e) => {
+  if (stickPointer !== null) return;
+  e.preventDefault();
+  stickPointer = e.pointerId;
+  $('stick').setPointerCapture(e.pointerId);
+  dragStick(e);
+});
+$('stick').addEventListener('pointermove', (e) => { if (e.pointerId === stickPointer) dragStick(e); });
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  $('stick').addEventListener(type, (e) => { if (e.pointerId === stickPointer) releaseStick(); });
+}
+
+const ARROWS = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };
+function keyStick() {
+  let x = 0, z = 0;
+  for (const k of keys) { x += ARROWS[k][0]; z += ARROWS[k][1]; }
+  setStick(x, z);
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (sheetOpen()) { if (e.code === 'Escape') for (const id of ['help', 'menu', 'win']) closeSheet(id); return; }
+  if (ARROWS[e.code]) { e.preventDefault(); if (!e.repeat) { keys.add(e.code); keyStick(); } }
+  else if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) press(); }
+  else if (e.code === 'KeyV' && !e.repeat) setView(view === 'front' ? 'side' : 'front');
+});
+window.addEventListener('keyup', (e) => { if (keys.delete(e.code)) keyStick(); });
+window.addEventListener('blur', releaseStick);
+
+function press() { if (game.playing) drop(); else pay(); }
+
+// The drop answers to the touch itself, not to its release: timing is the game
+$('drop').addEventListener('pointerdown', (e) => { e.preventDefault(); if (!$('drop').disabled) press(); });
+$('drop').addEventListener('click', (e) => { if (e.detail === 0) press(); }); // keyboard and screen readers
+
+$('front').addEventListener('click', () => setView('front'));
+$('side').addEventListener('click', () => setView('side'));
+$('prev').addEventListener('click', () => useMachine(MACHINES[MACHINES.indexOf(game.machine()) - 1].id));
+$('next').addEventListener('click', () => useMachine(MACHINES[MACHINES.indexOf(game.machine()) + 1].id));
+$('menu-btn').addEventListener('click', openMenu);
+$('menu-close').addEventListener('click', () => closeSheet('menu'));
+$('howto').addEventListener('click', () => { closeSheet('menu'); openSheet('help'); });
+$('restock').addEventListener('click', () => { closeSheet('menu'); restock(); });
+$('mute').addEventListener('click', () => {
+  audio.setMuted(!audio.isMuted());
+  $('mute').textContent = `Sound: ${audio.isMuted() ? 'Off' : 'On'}`;
+  $('mute').setAttribute('aria-pressed', String(audio.isMuted()));
+});
+$('help-ok').addEventListener('click', () => { closeSheet('help'); try { storage?.setItem(HELP_KEY, '1'); } catch { /* not saved */ } });
+$('win-next').addEventListener('click', () => { closeSheet('win'); useMachine(nextMachine()); });
+$('win-stay').addEventListener('click', () => { closeSheet('win'); if (physics.getPrizes().filter((p) => !p.won).length < RESTOCK_BELOW) restock(); });
+
+// --- frame -----------------------------------------------------------------
+
+function layout() {
+  const side = window.matchMedia('(orientation: landscape) and (max-height: 560px)').matches;
+  scene.setInsets({ top: $('top').getBoundingClientRect().bottom, bottom: side ? 0 : $('deck').getBoundingClientRect().height });
+  scene.resize();
+}
+window.addEventListener('resize', layout);
+document.addEventListener('visibilitychange', () => { last = 0; if (document.hidden && physics) { releaseStick(); keepPile(); } });
+
+function advance(dt) {
+  if (sheetOpen() || filling) return;
+  const wasBusy = physics.isBusy();
+  if (game.countDown(dt)) drop();
+  physics.step(dt);
+  if (physics.isBusy()) game.watch(physics.getPrizes());
+  else if (wasBusy) endPlay();
+  if (toastTimer > 0 && (toastTimer -= dt) <= 0) hideToast();
+  if (winTimer > 0 && !physics.isBusy() && !game.playing && (winTimer -= dt) <= 0) showWin();
+}
+
+function draw(dt) {
+  scene.sync(physics, 1);
+  scene.update(dt);
+  scene.render();
+  showTime();
+}
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (manual || document.hidden) return;
+  const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
+  last = now;
+  advance(dt);
+  draw(dt);
+}
+
+window.__TAIWAN__ = {
+  game, scene, press, setStick, useMachine,
+  get physics() { return physics; },
+  get ready() { return ready && !filling; },
+  get soundOn() { return audio.isRunning(); },
+  hold(on) { manual = on; last = 0; },
+  advance(seconds) { for (let t = 0; t < seconds - 1e-9; t += 1 / 60) { advance(1 / 60); scene.sync(physics, 1); scene.update(1 / 60); } draw(0); },
+};
+
+await scene.prebuild((p) => { $('load-fill').style.width = `${Math.round(p * 100)}%`; });
+useMachine(game.save.machine);
+layout();
+setView('front');
+ready = true;
+$('loading').hidden = !filling;
+let seen = false;
+try { seen = storage?.getItem(HELP_KEY) === '1'; } catch { /* show it */ }
+if (!seen) openSheet('help');
+requestAnimationFrame(frame);

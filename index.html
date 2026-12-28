@@ -11,33 +11,42 @@
         "imports": {
           "three": "https://esm.sh/three@0.170.0",
           "cannon-es": "https://esm.sh/cannon-es@0.20.0",
-          "./src/audio.js": "./src/audio.js?v=2.0.37",
-          "./src/hint.js": "./src/hint.js?v=2.0.37",
-          "./src/config.js": "./src/config.js?v=2.0.37",
-          "./src/coulombSolver.js": "./src/coulombSolver.js?v=2.0.37",
-          "./src/economy.js": "./src/economy.js?v=2.0.37",
-          "./src/machines.js": "./src/machines.js?v=2.0.37",
-          "./src/payout.js": "./src/payout.js?v=2.0.37",
-          "./src/physics.js": "./src/physics.js?v=2.0.37",
-          "./src/plushShapes.js": "./src/plushShapes.js?v=2.0.37",
-          "./src/replay.js": "./src/replay.js?v=2.0.37",
-          "./src/replayVideo.js": "./src/replayVideo.js?v=2.0.37",
-          "./src/scene.js": "./src/scene.js?v=2.0.37",
-          "./src/stateMachine.js": "./src/stateMachine.js?v=2.0.37",
-          "./src/ui.js": "./src/ui.js?v=2.0.37",
-          "./src/scene/balls.js": "./src/scene/balls.js?v=2.0.37",
-          "./src/scene/cabinet.js": "./src/scene/cabinet.js?v=2.0.37",
-          "./src/scene/claw.js": "./src/scene/claw.js?v=2.0.37",
-          "./src/scene/hall.js": "./src/scene/hall.js?v=2.0.37",
-          "./src/scene/plush.js": "./src/scene/plush.js?v=2.0.37",
-          "./src/scene/plushMaterial.js": "./src/scene/plushMaterial.js?v=2.0.37",
-          "./src/scene/sdf.js": "./src/scene/sdf.js?v=2.0.37",
-          "./src/scene/species.js": "./src/scene/species.js?v=2.0.37",
-          "./src/scene/util.js": "./src/scene/util.js?v=2.0.37"
+          "./src/audio.js": "./src/audio.js?v=2.0.38",
+          "./src/config.js": "./src/config.js?v=2.0.38",
+          "./src/coulombSolver.js": "./src/coulombSolver.js?v=2.0.38",
+          "./src/economy.js": "./src/economy.js?v=2.0.38",
+          "./src/hint.js": "./src/hint.js?v=2.0.38",
+          "./src/machines.js": "./src/machines.js?v=2.0.38",
+          "./src/payout.js": "./src/payout.js?v=2.0.38",
+          "./src/physics.js": "./src/physics.js?v=2.0.38",
+          "./src/plushShapes.js": "./src/plushShapes.js?v=2.0.38",
+          "./src/replay.js": "./src/replay.js?v=2.0.38",
+          "./src/replayVideo.js": "./src/replayVideo.js?v=2.0.38",
+          "./src/scene.js": "./src/scene.js?v=2.0.38",
+          "./src/scene/balls.js": "./src/scene/balls.js?v=2.0.38",
+          "./src/scene/cabinet.js": "./src/scene/cabinet.js?v=2.0.38",
+          "./src/scene/claw.js": "./src/scene/claw.js?v=2.0.38",
+          "./src/scene/hall.js": "./src/scene/hall.js?v=2.0.38",
+          "./src/scene/plush.js": "./src/scene/plush.js?v=2.0.38",
+          "./src/scene/plushMaterial.js": "./src/scene/plushMaterial.js?v=2.0.38",
+          "./src/scene/sdf.js": "./src/scene/sdf.js?v=2.0.38",
+          "./src/scene/species.js": "./src/scene/species.js?v=2.0.38",
+          "./src/scene/util.js": "./src/scene/util.js?v=2.0.38",
+          "./src/stateMachine.js": "./src/stateMachine.js?v=2.0.38",
+          "./src/taiwan/art.js": "./src/taiwan/art.js?v=2.0.38",
+          "./src/taiwan/cabinet.js": "./src/taiwan/cabinet.js?v=2.0.38",
+          "./src/taiwan/claw.js": "./src/taiwan/claw.js?v=2.0.38",
+          "./src/taiwan/config.js": "./src/taiwan/config.js?v=2.0.38",
+          "./src/taiwan/game.js": "./src/taiwan/game.js?v=2.0.38",
+          "./src/taiwan/physics.js": "./src/taiwan/physics.js?v=2.0.38",
+          "./src/taiwan/plush.js": "./src/taiwan/plush.js?v=2.0.38",
+          "./src/taiwan/scene.js": "./src/taiwan/scene.js?v=2.0.38",
+          "./src/taiwan/shop.js": "./src/taiwan/shop.js?v=2.0.38",
+          "./src/ui.js": "./src/ui.js?v=2.0.38"
         }
       }
     </script>
-    <link rel="stylesheet" href="./style.css?v=2.0.37" />
+    <link rel="stylesheet" href="./style.css?v=2.0.38" />
   </head>
   <body>
     <!-- One icon set: 24 px grid, one stroke weight. -->
@@ -184,6 +193,7 @@
           <button id="btn-close-menu" class="close-btn" data-testid="btn-close-menu" type="button" aria-label="Close menu"><svg class="ic" aria-hidden="true"><use href="#ic-close" /></svg></button>
         </div>
         <div class="panel-body">
+          <a class="mode-link" data-testid="taiwan-link" href="./taiwan.html"><span lang="zh-Hant">台灣娃娃機</span><span>Taiwan mode</span></a>
           <div class="key-block key-grid">
             <button id="btn-trophy-shelf" class="key" data-testid="btn-trophy-shelf" type="button" aria-haspopup="dialog">
               <span>Prize shelf</span> <span id="trophy-badge" class="key-value" data-testid="trophy-badge">0/18</span>
@@ -212,6 +222,7 @@
           <span class="panel-note">1 play ¥100</span>
           <button id="btn-close-machines" class="close-btn" data-testid="btn-close-machines" type="button" aria-label="Close machine list"><svg class="ic" aria-hidden="true"><use href="#ic-close" /></svg></button>
         </div>
+        <a class="mode-link" data-testid="taiwan-link-machines" href="./taiwan.html"><span lang="zh-Hant">台灣娃娃機</span><span>Taiwan mode: swinging claw</span></a>
         <div id="machine-list" class="machine-list" data-testid="machine-list"></div>
         <p class="rank-note">Easier first. Stars rank these machines against each other. The Operator setting (Generous, Standard, Brutal) changes the odds too.</p>
       </div>
@@ -335,6 +346,6 @@
       </div>
     </aside>
 
-    <script type="module" src="./main.js?v=2.0.37"></script>
+    <script type="module" src="./main.js?v=2.0.38"></script>
   </body>
 </html>
