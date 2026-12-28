@@ -1,7 +1,7 @@
 // The gantry, the claw on its cable, and the black coiled wire that trails beside it.
 import * as THREE from 'three';
 import { merge, xform } from '../scene/util.js';
-import { CLAW, ROOM } from './config.js';
+import { clawOf, CLAWS, ROOM } from './config.js';
 
 
 // A tube whose centre line is rewritten every frame
@@ -42,7 +42,7 @@ function rope(count, sides, radius, material) {
 }
 
 // Flat steel strip bent along the arm's centre line, softened at the corners
-function armGeometry(lo = false) {
+function armGeometry(CLAW, lo = false) {
   const line = CLAW.arm.map((s) => s.a).concat([CLAW.arm.at(-1).b]).map(([x, y]) => new THREE.Vector3(x, y, 0));
   const steel = new THREE.CatmullRomCurve3(line, false, 'centripetal');
   const tip = new THREE.CatmullRomCurve3([steel.getPoint(0.7), steel.getPoint(0.8), steel.getPoint(0.9), line.at(-1).clone().addScaledVector(line.at(-1).clone().sub(line.at(-2)).normalize(), 0.004)]);
@@ -58,7 +58,7 @@ function armGeometry(lo = false) {
   return merge(geos, colors);
 }
 
-function headGeometry(accent, lo = false) {
+function headGeometry(CLAW, accent, lo = false) {
   const round = lo ? 10 : 28;
   const R = CLAW.headRadius, h = CLAW.headHalf;
   const g = [], c = [];
@@ -88,9 +88,10 @@ export function createClaw() {
   const black = keep(new THREE.MeshStandardMaterial({ color: '#17171a', roughness: 0.45 }));
   const wire = keep(new THREE.MeshStandardMaterial({ color: '#4c5157', roughness: 0.4, metalness: 0.5 }));
 
-  let headGeo = headGeometry('#d8232a');
+  let CLAW = CLAWS.short;
+  let headGeo = headGeometry(CLAW, '#d8232a');
   const head = new THREE.Mesh(headGeo, steel);
-  const armGeo = keep(armGeometry());
+  let armGeo = armGeometry(CLAW);
   const arms = CLAW.yaws.map(() => new THREE.Mesh(armGeo, steel));
   for (const m of [head, ...arms]) { m.castShadow = true; m.receiveShadow = false; group.add(m); }
 
@@ -187,14 +188,14 @@ export function createClaw() {
   }
 
   // a parked claw on its cable, in one mesh, for the machines nobody is playing
-  function stillLife(railY) {
-    const y = railY - 0.13 - CLAW.attachY;
-    const parts = [headGeometry('#d8232a', true).translate(0, y, 0)];
+  function stillLife({ railY }) {
+    const y = railY - 0.018 - CLAW.attachY;
+    const parts = [headGeometry(CLAW, '#d8232a', true).translate(0, y, 0)];
     for (const yaw of CLAW.yaws) {
-      const g = armGeometry(true).applyMatrix4(new THREE.Matrix4().makeRotationZ(CLAW.open).premultiply(new THREE.Matrix4().makeRotationY(yaw)));
+      const g = armGeometry(CLAW, true).applyMatrix4(new THREE.Matrix4().makeRotationZ(CLAW.open).premultiply(new THREE.Matrix4().makeRotationY(yaw)));
       parts.push(g.translate(Math.cos(yaw) * CLAW.pinRadius, y + CLAW.pinY, -Math.sin(yaw) * CLAW.pinRadius));
     }
-    parts.push(new THREE.CylinderGeometry(0.0025, 0.0025, 0.13, 4).translate(0, railY - 0.065, 0));
+    parts.push(new THREE.CylinderGeometry(0.0025, 0.0025, 0.03, 4).translate(0, railY - 0.01, 0));
     parts.push(new THREE.BoxGeometry(0.084, 0.036, 0.074).translate(0, railY + 0.03, 0));
     parts.push(new THREE.BoxGeometry(2 * span, 0.014, 0.06).translate(0, railY + 0.026, 0));
     parts.push(new THREE.TorusGeometry(0.06, 0.005, 4, 16).scale(0.8, 1.3, 1).translate(0.055, railY - 0.08, -0.01));
@@ -213,8 +214,12 @@ export function createClaw() {
 
   return {
     group, sync, stillLife,
-    setAccent(color) { headGeo.dispose(); headGeo = headGeometry(color); head.geometry = headGeo; },
+    setMachine(machine, color) {
+      CLAW = clawOf(machine);
+      headGeo.dispose(); headGeo = headGeometry(CLAW, color); head.geometry = headGeo;
+      armGeo.dispose(); armGeo = armGeometry(CLAW); for (const m of arms) m.geometry = armGeo;
+    },
     reset() { fresh = true; sag = 0; },
-    dispose() { headGeo.dispose(); for (const x of own) x.dispose(); for (const r of [cable, coil]) r.mesh.geometry.dispose(); },
+    dispose() { headGeo.dispose(); armGeo.dispose(); for (const x of own) x.dispose(); for (const r of [cable, coil]) r.mesh.geometry.dispose(); },
   };
 }

@@ -11,27 +11,30 @@ export const ROOM = {
   reach: { minX: -0.27, maxX: 0.27, minZ: -0.23, maxZ: 0.23 },
 };
 
-// Claw in metres. The arm hangs from its pin at the origin: +x outward, -y down.
-const K = 0.86; // overall size of the arms
-export const CLAW = {
-  mass: 1.0,
-  attachY: 0.055,      // where the cable is tied, above the centre of the head
-  headRadius: 0.032,
-  headHalf: 0.035,
-  pinRadius: 0.028,
-  pinY: -0.028,
+// Claws in metres. An arm hangs from its pin at the origin: +x outward, -y down.
+// Small plush are played with a short claw, big plush with a long heavy one on a stronger coil, as in the arcades.
+const makeClaw = ({ k, mass, armMass, attachY, headRadius, headHalf, pinRadius, pinY, force, open = 0.42 }) => ({
+  k, mass, armMass,
+  attachY,             // where the cable is tied, above the centre of the head
+  headRadius, headHalf, pinRadius, pinY,
+  force,               // how much stronger the coil is than the small claw's
   yaws: [Math.PI, Math.PI / 3, -Math.PI / 3], // one arm toward the chute side, two on the far side
-  open: 0.42,
+  open,
   closed: -0.17,
-  tipDrop: 0.028 + 0.167 * K,       // head centre to open tips
-  armMass: 0.05,
+  tipDrop: -pinY + 0.167 * k, // head centre to open tips
   // [from, to] centre lines and half sizes
   arm: [
-    { a: [0, 0], b: [0.052 * K, -0.058 * K], half: 0.005, wide: 0.012 },
-    { a: [0.052 * K, -0.058 * K], b: [0.046 * K, -0.13 * K], half: 0.005, wide: 0.012 },
-    { a: [0.046 * K, -0.13 * K], b: [0.02 * K, -0.165 * K], half: 0.006, wide: 0.016 },
+    { a: [0, 0], b: [0.052 * k, -0.058 * k], half: 0.005, wide: 0.012 },
+    { a: [0.052 * k, -0.058 * k], b: [0.046 * k, -0.13 * k], half: 0.005, wide: 0.012 },
+    { a: [0.046 * k, -0.13 * k], b: [0.02 * k, -0.165 * k], half: 0.006, wide: 0.016 },
   ],
+});
+export const CLAWS = {
+  short: makeClaw({ k: 0.86, mass: 1, armMass: 0.05, attachY: 0.055, headRadius: 0.032, headHalf: 0.035, pinRadius: 0.028, pinY: -0.028, force: 1 }),
+  long: makeClaw({ k: 1.4, mass: 1.7, armMass: 0.1, attachY: 0.082, headRadius: 0.034, headHalf: 0.062, pinRadius: 0.032, pinY: -0.056, force: 4.2, open: 0.56 }),
 };
+export const clawOf = (machine) => CLAWS[machine.claw] ?? CLAWS.short;
+export const roomOf = (machine) => ({ ...ROOM, ...machine.room });
 
 export const PLAY_COST = 10;    // NT$
 export const PLAY_SECONDS = 30; // the claw drops by itself after this
@@ -57,6 +60,14 @@ export const PRIZES = {
   bear: { id: 'tw-bear', name: 'Formosan Black Bear', zh: '台灣黑熊', rarity: 'Super Rare', size: 0.088, mass: 0.14, com: [0, 0.2, 0.05],
     spheres: [s(0.84, 0, -0.1), s(0.74, 0, 1.05, 0.05), s(0.22, -0.56, 1.62), s(0.22, 0.56, 1.62), s(0.3, -0.85, 0.1, 0.25), s(0.3, 0.85, 0.1, 0.25), s(0.34, -0.5, -0.65, 0.7), s(0.34, 0.5, -0.65, 0.7)] },
 };
+// The big ones are the same characters, sewn larger. `of` says whose pattern they use, `scale` how much larger.
+const big = (of, scale, mass, name, zh, rarity) => ({ ...PRIZES[of], id: `tw-big-${of}`, name, zh, rarity, mass, of, scale, size: PRIZES[of].size * scale });
+Object.assign(PRIZES, {
+  bigBao: big('bao', 1.4, 0.28, 'Giant Dumpling', '巨無霸小籠包', 'Rare'),
+  bigBoba: big('boba', 1.7, 0.33, 'Giant Bubble Tea', '巨無霸珍奶', 'Rare'),
+  bigSeal: big('seal', 1.45, 0.36, 'Giant Seal', '巨無霸海豹', 'Super Rare'),
+  bigBear: big('bear', 1.35, 0.38, 'Giant Black Bear', '巨無霸黑熊', 'Super Rare'),
+});
 for (const [key, p] of Object.entries(PRIZES)) p.key = key;
 
 // Machines differ in rhythm and in how hard they throw, all of it visible. The grip is the same everywhere.
@@ -65,21 +76,32 @@ for (const [key, p] of Object.entries(PRIZES)) p.key = key;
 //   drop, rise m/s of the winch
 //   maxSwing   rad, how loose the anti-swing plate is
 //   throwTilt  rad, how far the plate knocks the claw away from the chute at the top
-//   wall       height of the clear panels round the chute
+//   wall       height of the clear panels round the chute: tall, because they also hold back a deep pile
+//   claw       which claw it has, room: what differs in its cabinet, restock: refilled when fewer than this are left
 //   ceiling    NT$ after which the machine gives full grip until something is won
-export const MACHINES = [
+export const EVERY_MACHINE = [
   { id: 'nightmarket', name: 'Night Market', zh: '夜市經典台', note: 'Loose claw, gentle throw',
-    tip: 'Quick drop: press when the claw is furthest out on the chute side. It crosses over on the way down.',
-    railY: 0.92, carriage: 0.36, drop: 0.66, rise: 0.62, maxSwing: 0.75, throwTilt: 0.32, wall: 0.07, ceiling: 190,
-    stock: { boba: 6, bao: 6, pineapple: 5, seal: 3, shark: 3, cat: 3 } },
-  { id: 'neon', name: '24h Neon', zh: '霓虹無人店', note: 'Slow drop, stronger throw',
+    tip: 'Rock the claw from the chute side of a plush, then press as it swings back past the middle, toward the chute. It lands about 6 cm out.',
+    railY: 0.8, carriage: 0.36, drop: 0.64, rise: 0.6, maxSwing: 0.75, throwTilt: 0.32, wall: 0.17, ceiling: 190,
+    stock: { boba: 8, bao: 8, pineapple: 7, seal: 4, shark: 4, cat: 4 } },
+  { id: 'big', name: 'Big Plush', zh: '大型娃娃台', note: 'Long claw, giant plush',
+    tip: 'Same timing as Night Market, but one play rarely wins. Pull a giant to the wall first, then lift it over.',
+    claw: 'long', room: { chute: { minX: -0.39, maxX: -0.06, minZ: 0.02, maxZ: 0.36, wall: 0.012, pit: 0.42 }, home: { x: -0.2, z: 0.185 }, reach: { minX: -0.2, maxX: 0.22, minZ: -0.19, maxZ: 0.19 } },
+    railY: 0.95, carriage: 0.36, drop: 0.5, rise: 0.56, maxSwing: 0.7, throwTilt: 0.36, wall: 0.22, ceiling: 290, restock: 4,
+    stock: { bigBao: 3, bigBoba: 3, bigSeal: 2, bigBear: 2 } },
+  { id: 'neon', parked: true, name: '24h Neon', zh: '霓虹無人店', note: 'Slow drop, stronger throw',
     tip: 'Slow drop: press as the claw swings back past the middle, toward the chute. It swings out again on the way down.',
-    railY: 0.96, carriage: 0.36, drop: 0.46, rise: 0.62, maxSwing: 0.65, throwTilt: 0.42, wall: 0.085, ceiling: 290,
+    railY: 0.92, carriage: 0.36, drop: 0.46, rise: 0.68, maxSwing: 0.68, throwTilt: 0.42, wall: 0.085, ceiling: 290,
     stock: { bao: 5, boba: 4, seal: 5, shark: 4, cat: 4, magpie: 3 } },
-  { id: 'king', name: 'King of Throws', zh: '內丟王', note: 'Tight claw, throws hard',
+  { id: 'king', parked: true, name: 'King of Throws', zh: '內丟王', note: 'Tight claw, throws hard',
     tip: 'Tight claw: press as it swings back past the middle, toward the chute. Aim for the edge of a plush, not the middle.',
-    railY: 1.0, carriage: 0.4, drop: 0.56, rise: 0.7, maxSwing: 0.5, throwTilt: 0.55, wall: 0.1, ceiling: 390,
+    railY: 0.96, carriage: 0.4, drop: 0.56, rise: 0.7, maxSwing: 0.6, throwTilt: 0.55, wall: 0.1, ceiling: 390,
     stock: { shark: 5, cat: 4, magpie: 5, bear: 5, seal: 4 } },
 ];
+
+// Parked machines are finished but not on the floor: too much like Night Market
+export const MACHINES = EVERY_MACHINE.filter((m) => !m.parked);
+/** Toys that can be won from the machines on the floor. */
+export const ON_FLOOR = Object.values(PRIZES).filter((p) => MACHINES.some((m) => m.stock[p.key]));
 
 export const getMachine = (id) => MACHINES.find((m) => m.id === id) ?? MACHINES[0];

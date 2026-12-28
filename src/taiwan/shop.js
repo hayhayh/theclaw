@@ -134,20 +134,20 @@ export function createShop(cabinet, machine, still) {
     toys.forEach((t) => { group.remove(t); t.dispose(); });
     toys = [];
     const r = rng(17);
-    const keys = Object.keys(machine.stock);
+    const keys = Object.keys(machine.stock), giant = keys.some((k) => PRIZES[k].scale), lift = giant ? 0.05 : 0;
     const heaps = Object.fromEntries(keys.map((k) => [k, []]));
     const q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1);
     base.forEach((m, i) => {
       // the machines that are only half visible get fewer
-      const count = i < 2 ? 12 : 7;
+      const count = giant ? 6 : i < 2 ? 12 : 7;
       for (let k = 0; k < count; k++) {
         const key = keys[Math.floor(r() * keys.length)];
         const px = -0.02 + (r() - 0.3) * 0.5, pz = (r() - 0.45) * 0.52;
-        if (Math.abs(px) > ROOM.halfW - 0.13) continue;
+        if (Math.abs(px) > ROOM.halfW - 0.13 - lift) continue;
         // a layer on the felt, then a few on top
         const high = k >= count * 0.62;
         q.setFromEuler(e.set((r() - 0.5) * 0.8, r() * 6.28, (r() - 0.5) * 0.8));
-        heaps[key].push(new THREE.Matrix4().compose(new THREE.Vector3(high ? px * 0.7 + 0.04 : px, (high ? 0.15 : 0.052) + r() * 0.02, high ? pz * 0.7 : pz), q, one).premultiply(m));
+        heaps[key].push(new THREE.Matrix4().compose(new THREE.Vector3(high ? px * 0.7 + 0.04 : px, (high ? 0.15 + 2 * lift : 0.052 + lift) + r() * 0.02, high ? pz * 0.7 : pz), q, one).premultiply(m));
       }
     });
     for (const [key, list] of Object.entries(heaps)) {

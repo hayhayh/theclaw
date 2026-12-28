@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { cone, createField, ellipsoid, polygonise, reach, sphere, surface } from '../scene/sdf.js';
 import { createPlushMaterial } from '../scene/plushMaterial.js';
 import { trimKit } from '../scene/util.js';
-import { PRIZES } from './config.js';
+import { ON_FLOOR, PRIZES } from './config.js';
 
 const OVER = 0.065; // how far the skin may stand off the colliders, about 5 mm
 const CELL = 0.115;
@@ -492,8 +492,22 @@ function buildBag(spec, d, f) {
   return geo;
 }
 
+const enlarge = (geo, k) => {
+  const g = geo.clone();
+  g.setAttribute('position', geo.attributes.position.clone());
+  for (let i = 0, p = g.attributes.position.array; i < p.length; i++) p[i] *= k;
+  g.computeBoundingSphere();
+  return g;
+};
+
 export function plushAssets(spec) {
   let a = assets.get(spec.key);
+  if (!a && spec.of) {
+    // same pattern sewn larger: the shape grows, the material is shared
+    const base = plushAssets(PRIZES[spec.of]);
+    a = { geo: enlarge(base.geo, spec.scale), d: base.d, f: base.f, mat: base.mat, bag: undefined, far: undefined };
+    assets.set(spec.key, a);
+  }
   if (!a) {
     const { geo, d, f } = build(spec, CELL, false);
     a = { geo, d, f, mat: materialFor(spec, d, f), bag: undefined, far: undefined };
@@ -504,7 +518,7 @@ export function plushAssets(spec) {
 
 export function farPlush(spec) {
   const a = plushAssets(spec);
-  a.far ??= build(spec, FAR_CELL, true).geo;
+  a.far ??= spec.of ? enlarge(farPlush(PRIZES[spec.of]).geometry, spec.scale) : build(spec, FAR_CELL, true).geo;
   return { geometry: a.far, material: a.mat };
 }
 
@@ -533,7 +547,7 @@ export const FACING = { boba: 0, bao: 0, pineapple: 0, bear: 0, seal: -0.95, sha
 
 /** Meshing in small steps, for spreading over frames. */
 export function plushSteps() {
-  return Object.values(PRIZES).flatMap((spec) => [() => plushAssets(spec), () => { bagGeometry(spec); farPlush(spec); }]);
+  return ON_FLOOR.flatMap((spec) => [() => plushAssets(spec), () => { bagGeometry(spec); farPlush(spec); }]);
 }
 
 export function disposePlushGpu() {

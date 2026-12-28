@@ -2,17 +2,19 @@
 // At the top a tilted plate knocks it away from the chute just as it lets go, which is how these machines throw prizes back.
 import * as CANNON from 'cannon-es';
 import { installCoulombFriction, installSphereBoxContact } from '../coulombSolver.js';
-import { CLAW, PRIZES, ROOM } from './config.js';
+import { PRIZES, clawOf, roomOf } from './config.js';
 
 export const STEP = 1 / 240;
 export const PHASE = Object.freeze({ AIM: 'AIM', DROP: 'DROP', CLOSE: 'CLOSE', RISE: 'RISE', THROW: 'THROW', HOME: 'HOME', OPEN: 'OPEN' });
 
 const G = 9.82;
 const GROUP = { STATIC: 1, PRIZE: 2, CLAW: 4 };
-const CABLE = { k: 3200, c: 45, top: 0.13 };
-const CARRIAGE_ACCEL = 5;
+// Wound right up, the cap of the claw hangs just under the carriage, so at the top it rocks fast about its own cap.
+// The same swing opens out wide as the cable runs out. Timings are read off a filmed Taiwanese machine.
+const CABLE = { k: 3200, c: 45, top: 0.018 };
+const CARRIAGE_ACCEL = 8;
 const WINCH_ACCEL = 5;
-export const SWING = { drag: 0.9 }; // 1/s, how fast the swing dies down: the coiled wire and the plate rub
+export const SWING = { drag: 0.6, rub: 4, reach: 0.08, stop: 1.6 }; // 1/s, how fast the swing dies down; Ns/m of the cap rubbing on the carriage while the cable is shorter than reach (m); Nm of the plate when the claw leans too far
 export const FEED = { slack: 0.05, dig: 0.05 }; // seconds of slack cable that stop the drop, and the extra cable let out so the claw digs in
 export const GRIP = { close: 1.2, rise: 0.09, full: 1.6, spread: 1.6, stop: 12, steady: 0.35, arm: 3.5, snap: 12 }; // Nm per arm, arm speed in rad/s
 export const PLATE = { rate: 24, max: 14, torque: 6, release: 0.6, grip: 0.6 }; // 1/s, rad/s and Nm of the knock, the part of the tilt at which the arms let go, Nm per arm until then
@@ -21,6 +23,9 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const toward = (v, target, step) => (v < target ? Math.min(target, v + step) : Math.max(target, v - step));
 
 export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => {}, onEvent = () => {} }) {
+  const CLAW = clawOf(machine), ROOM = roomOf(machine);
+  const coil = CLAW.force;                          // Nm scale with the claw
+  const heft = (CLAW.mass + 3 * CLAW.armMass) / 1.15; // newtons scale with its weight
   const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -G, 0) });
   world.broadphase = new CANNON.SAPBroadphase(world);
   world.allowSleep = true;
@@ -113,11 +118,12 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
     }
     const keys = Object.entries(machine.stock).flatMap(([k, n]) => Array(n).fill(k));
     for (let i = keys.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [keys[i], keys[j]] = [keys[j], keys[i]]; }
+    const tall = Math.max(1, ...keys.map((k) => PRIZES[k].scale ?? 1)), layer = tall > 1 ? 2 : 4, edge = chute.maxX + 0.06 * tall;
     keys.forEach((key, i) => {
       const back = i % 4 === 3;
-      const x = back ? -0.3 + rng() * 0.3 : -0.03 + rng() * 0.33;
+      const x = back ? -0.3 + rng() * 0.3 : edge + rng() * (0.3 - edge);
       const z = back ? -0.28 + rng() * 0.24 : -0.27 + rng() * 0.54;
-      addPrize(key, x, 0.12 + Math.floor(i / 4) * 0.16, z, randomQuat());
+      addPrize(key, x, 0.12 * tall + Math.floor(i / layer) * 0.16 * tall, z, randomQuat());
     });
     for (let i = 0; i < 4 / STEP && (i < 1 / STEP || prizes.some((p) => p.body.sleepState !== CANNON.Body.SLEEPING)); i++) world.step(STEP);
     // Whatever tumbled into the chute while pouring goes back on the pile
@@ -125,7 +131,7 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
       const fallen = prizes.filter((p) => p.body.position.y < 0.02 || inChute(p.body.position));
       if (!fallen.length) break;
       for (const p of fallen) {
-        p.body.position.set(0.05 + rng() * 0.25, 0.42, -0.2 + rng() * 0.4);
+        p.body.position.set(0.05 + rng() * 0.2, 0.42 * tall, -0.2 + rng() * 0.4);
         p.body.velocity.setZero(); p.body.angularVelocity.setZero(); p.body.wakeUp();
       }
       for (let i = 0; i < 1.5 / STEP; i++) world.step(STEP);
@@ -199,6 +205,7 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
   let accumulator = 0;
   let time = 0;
   let topAt = 0;
+  let shakes = 0;
   const maxCable = () => machine.railY - CLAW.attachY - CLAW.tipDrop - 0.012;
 
   function resetClaw() {
@@ -216,7 +223,9 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
     closing = false;
     setPhase(PHASE.AIM);
   }
-  function setPhase(p) { phase = p; phaseTime = 0; onEvent('phase', p); }
+  const hung = (p) => !p.won && p.body.position.y > machine.wall + 0.1 && p.body.position.y < head.position.y && Math.abs(p.body.velocity.y) < 0.3
+    && Math.hypot(p.body.position.x - head.position.x, p.body.position.z - head.position.z) < 0.16 && inChute(p.body.position);
+  function setPhase(p) { shakes = 0; phase = p; phaseTime = 0; onEvent('phase', p); }
 
   const attach = new CANNON.Vec3();
   const pull = new CANNON.Vec3();
@@ -233,7 +242,7 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
       tz = stick.z * machine.carriage;
     } else if (phase === PHASE.HOME) {
       const dx = ROOM.home.x - cart.x, dz = ROOM.home.z - cart.z;
-      const v = (d) => Math.sign(d) * Math.min(0.34, Math.sqrt(2 * 1.2 * Math.abs(d)));
+      const v = (d) => Math.sign(d) * Math.min(fullGrip ? 0.22 : 0.34, Math.sqrt(2 * 1.2 * Math.abs(d)));
       tx = v(dx); tz = v(dz);
     }
     const a = (phase === PHASE.HOME ? 1.6 : CARRIAGE_ACCEL) * dt;
@@ -255,10 +264,12 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
     vel.vadd(head.velocity, vel);
     vel.x -= cart.vx; vel.z -= cart.vz;
     const rate = -vel.dot(pull) - winch; // how fast the cable is being stretched
-    tension = Math.max(0, CABLE.k * (len - cable) + CABLE.c * rate);
+    tension = Math.max(0, (CABLE.k * (len - cable) + CABLE.c * rate) * heft);
     if (len < cable) tension = 0;
     pull.scale(tension, pull);
     head.applyForce(pull, rel);
+    const rub = SWING.rub * heft * Math.max(0, 1 - cable / SWING.reach);
+    if (rub) head.applyForce(pull.set(-rub * vel.x, 0, -rub * vel.z), rel);
     head.force.x -= SWING.drag * CLAW.mass * (head.velocity.x - cart.vx);
     head.force.z -= SWING.drag * CLAW.mass * (head.velocity.z - cart.vz);
   }
@@ -267,19 +278,19 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
   function applyPlate() {
     const q = head.quaternion;
     const yaw = Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.x * q.x));
-    head.torque.y += -0.012 * yaw - 0.0012 * head.angularVelocity.y;
+    head.torque.y += (-0.012 * yaw - 0.0012 * head.angularVelocity.y) * coil;
     q.vmult(UP, axis);
     const lean = Math.acos(clamp(axis.y, -1, 1));
     if (phase === PHASE.THROW && !fullGrip) {
       wantUp.set(-Math.sin(machine.throwTilt), Math.cos(machine.throwTilt), 0);
       axis.cross(wantUp, torque);
       const f = Math.min(PLATE.rate, PLATE.max / (torque.length() || 1));
-      drivePlate(torque.x * f, torque.z * f, PLATE.torque);
-    } else if (lean > machine.maxSwing && cable < 0.25) {
+      drivePlate(torque.x * f, torque.z * f, PLATE.torque * coil);
+    } else if (lean > machine.maxSwing && cable < 0.12) {
       axis.cross(UP, torque);
-      torque.scale((3 * (lean - machine.maxSwing)) / (torque.length() || 1), torque);
-      drivePlate(torque.x, torque.z, 0.25);
-    } else drivePlate(0, 0, tension < 3 ? GRIP.steady : 0); // standing on the pile it does not simply topple
+      torque.scale((12 * (lean - machine.maxSwing)) / (torque.length() || 1), torque);
+      drivePlate(torque.x, torque.z, SWING.stop * coil);
+    } else drivePlate(0, 0, tension < 3 * heft ? GRIP.steady * coil : 0); // standing on the pile it does not simply topple
   }
 
   function driveArms() {
@@ -290,7 +301,7 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
       // Metal stops: an arm cannot be bent past fully open or fully closed
       const past = angle > CLAW.open + 0.03 ? angle - CLAW.open : angle < CLAW.closed - 0.03 ? angle - CLAW.closed : 0;
       arm.hinge.setMotorSpeed(past ? clamp(past * 60, -12, 12) : clamp(-gap * 40, closing ? -GRIP.arm : -GRIP.snap, closing ? GRIP.arm : GRIP.snap));
-      arm.hinge.setMotorMaxForce((past ? GRIP.stop : closing ? power : GRIP.spread) * STEP); // the solver takes an impulse per step
+      arm.hinge.setMotorMaxForce((past ? GRIP.stop : closing ? power : GRIP.spread) * coil * STEP); // the solver takes an impulse per step
     }
   }
 
@@ -299,13 +310,13 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
     let want = 0;
     if (phase === PHASE.DROP) {
       want = machine.drop;
-      slack = tension < 1.6 && phaseTime > 0.15 ? slack + dt : 0;
+      slack = tension < 1.6 * heft && phaseTime > 0.15 ? slack + dt : 0;
       if (cable >= maxCable() || slack > FEED.slack) { cable = Math.min(maxCable(), cable + FEED.dig); winch = 0; want = 0; setPhase(PHASE.CLOSE); onEvent('landed'); }
     } else if (phase === PHASE.CLOSE) {
       if (phaseTime > 0.12 && !closing) { closing = true; power = fullGrip ? GRIP.full : GRIP.close; onEvent('close'); }
-      if (phaseTime > 0.7) setPhase(PHASE.RISE);
+      if (phaseTime > 0.8) setPhase(PHASE.RISE);
     } else if (phase === PHASE.RISE) {
-      want = -machine.rise * (fullGrip ? 0.65 : 1); // a guaranteed prize is carried gently
+      want = -machine.rise * (fullGrip ? 0.55 : 1); // a guaranteed prize is carried gently
       if (!fullGrip && phaseTime > 0.25) power = GRIP.rise;
       if (cable <= CABLE.top + 0.002) { cable = CABLE.top; winch = 0; want = 0; topAt = time; setPhase(PHASE.THROW); onEvent('top'); }
     } else if (phase === PHASE.THROW) {
@@ -319,8 +330,13 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
     } else if (phase === PHASE.HOME) {
       if (Math.hypot(cart.x - ROOM.home.x, cart.z - ROOM.home.z) < 0.004 && phaseTime > 0.2) setPhase(PHASE.OPEN);
     } else if (phase === PHASE.OPEN) {
-      if (phaseTime > (fullGrip ? 0.5 : 0.05)) closing = false;
-      if (phaseTime > (fullGrip ? 1.3 : 0.4)) setPhase(PHASE.AIM);
+      if (!shakes && phaseTime > (fullGrip ? 0.9 : 0.05)) closing = false;
+      // A toy can stay draped over the open arms: the claw snaps shut and open again to shake it off
+      if (shakes && phaseTime > 0.3) closing = false;
+      if (phaseTime > (shakes ? 0.9 : fullGrip ? 1.7 : 0.4)) {
+        if (shakes < 5 && prizes.some(hung)) { shakes++; closing = true; power = GRIP.close; phaseTime = 0; }
+        else setPhase(PHASE.AIM);
+      }
     }
     if (phase === PHASE.RISE && cable - CABLE.top < (winch * winch) / (2 * WINCH_ACCEL * 3)) want = -0.12;
     winch = phase === PHASE.DROP || phase === PHASE.RISE ? toward(winch, want, WINCH_ACCEL * (phase === PHASE.RISE && want > winch ? 3 : 1) * dt) : 0;

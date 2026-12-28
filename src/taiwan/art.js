@@ -163,6 +163,17 @@ export const signArt = {
     c.fillText(`24H ${SMALL}`, w / 2, 262); c.restore();
   }),
 
+  big: (machine, pics) => paper(1024, 320, (c, w, h) => {
+    c.fillStyle = '#5fb6ea'; c.fillRect(0, 0, w, h);
+    swirl(c, w / 2, h * 1.3, w * 0.8, 22, 0, ['#74c3f0', '#58aee4']);
+    // puffy clouds along the foot
+    c.fillStyle = '#ffffff';
+    for (const [x, y, r] of [[40, 318, 64], [130, 330, 70], [226, 332, 52], [w - 40, 318, 64], [w - 130, 330, 70], [w - 226, 332, 52], [w / 2, 352, 86], [w / 2 - 110, 350, 66], [w / 2 + 110, 350, 66]]) { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); }
+    sticker(c, pics.bigBear, 124, 158, 236, -0.08); sticker(c, pics.bigSeal, 902, 172, 226, 0.06);
+    lettering(c, machine.zh, w / 2, 142, 122, { fill: ['#ffd83a', '#ffffff'], rings: [['#12456e', 0.32], ['#ffffff', 0.2], ['#1d6ca6', 0.14]], drop: { x: 0.03, y: 0.08, color: '#0d3352' }, tilt: 0.03, hop: 5, gap: 1.02 });
+    badge(c, '超大隻', w / 2, 268, 38, '#e8372c', '#ffffff', '#ffffff');
+  }),
+
   king: (machine, pics) => paper(1024, 320, (c, w, h) => {
     c.fillStyle = '#17100f'; c.fillRect(0, 0, w, h);
     const gold = c.createLinearGradient(0, 0, 0, h);
@@ -185,7 +196,7 @@ export const signArt = {
 
 // --- body artwork: one big square used for the sides, and cropped for the front ---------
 
-const cast = { nightmarket: ['seal', 'cat', 'bao', 'shark'], neon: ['shark', 'boba', 'seal', 'magpie'], king: ['bear', 'magpie', 'cat', 'shark'] };
+const cast = { big: ['bigBear', 'bigSeal', 'bigBoba', 'bigBao'], nightmarket: ['seal', 'cat', 'bao', 'shark'], neon: ['shark', 'boba', 'seal', 'magpie'], king: ['bear', 'magpie', 'cat', 'shark'] };
 
 export function bodyArt(id, pics, side) {
   const [a, b, d, e] = cast[id];
@@ -228,6 +239,18 @@ export function bodyArt(id, pics, side) {
       sticker(c, pics[a], x, y, 350, -0.06);
       sticker(c, pics[b], x + 190, y + 130, 200, 0.14);
       if (!side) sticker(c, pics[d], 130, 450, 200, -0.1); else sticker(c, pics[d], 140, 520, 220, -0.1);
+      return;
+    }
+    if (id === 'big') {
+      c.fillStyle = '#5fb6ea'; c.fillRect(0, 0, w, h);
+      swirl(c, x, y, w, 26, 0.4, ['#74c3f0', '#58aee4']);
+      for (const [r, col] of [[236, '#ffffff'], [216, '#ffd83a'], [194, '#ffffff']]) { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); }
+      c.fillStyle = '#ffffff';
+      for (let i = 0; i < 9; i++) { c.beginPath(); c.arc(i * 100 - 10, h + 8, 62 + (i % 3) * 10, 0, Math.PI * 2); c.fill(); }
+      sticker(c, pics[a], x, y - 10, 400, -0.04);
+      sticker(c, pics[b], x + 186, y + 160, 230, 0.08);
+      sticker(c, pics[d], x - 214, y + 150, 210, -0.1);
+      if (side) sticker(c, pics[e], x - 200, y - 180, 210, -0.1);
       return;
     }
     // nightmarket: orange and red whirl with bubbles, like a fruit-stall wrapper

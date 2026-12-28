@@ -1,8 +1,8 @@
 // Taiwan mode: a swinging claw over a pile of small plush. Its own page, so nothing here touches the Japanese machines.
-import { MACHINES, PRIZES, PLAY_COST, PLAY_SECONDS } from './src/taiwan/config.js';
+import { MACHINES, ON_FLOOR, PRIZES, PLAY_COST, PLAY_SECONDS } from './src/taiwan/config.js';
 import { createTaiwanPhysics, PHASE } from './src/taiwan/physics.js';
 import { createTaiwanScene } from './src/taiwan/scene.js';
-import { createGame, describe, COIN_PLAYS, RESTOCK_BELOW } from './src/taiwan/game.js';
+import { createGame, describe, COIN_PLAYS, restockBelow } from './src/taiwan/game.js';
 import { createAudioEngine } from './src/audio.js';
 
 const $ = (id) => document.getElementById(`tw-${id}`);
@@ -138,7 +138,7 @@ function endPlay() {
   const text = describe(result);
   if (text && !bankedWins.length) toast(text);
   if (result.lifted && result.cm <= -3) audio.playNearMiss();
-  if (physics.getPrizes().filter((p) => !p.won).length < RESTOCK_BELOW && !bankedWins.length) restock();
+  if (physics.getPrizes().filter((p) => !p.won).length < restockBelow(game.machine()) && !bankedWins.length) restock();
   keepPile();
   refresh();
 }
@@ -198,7 +198,7 @@ function openMenu() {
   if (game.playing || physics.isBusy()) return toast('Finish this play first.');
   $('spent').textContent = `${money(game.save.spent)} `;
   $('wins').textContent = game.save.wins;
-  $('shelf').replaceChildren(...Object.values(PRIZES).map((spec) => {
+  $('shelf').replaceChildren(...Object.values(PRIZES).filter((p) => ON_FLOOR.includes(p) || game.save.shelf[p.key]).map((spec) => {
     const n = game.save.shelf[spec.key];
     const fig = document.createElement('figure');
     const img = document.createElement('img');
@@ -341,7 +341,7 @@ $('mute').addEventListener('click', () => {
 });
 $('help-ok').addEventListener('click', () => { closeSheet('help'); try { storage?.setItem(HELP_KEY, '1'); } catch { /* not saved */ } });
 $('win-next').addEventListener('click', () => { closeSheet('win'); useMachine(nextMachine()); });
-$('win-stay').addEventListener('click', () => { closeSheet('win'); if (physics.getPrizes().filter((p) => !p.won).length < RESTOCK_BELOW) restock(); });
+$('win-stay').addEventListener('click', () => { closeSheet('win'); if (physics.getPrizes().filter((p) => !p.won).length < restockBelow(game.machine())) restock(); });
 
 // --- frame -----------------------------------------------------------------
 

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, describe, COIN_PLAYS, loadSave, SAVE_KEY } from '../src/taiwan/game.js';
-import { MACHINES, PRIZES, PLAY_COST, PLAY_SECONDS, ROOM, getMachine } from '../src/taiwan/config.js';
+import { EVERY_MACHINE, MACHINES, PRIZES, PLAY_COST, PLAY_SECONDS, ROOM, getMachine } from '../src/taiwan/config.js';
 import { createTaiwanPhysics, PHASE, STEP } from '../src/taiwan/physics.js';
 
 const memory = (value) => { const m = new Map(value ? [[SAVE_KEY, value]] : []); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; };
@@ -44,10 +44,18 @@ test('each machine keeps its own guarantee, and it survives a reload', () => {
   const storage = memory();
   const game = createGame({ storage });
   pay(game); game.finish([]);
-  game.setMachine('king');
+  game.setMachine('big');
   assert.equal(game.spentHere(), 0);
   assert.equal(createGame({ storage }).save.sinceWin.nightmarket, PLAY_COST);
-  assert.equal(createGame({ storage }).save.machine, 'king');
+  assert.equal(createGame({ storage }).save.machine, 'big');
+});
+
+test('an old pile is poured again, but credit and money spent are kept', () => {
+  const pile = Array.from({ length: 12 }, () => ['bao', 0, 0.1, 0, 0, 0, 0, 1]);
+  const old = { machine: 'king', spent: 70, credit: 3, piles: { nightmarket: pile } };
+  const save = loadSave(memory(JSON.stringify(old)));
+  assert.deepEqual([save.machine, save.spent, save.credit, save.piles], ['nightmarket', 70, 3, {}]);
+  assert.equal(loadSave(memory(JSON.stringify({ ...save, piles: { nightmarket: pile } }))).piles.nightmarket.length, 12);
 });
 
 test('a damaged save starts again instead of breaking the page', () => {
@@ -56,7 +64,7 @@ test('a damaged save starts again instead of breaking the page', () => {
     assert.equal(save.machine, 'nightmarket');
     assert.equal(save.spent, 0);
     assert.deepEqual(save.piles, {});
-    assert.ok(save.sinceWin.king <= getMachine('king').ceiling);
+    assert.ok(save.sinceWin.king <= 390);
   }
 });
 
@@ -86,21 +94,39 @@ test('a play is described by what happened to the prize it lifted', () => {
 });
 
 test('machines get harder in ways the player can see, never by a different grip', () => {
-  for (const [a, b] of [[0, 1], [1, 2]]) for (const k of ['throwTilt', 'wall', 'ceiling']) assert.ok(MACHINES[b][k] > MACHINES[a][k], k);
-  for (const m of MACHINES) { assert.ok(!('grip' in m) && !('friction' in m)); assert.ok(m.tip); for (const k of Object.keys(m.stock)) assert.ok(PRIZES[k]); }
+  for (const [a, b] of [[0, 1]]) for (const k of ['throwTilt', 'wall', 'ceiling']) assert.ok(MACHINES[b][k] > MACHINES[a][k], k);
+  for (const m of EVERY_MACHINE) { assert.ok(!('grip' in m) && !('friction' in m)); assert.ok(m.tip); for (const k of Object.keys(m.stock)) assert.ok(PRIZES[k]); }
 });
 
-test('rocking the stick builds a swing that dies down again', () => {
-  const ph = createTaiwanPhysics({ machine: { ...MACHINES[0], stock: {} } });
-  ph.stock([]);
-  let widest = 0;
-  const look = () => { widest = Math.max(widest, Math.abs(ph.swing().x)); };
-  for (const x of [1, -1, 1, -1]) { ph.setStick(x, 0); run(ph, 0.43, look); }
-  ph.setStick(0, 0);
-  run(ph, 0.8, look);
-  assert.ok(widest > 0.08 && widest < 0.4, `swing ${widest}`);
-  run(ph, 6);
-  assert.ok(Math.hypot(ph.swing().x, ph.swing().z) < 0.02);
+// Read off a filmed Taiwanese machine: the claw rocks about its own cap in roughly 0.6 s, leans 35-45 degrees when the
+// player rocks it, and the swing opens out to 6-10 cm or more as the cable runs out.
+test('rocking the stick swings the claw like the filmed machine', () => {
+  for (const machine of MACHINES) {
+    const ph = createTaiwanPhysics({ machine: { ...machine, stock: {} } });
+    ph.stock([]);
+    const lean = () => { const q = ph.getClaw().head.quaternion; return Math.acos(1 - 2 * (q.x * q.x + q.z * q.z)) * 57.3; };
+    let most = 0, wide = 0, crossings = [], t = 0, prev = 0;
+    for (const x of [1, -1, 1, -1]) { ph.setStick(x, 0); run(ph, 0.31, () => { most = Math.max(most, lean()); }); }
+    ph.setStick(0, 0);
+    run(ph, 2, () => { const u = ph.swing().x; if (prev * u < 0) crossings.push(t); prev = u; t += STEP; });
+    const period = (2 * (crossings.at(-1) - crossings[0])) / (crossings.length - 1);
+    assert.ok(period > 0.5 && period < 0.85, `${machine.id} period ${period}`);
+    assert.ok(most > 28 && most < 55, `${machine.id} lean ${most}`);
+    for (const x of [1, -1, 1, -1]) { ph.setStick(x, 0); run(ph, 0.31); }
+    ph.setStick(0, 0);
+    ph.drop();
+    run(ph, 9, () => { if (ph.getPhase() === PHASE.DROP) wide = Math.max(wide, Math.abs(ph.swing().x)); return ph.isBusy(); });
+    assert.ok(wide > 0.03 && wide < 0.2, `${machine.id} widest ${wide}`);
+    run(ph, 9);
+    assert.ok(Math.hypot(ph.swing().x, ph.swing().z) < 0.02);
+  }
+});
+
+test('parked machines stay in the code but cannot be chosen', () => {
+  assert.deepEqual(MACHINES.map((m) => m.id), ['nightmarket', 'big']);
+  assert.equal(getMachine('king').id, 'nightmarket');
+  const small = Math.max(...Object.keys(MACHINES[0].stock).map((k) => PRIZES[k].size));
+  for (const k of Object.keys(MACHINES[1].stock)) assert.ok(PRIZES[k].size > small, k);
 });
 
 for (const machine of MACHINES) {
@@ -125,20 +151,20 @@ for (const machine of MACHINES) {
 
 test('a plush held to the top is thrown away from the chute', () => {
   let thrown = 0, held = 0;
-  for (const key of ['bao', 'magpie', 'boba']) for (const off of [0.02, 0.03]) {
-    const ph = createTaiwanPhysics({ machine: { ...getMachine('king'), stock: {} } });
-    ph.stock([[key, 0, 0.08, 0.18, 0, 0, 0, 1]]);
-    run(ph, 1);
+  for (const [id, key] of [['nightmarket', 'bao'], ['big', 'bigBear']]) for (const off of [0.01, 0.02, 0.03]) {
+    const ph = createTaiwanPhysics({ machine: { ...getMachine(id), stock: {} } });
+    ph.stock([[key, 0.08, 0.12, 0.05, 0, 0, 0, 1]]);
+    run(ph, 1.5);
     const [p] = ph.getPrizes();
     run(ph, 3, () => ph.setStick((p.body.position.x + off - ph.getClaw().cart.x) * 9, (p.body.position.z - ph.getClaw().cart.z) * 9));
-    ph.setStick(0, 0); run(ph, 2.5);
+    ph.setStick(0, 0); run(ph, 3);
     const from = p.body.position.x;
     ph.drop();
     let top = 0;
     run(ph, 9, () => { if (ph.getPhase() === PHASE.THROW) top = Math.max(top, p.body.position.y); return ph.isBusy(); });
     run(ph, 1);
-    if (top > 0.4) { held++; if (p.body.position.x - from > 0.08) thrown++; }
+    if (top > 0.3) { held++; if (p.body.position.x - from > 0.06) thrown++; }
   }
-  assert.ok(held >= 2, `held ${held}`);
+  assert.ok(held >= 3, `held ${held}`);
   assert.ok(thrown >= held * 0.6, `thrown ${thrown} of ${held}`);
 });

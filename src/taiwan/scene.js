@@ -3,11 +3,11 @@ import * as THREE from 'three';
 import { canvasTexture, rng } from '../scene/util.js';
 import { createCabinet, OUTER, SKINS } from './cabinet.js';
 import { createClaw } from './claw.js';
-import { MACHINES, PRIZES, ROOM } from './config.js';
+import { MACHINES, ON_FLOOR, ROOM, clawOf, roomOf } from './config.js';
 import { FACING, farPlush, makePlush, plushSteps } from './plush.js';
 import { createShop } from './shop.js';
 
-const { halfW, halfD, chute } = ROOM;
+const { halfW, halfD } = ROOM;
 const clamp = THREE.MathUtils.clamp;
 const ease = (t) => t * t * (3 - 2 * t);
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -74,11 +74,11 @@ export function createTaiwanScene(canvas) {
     machine = next;
     if (cabinet) { scene.remove(cabinet.group, shop.group); shop.dispose(); cabinet.dispose(); }
     cabinet = createCabinet(machine, { pics });
-    shop = createShop(cabinet, machine, claw.stillLife(machine.railY));
+    claw.setMachine(machine, cabinet.skin.accent);
+    shop = createShop(cabinet, machine, claw.stillLife(machine));
     if (ready) shop.stock();
     scene.add(cabinet.group, shop.group);
     scene.background.set(cabinet.skin.sky);
-    claw.setAccent(cabinet.skin.accent);
     claw.reset();
     cabinet.setStick(...stick);
     cabinet.setPressed(pressed);
@@ -91,8 +91,8 @@ export function createTaiwanScene(canvas) {
   // --- plush --------------------------------------------------------------------
   const toys = new Map();
   let frameNo = 0;
-  // some of them come in a clear bag; decided by id so it never changes while playing
-  const bagged = (id) => { let h = 7; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) % 997; return h % 4 === 0; };
+  // some of them come in a clear bag, most of the giants do; decided by id so it never changes while playing
+  const bagged = (id, of4) => { let h = 7; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) % 997; return h % 4 < of4; };
 
   // The pile throws its shadow from coarse copies, one draw per species, instead of from the fine meshes
   const ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthFunc: THREE.NeverDepth });
@@ -121,7 +121,7 @@ export function createTaiwanScene(canvas) {
       const key = `${prize.id}|${prize.spec.key}`;
       let toy = toys.get(key);
       if (!toy) {
-        toy = { mesh: makePlush(prize.spec, { bag: bagged(prize.id) }), seen: 0 };
+        toy = { mesh: makePlush(prize.spec, { bag: bagged(prize.id, prize.spec.scale ? 3 : 1) }), seen: 0 };
         toys.set(key, toy);
         scene.add(toy.mesh);
       }
@@ -184,14 +184,14 @@ export function createTaiwanScene(canvas) {
     const box = (z, y) => [[-w, y, z], [w, y, z]];
     place(probe, 0);
     probe.updateMatrixWorld();
-    cam.frames.front = fit([...box(d, machine.railY - 0.05), ...box(d, -0.02)], box(d + 0.04, cabinet.top + 0.02));
+    cam.frames.front = fit([...box(d, machine.railY - 0.05), ...box(d, -0.02), [0, machine.railY + 0.015, 0], [0, machine.railY + 0.015, -0.2]], box(d + 0.04, cabinet.top + 0.02));
     place(probe, 1);
-    cam.frames.side = fit([[w, machine.railY - 0.03, -d], [w, machine.railY - 0.03, d], [w, -0.03, -d], [w, -0.03, d + 0.02]], [[w, cabinet.top + 0.02, d], [w, cabinet.top + 0.02, -d]]);
+    cam.frames.side = fit([[w, machine.railY - 0.03, -d], [w, machine.railY - 0.03, d], [0, machine.railY + 0.015, 0], [w, -0.03, -d], [w, -0.03, d + 0.02]], [[w, cabinet.top + 0.02, d], [w, cabinet.top + 0.02, -d]]);
   }
 
   function clawPoints() {
     const p = lastClaw.head.position, out = [];
-    const under = 0.0;
+    const under = 0.0, { chute } = roomOf(machine);
     for (const dx of [-0.13, 0.13]) for (const dz of [-0.13, 0.13]) {
       out.push([p.x + dx, p.y + 0.09, p.z + dz], [lastClaw.cart.x + dx, under, lastClaw.cart.z + dz]);
     }
@@ -332,7 +332,7 @@ export function createTaiwanScene(canvas) {
     mesh.position.copy(c.center).multiplyScalar(-1);
     plinth.add(mesh);
     // long toys are turned toward the camera, so they need less room than their full length
-    const far = (c.radius * (FACING[spec.key] ? 0.9 : 1.04)) / Math.sin(THREE.MathUtils.degToRad(11));
+    const far = (c.radius * (FACING[spec.of ?? spec.key] ? 0.9 : 1.04)) / Math.sin(THREE.MathUtils.degToRad(11));
     lens.position.set(0, far * 0.2, far * 0.98);
     lens.lookAt(0, 0, 0);
   }
@@ -361,7 +361,7 @@ export function createTaiwanScene(canvas) {
     let url = thumbs.get(spec.key);
     if (!url) {
       const c = sheet(192);
-      portrait(spec, FACING[spec.key] ?? 0, c, 192);
+      portrait(spec, FACING[spec.of ?? spec.key] ?? 0, c, 192);
       url = c.toDataURL('image/png');
       thumbs.set(spec.key, url);
       if (ready) render();
@@ -377,7 +377,7 @@ export function createTaiwanScene(canvas) {
     c.className = 'tw-showcase';
     Object.assign(c.style, { display: 'block', width: '100%', height: '100%', objectFit: 'contain', pointerEvents: 'none' });
     element.appendChild(c);
-    show = { spec, element, canvas: c, turn: FACING[spec.key] ?? 0, time: 0, px: 0 };
+    show = { spec, element, canvas: c, turn: FACING[spec.of ?? spec.key] ?? 0, time: 0, px: 0 };
   }
   function clearShowcase() {
     show?.canvas.remove();
@@ -389,7 +389,7 @@ export function createTaiwanScene(canvas) {
     const px = Math.round(clamp(Math.min(show.element.clientWidth || 160, show.element.clientHeight || 160), 40, 420) * ratio);
     if (px !== show.px) { show.canvas.width = show.canvas.height = px; show.px = px; }
     // sways from side to side with the face to the player, or turns right round
-    const home = FACING[show.spec.key] ?? 0;
+    const home = FACING[show.spec.of ?? show.spec.key] ?? 0;
     portrait(show.spec, calm?.matches ? home : home + show.time * 1.1, show.canvas, px);
   }
 
@@ -402,7 +402,7 @@ export function createTaiwanScene(canvas) {
     }
     // the toys also star in the artwork printed on the machines
     const next = {};
-    for (const spec of Object.values(PRIZES)) { next[spec.key] = sheet(320); portrait(spec, FACING[spec.key] ?? 0, next[spec.key], 320); }
+    for (const spec of ON_FLOOR) { next[spec.key] = sheet(320); portrait(spec, FACING[spec.of ?? spec.key] ?? 0, next[spec.key], 320); }
     pics = next;
     ready = true;
     setMachine(machine);

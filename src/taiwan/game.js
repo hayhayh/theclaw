@@ -1,9 +1,10 @@
 // Rules of a play in Taiwan mode, without any drawing: paying, the timer, the guarantee, and what a play did.
-import { PLAY_COST, PLAY_SECONDS, MACHINES, getMachine, PRIZES } from './config.js';
+import { PLAY_COST, PLAY_SECONDS, EVERY_MACHINE, getMachine, PRIZES } from './config.js';
 
 export const SAVE_KEY = 'taiwan-mode-v1';
-export const RESTOCK_BELOW = 10; // staff refill the machine when it gets this empty
+export const restockBelow = (machine) => machine.restock ?? 10; // staff refill the machine when it gets this empty
 
+const LAYOUT = 2; // piles saved with an older chute or wall would sit inside the new one, so they are poured again
 export const COIN_PLAYS = 5; // one coin buys this many plays, as on the Japanese machines
 
 const count = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -11,11 +12,11 @@ const count = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 export function loadSave(storage) {
   let raw = null;
   try { raw = JSON.parse(storage?.getItem(SAVE_KEY) ?? 'null'); } catch { /* damaged save: start again */ }
-  const save = { machine: getMachine(raw?.machine).id, spent: count(raw?.spent), wins: count(raw?.wins), credit: Math.min(99, count(raw?.credit)), sinceWin: {}, shelf: {}, piles: {} };
-  for (const m of MACHINES) {
+  const save = { layout: LAYOUT, machine: getMachine(raw?.machine).id, spent: count(raw?.spent), wins: count(raw?.wins), credit: Math.min(99, count(raw?.credit)), sinceWin: {}, shelf: {}, piles: {} };
+  for (const m of EVERY_MACHINE) {
     save.sinceWin[m.id] = Math.min(m.ceiling, count(raw?.sinceWin?.[m.id]));
     const pile = raw?.piles?.[m.id];
-    if (Array.isArray(pile) && pile.length >= RESTOCK_BELOW && pile.length <= 40
+    if (raw?.layout === LAYOUT && Array.isArray(pile) && pile.length >= restockBelow(m) && pile.length <= 40
       && pile.every((p) => Array.isArray(p) && p.length === 8 && PRIZES[p[0]] && p.slice(1).every(Number.isFinite))) save.piles[m.id] = pile;
   }
   for (const key of Object.keys(PRIZES)) save.shelf[key] = count(raw?.shelf?.[key]);
