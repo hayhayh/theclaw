@@ -1,5 +1,5 @@
 // Rules of a play in Taiwan mode, without any drawing: paying, the timer, the guarantee, and what a play did.
-import { PLAY_COST, PLAY_SECONDS, EVERY_MACHINE, getMachine, PRIZES } from './config.js';
+import { PLAY_COST, PLAY_SECONDS, MACHINES, getMachine, PRIZES, roomOf } from './config.js';
 
 export const SAVE_KEY = 'taiwan-mode-v1';
 export const restockBelow = (machine) => machine.restock ?? 10; // staff refill the machine when it gets this empty
@@ -13,8 +13,10 @@ export function loadSave(storage) {
   let raw = null;
   try { raw = JSON.parse(storage?.getItem(SAVE_KEY) ?? 'null'); } catch { /* damaged save: start again */ }
   const save = { layout: LAYOUT, machine: getMachine(raw?.machine).id, spent: count(raw?.spent), wins: count(raw?.wins), credit: Math.min(99, count(raw?.credit)), sinceWin: {}, shelf: {}, piles: {} };
-  for (const m of EVERY_MACHINE) {
-    save.sinceWin[m.id] = Math.min(m.ceiling, count(raw?.sinceWin?.[m.id]));
+  for (const m of MACHINES) {
+    const paid = raw?.sinceWin?.[m.id] ?? (m === MACHINES[0] ? raw?.sinceWin?.nightmarket : 0); // money put into the mixed machine these replaced
+    const reached = m.id === 'big' && !(raw?.layout >= LAYOUT) && paid >= 290; // full grip came at NT$290 there before, and it stays earned
+    save.sinceWin[m.id] = reached ? m.ceiling : Math.min(m.ceiling, count(paid));
     const pile = raw?.piles?.[m.id];
     if (raw?.layout === LAYOUT && Array.isArray(pile) && pile.length >= restockBelow(m) && pile.length <= 40
       && pile.every((p) => Array.isArray(p) && p.length === 8 && PRIZES[p[0]] && p.slice(1).every(Number.isFinite))) save.piles[m.id] = pile;
@@ -32,6 +34,11 @@ export function createGame({ storage = null } = {}) {
 
   const store = () => { try { storage?.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* private mode */ } };
   const machine = () => getMachine(save.machine);
+  // How far a prize is from the edge of the chute, seen from above
+  const toChute = ({ body: { position: { x, z } } }) => {
+    const { chute } = roomOf(machine());
+    return Math.hypot(Math.max(chute.minX - x, 0, x - chute.maxX), Math.max(chute.minZ - z, 0, z - chute.maxZ));
+  };
 
   return {
     save, machine, store,
@@ -66,7 +73,7 @@ export function createGame({ storage = null } = {}) {
       timeLeft = Math.max(0, timeLeft - dt);
       return timeLeft === 0;
     },
-    dropped(prizes) { before = new Map(prizes.map((p) => [p.id, { x: p.body.position.x, y: p.body.position.y, top: p.body.position.y }])); },
+    dropped(prizes) { before = new Map(prizes.map((p) => [p.id, { gap: toChute(p), y: p.body.position.y, top: p.body.position.y }])); },
     watch(prizes) { if (before) for (const p of prizes) { const b = before.get(p.id); if (b) b.top = Math.max(b.top, p.body.position.y); } },
     win(prize) {
       save.wins += 1;
@@ -82,7 +89,7 @@ export function createGame({ storage = null } = {}) {
         const b = before.get(p.id);
         if (!b || p.won) continue;
         const rise = b.top - b.y;
-        if (rise > 0.05 && (!best || rise > best.rise)) best = { spec: p.spec, rise, cm: Math.round((p.body.position.x - b.x) * 100) };
+        if (rise > 0.05 && (!best || rise > best.rise)) best = { spec: p.spec, rise, cm: Math.round((toChute(p) - b.gap) * 100) };
       }
       playing = false;
       before = null;

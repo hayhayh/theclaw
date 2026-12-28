@@ -16,25 +16,42 @@ export const openingTop = (machine) => machine.railY + 0.075;
 export const SIGN_H = 0.27;
 
 export const SKINS = {
-  nightmarket: {
-    frame: '#ffc61a', frameDark: '#f2a100', accent: '#d8232a', plate: '#ffc107', felt: '#b8242e', pit: '#c06a10',
+  bao: {
+    look: 'market', frame: '#ffc61a', frameDark: '#f2a100', accent: '#d8232a', plate: '#ffc107', felt: '#b8242e', pit: '#c06a10',
     foil: '#e4e6ea', foilTint: '#ffe9ef', foilGain: 0.34, foilWarm: 0, strip: ['#ff4033', '#52e06a'], knob: '#ffd21f', button: '#ff5a1f', bulb: '#ffe7a0',
     wall: '#f2efe7', wallLow: '#e8b23a', floor: '#f1f0ec', grout: '#cfccc4', sky: '#ffffff', tube: '#ffffff', lift: 1,
   },
-  neon: {
-    frame: '#f7f5fa', frameDark: '#ff6fb0', accent: '#ff3d93', plate: '#ffd9ea', felt: '#dc5c99', pit: '#a04f94',
+  cat: {
+    look: 'neon', frame: '#f7f5fa', frameDark: '#ff6fb0', accent: '#ff3d93', plate: '#ffd9ea', felt: '#dc5c99', pit: '#a04f94',
     foil: '#e9e6f6', foilTint: '#dff6ff', foilGain: 0.6, foilWarm: 0, strip: ['#ff58b0', '#58e6ff'], knob: '#ff3d93', button: '#45d6f5', bulb: '#ff9fd2',
     wall: '#ddd6ee', wallLow: '#8f7fd0', floor: '#e6e4ef', grout: '#c4bfd8', sky: '#f3eaff', tube: '#ff8fd0', lift: 0.95,
   },
   big: {
-    frame: '#ffd43a', frameDark: '#f0b400', accent: '#d9452a', plate: '#ffe27a', felt: '#4f9a86', pit: '#8a6a2a',
+    look: 'big', frame: '#ffd43a', frameDark: '#f0b400', accent: '#d9452a', plate: '#ffe27a', felt: '#4f9a86', pit: '#8a6a2a',
     foil: '#cfe3da', foilTint: '#eafff6', foilGain: 0.14, foilWarm: 0, strip: ['#ffffff', '#ffb347'], knob: '#e8372c', button: '#e8372c', bulb: '#fff0b8',
     wall: '#eef2f3', wallLow: '#7fb6d8', floor: '#eef0ee', grout: '#c9cecd', sky: '#f4fbff', tube: '#ffffff', lift: 1,
   },
-  king: {
-    frame: '#a8141c', frameDark: '#7c0c13', accent: '#a8141c', plate: '#d9a23a', felt: '#a82428', pit: '#8f3a1a',
+  shark: {
+    look: 'king', frame: '#a8141c', frameDark: '#7c0c13', accent: '#a8141c', plate: '#d9a23a', felt: '#a82428', pit: '#8f3a1a',
     foil: '#f0cd80', foilTint: '#ffdf98', foilGain: 0.2, foilWarm: 0.75, strip: ['#ffce5a', '#ffce5a'], knob: '#f2c14e', button: '#e8b23a', bulb: '#ffd98a',
     wall: '#e9dcc6', wallLow: '#8d1a1e', floor: '#e9e4da', grout: '#c3b9a8', sky: '#fff2dc', tube: '#fff1cf', lift: 0.95,
+  },
+  boba: {
+    look: 'market', rays: ['#f3dcb4', '#c98f55', '#ecc994', '#a9683a'], ink: ['#3d2114', '#7a4526'],
+    frame: '#e9cfa4', frameDark: '#c79a63', accent: '#7a4526', plate: '#f0d9b0', felt: '#8a5a3a', pit: '#6e4528',
+    foil: '#e6e2da', foilTint: '#fff3df', foilGain: 0.3, foilWarm: 0.2, strip: ['#ffffff', '#ffc98a'], knob: '#7a4526', button: '#d8602a', bulb: '#ffe7c0',
+    wall: '#f1ebe0', wallLow: '#c9a077', floor: '#f0ece4', grout: '#cfc6b8', sky: '#fffaf0', tube: '#ffffff', lift: 1,
+  },
+  seal: {
+    look: 'cloud', frame: '#2f8fd0', frameDark: '#1d6ca6', accent: '#1d6ca6', plate: '#dff0fb', felt: '#3f7fb0', pit: '#3a6a94',
+    foil: '#e8eef4', foilTint: '#e6f5ff', foilGain: 0.36, foilWarm: 0.1, strip: ['#ffffff', '#ffd84a'], knob: '#ffd21f', button: '#e8372c', bulb: '#fff0b8',
+    wall: '#eef2f3', wallLow: '#7fb6d8', floor: '#eef0ee', grout: '#c9cecd', sky: '#f4fbff', tube: '#ffffff', lift: 1,
+  },
+  pineapple: {
+    look: 'market', rays: ['#bfe07a', '#5fae4a', '#a6d264', '#2f8a45'], ink: ['#14452a', '#1f7a3f'],
+    frame: '#3f9a4d', frameDark: '#2a7438', accent: '#1f7a3f', plate: '#d9efb0', felt: '#3f7a48', pit: '#4a6a2a',
+    foil: '#e4ebe2', foilTint: '#f0ffe6', foilGain: 0.3, foilWarm: 0.1, strip: ['#ffffff', '#ffe14a'], knob: '#ffd21f', button: '#e8372c', bulb: '#fff0b8',
+    wall: '#eef1e8', wallLow: '#8fbf7a', floor: '#eff0ea', grout: '#c9ccc0', sky: '#fbfff4', tube: '#ffffff', lift: 1,
   },
 };
 
@@ -116,8 +133,8 @@ const streaks = () => texture(paper(256, 256, (c) => {
 }));
 
 export function createCabinet(machine, { pics = {}, reflections } = {}) {
-  const skin = SKINS[machine.id] ?? SKINS.nightmarket;
-  const id = SKINS[machine.id] ? machine.id : 'nightmarket';
+  const skin = SKINS[machine.id] ?? SKINS.bao;
+  const { look } = skin;
   const H = openingTop(machine);
   const { chute } = roomOf(machine);
   const TOP = H + SIGN_H;
@@ -161,7 +178,7 @@ export function createCabinet(machine, { pics = {}, reflections } = {}) {
     // LED strips down the front posts
     for (const sx of [-1, 1]) {
       const n = 26;
-      for (let i = 0; i < n; i++) put('glow', skin.strip[i % 2], new THREE.PlaneGeometry(0.011, id === 'neon' ? H / n : 0.012), [sx * PX, (H * (i + 0.5)) / n, FACE + 0.0015]);
+      for (let i = 0; i < n; i++) put('glow', skin.strip[i % 2], new THREE.PlaneGeometry(0.011, look === 'neon' ? H / n : 0.012), [sx * PX, (H * (i + 0.5)) / n, FACE + 0.0015]);
     }
     // fluorescent tubes inside, above the opening
     for (const z of [-0.2, 0.2]) put('glow', '#ffffff', new THREE.CylinderGeometry(0.012, 0.012, 0.62, 6), [0, H + 0.012, z], [0, 0, Math.PI / 2]);
@@ -174,7 +191,7 @@ export function createCabinet(machine, { pics = {}, reflections } = {}) {
     put('metal', '#c9ced2', new THREE.CylinderGeometry(0.012, 0.012, 0.012, 10), [box.x + 0.2, box.top - 0.2, box.front + 0.004], [Math.PI / 2, 0, 0]);
 
     // bed frame and pit
-    const edge = id === 'king' ? '#f0c04e' : id === 'neon' ? '#ffffff' : '#ffd52e';
+    const edge = look === 'king' ? '#f0c04e' : look === 'neon' ? '#ffffff' : '#ffd52e';
     put('paint', edge, new THREE.BoxGeometry(0.013, 0.006, hd), [chute.maxX, 0.003, hz]);
     put('paint', edge, new THREE.BoxGeometry(hw, 0.006, 0.013), [hx, 0.003, chute.minZ]);
 
@@ -185,7 +202,7 @@ export function createCabinet(machine, { pics = {}, reflections } = {}) {
       bar(color, sign.w + 0.012, t, 0.03, 0, sign.y + sign.h / 2, z, 0.006, 3, bin);
       for (const s of [-1, 1]) bar(color, t, sign.h, 0.03, s * (sign.w / 2), sign.y, z, 0.006, 3, bin);
     };
-    if (id === 'nightmarket') {
+    if (look === 'market') {
       rim(skin.accent, 0.022, sign.z);
       // round crest above the sign, like a sunburst
       const crest = new THREE.CylinderGeometry(0.2, 0.2, 0.03, 28, 1, false, Math.PI / 2, Math.PI);
@@ -199,13 +216,19 @@ export function createCabinet(machine, { pics = {}, reflections } = {}) {
         g.computeVertexNormals();
         put('paint', i % 2 ? '#fff3b8' : '#f4720b', g);
       }
-    } else if (id === 'big') {
+    } else if (look === 'big') {
       rim('#ffd43a', 0.024, sign.z);
       // a pair of bear ears peeping over the sign
       for (const s of [-1, 1]) for (const [r, color, dz] of [[0.105, '#c98a4b', -0.012], [0.062, '#f3d7ac', -0.002]]) {
         put('paint', color, new THREE.CylinderGeometry(r, r, 0.03, lo ? 16 : 30), [s * sign.w * 0.36, TOP + 0.022, sign.z + dz], [Math.PI / 2, 0, 0]);
       }
-    } else if (id === 'neon') {
+    } else if (look === 'cloud') {
+      rim('#ffffff', 0.024, sign.z);
+      // a bank of clouds along the top of the sign
+      [0.05, 0.075, 0.095, 0.07, 0.1, 0.07, 0.095, 0.075, 0.05].forEach((r, i) => {
+        put('paint', '#ffffff', new THREE.CylinderGeometry(r, r, 0.03, lo ? 14 : 28), [(i - 4) * sign.w * 0.112, TOP - 0.03, sign.z - 0.012 - (i % 2) * 0.004], [Math.PI / 2, 0, 0]);
+      });
+    } else if (look === 'neon') {
       rim('#ff7dbd', 0.02, sign.z);
       for (const [dy, color] of [[0.02, '#ff58b0'], [0.038, '#58e6ff']]) {
         put('glow', color, new THREE.CylinderGeometry(0.0055, 0.0055, sign.w - 0.06, 6), [0, TOP + dy, FACE - 0.02], [0, 0, Math.PI / 2]);
@@ -249,9 +272,9 @@ export function createCabinet(machine, { pics = {}, reflections } = {}) {
   const paint = keep(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.18 }));
   const metal = keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.92 }));
   const glow = keep(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
-  const signMat = keep(new THREE.MeshBasicMaterial({ map: tex(signArt[id](machine, pics)), toneMapped: false }));
-  const frontMat = keep(new THREE.MeshStandardMaterial({ map: tex(bodyArt(id, pics, false)), roughness: 0.38 }));
-  const sideMat = keep(new THREE.MeshStandardMaterial({ map: tex(bodyArt(id, pics, true)), roughness: 0.38 }));
+  const signMat = keep(new THREE.MeshBasicMaterial({ map: tex(signArt[look](machine, pics, skin)), toneMapped: false }));
+  const frontMat = keep(new THREE.MeshStandardMaterial({ map: tex(bodyArt(machine, skin, pics, false)), roughness: 0.38 }));
+  const sideMat = keep(new THREE.MeshStandardMaterial({ map: tex(bodyArt(machine, skin, pics, true)), roughness: 0.38 }));
   const foil = keep(foilMaterial(skin));
   const felt = keep(feltMaterial(skin.felt));
   own.push(felt.map);
@@ -399,7 +422,7 @@ export function createCabinet(machine, { pics = {}, reflections } = {}) {
 
   // marquee bulbs round the sign
   const spots = [];
-  const nx = id === 'king' ? 0 : 15;
+  const nx = look === 'king' ? 0 : 15;
   for (let i = 0; i < nx; i++) spots.push([-sign.w / 2 + 0.02 + ((sign.w - 0.04) * i) / (nx - 1), sign.y + sign.h / 2]);
   for (let i = 1; i < 5 && nx; i++) spots.push([sign.w / 2, sign.y + sign.h / 2 - (sign.h * i) / 5]);
   for (let i = nx - 1; i >= 0; i--) spots.push([-sign.w / 2 + 0.02 + ((sign.w - 0.04) * i) / (nx - 1), sign.y - sign.h / 2]);
@@ -437,7 +460,7 @@ export function createCabinet(machine, { pics = {}, reflections } = {}) {
   group.add(extras);
 
   return {
-    group, skin, id, height: H, top: TOP, shell: list, update, setSpent,
+    group, skin, height: H, top: TOP, shell: list, update, setSpent,
     setStick(x, z) { lever.rotation.set(z * 0.42, 0, -x * 0.42); },
     setPressed(on) { button.position.y = box.top + (on ? -0.004 : 0.004); capMat.emissiveIntensity = on ? 0.9 : 0.35; },
     dispose() { for (const { geo, far } of list) { geo.dispose(); far?.dispose(); } for (const x of own) x.dispose(); },

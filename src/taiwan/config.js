@@ -32,7 +32,7 @@ const makeClaw = ({ k, mass, armMass, attachY, headRadius, headHalf, pinRadius, 
 });
 export const CLAWS = {
   short: makeClaw({ k: 0.86, mass: 1, armMass: 0.05, attachY: 0.055, headRadius: 0.032, headHalf: 0.035, pinRadius: 0.028, pinY: -0.028, force: 1 }),
-  long: makeClaw({ k: 1.4, mass: 1.7, armMass: 0.1, attachY: 0.082, headRadius: 0.034, headHalf: 0.062, pinRadius: 0.032, pinY: -0.056, force: 4.2, steady: 4, open: 0.4 }),
+  long: makeClaw({ k: 1.4, mass: 1.7, armMass: 0.1, attachY: 0.082, headRadius: 0.034, headHalf: 0.062, pinRadius: 0.032, pinY: -0.056, force: 4.2, steady: 4, open: 0.3 }),
 };
 export const clawOf = (machine) => CLAWS[machine.claw] ?? CLAWS.short;
 export const roomOf = (machine) => ({ ...ROOM, ...machine.room });
@@ -68,11 +68,11 @@ PRIZES.teddy = { ...PRIZES.bear, id: 'tw-teddy', name: 'Teddy Bear', zh: '泰迪
 // The big ones are the same characters, sewn larger. `of` says whose pattern they use, `scale` how much larger.
 const big = (of, scale, mass, name, zh, rarity) => ({ ...PRIZES[of], id: `tw-big-${of}`, name, zh, rarity, mass, of, scale, size: PRIZES[of].size * scale });
 Object.assign(PRIZES, {
-  bigTeddy: big('teddy', 1.3, 0.36, 'Giant Teddy', '巨無霸泰迪熊', 'Super Rare'),
+  bigTeddy: big('teddy', 1.3, 0.25, 'Giant Teddy', '巨無霸泰迪熊', 'Super Rare'),
   bigBao: big('bao', 1.4, 0.28, 'Giant Dumpling', '巨無霸小籠包', 'Rare'),
   bigBoba: big('boba', 1.7, 0.33, 'Giant Bubble Tea', '巨無霸珍奶', 'Rare'),
   bigSeal: big('seal', 1.45, 0.36, 'Giant Seal', '巨無霸海豹', 'Super Rare'),
-  bigBear: big('bear', 1.3, 0.38, 'Giant Black Bear', '巨無霸黑熊', 'Ultra Rare'),
+  bigBear: big('bear', 1.3, 0.27, 'Giant Black Bear', '巨無霸黑熊', 'Ultra Rare'),
 });
 for (const [key, p] of Object.entries(PRIZES)) p.key = key;
 
@@ -91,7 +91,7 @@ for (const [key, p] of Object.entries(PRIZES)) p.key = key;
 // One small plush each, on the same frame, claw and rhythm
 const small = (id, name, zh, hard, stock) => ({ id, name, zh, railY: 0.8, carriage: 0.36, drop: 0.64, rise: 0.6, maxSwing: 0.75, step: { h: 0.1, z: -0.12 }, ...hard, stock });
 
-export const EVERY_MACHINE = [
+export const MACHINES = [
   small('bao', 'Dumpling House', '小籠包專賣', { throwTilt: 0.5, wall: 0.12, ceiling: 120 }, { bao: 34 }),
   small('boba', 'Bubble Tea Bar', '珍奶夾夾樂', { throwTilt: 0.53, wall: 0.14, ceiling: 150 }, { boba: 34 }),
   small('cat', 'Long Cat Alley', '長條貓巷', { throwTilt: 0.56, wall: 0.155, ceiling: 190 }, { cat: 26 }),
@@ -100,21 +100,17 @@ export const EVERY_MACHINE = [
   small('pineapple', 'Lucky Pineapple', '旺旺鳳梨王', { throwTilt: 0.66, wall: 0.2, ceiling: 290 }, { pineapple: 32 }),
   { id: 'big', name: 'Big Plush', zh: '大型娃娃台',
     claw: 'long', room: { chute: { minX: -0.39, maxX: -0.05, minZ: -0.01, maxZ: 0.36, wall: 0.012, pit: 0.42 }, home: { x: -0.2, z: 0.175 }, reach: { minX: -0.2, maxX: 0.24, minZ: -0.21, maxZ: 0.21 } },
-    railY: 0.95, carriage: 0.36, drop: 0.5, rise: 0.56, maxSwing: 0.7, throwTilt: 0.7, wall: 0.36, ceiling: 390, restock: 4,
+    railY: 1.05, carriage: 0.36, drop: 0.5, rise: 1, maxSwing: 0.7, throwTilt: 0.7, wall: 0.3, ceiling: 390, restock: 4,
     // seated shoulder to shoulder in one layer: [x, z] of each seat, the back row first
     seats: [[-0.25, -0.25], [0, -0.25], [0.25, -0.25], [0.07, -0.025], [0.275, -0.025], [0.07, 0.2], [0.275, 0.2]],
     stock: { bigTeddy: 5, bigBear: 2 } },
-  { id: 'neon', parked: true, name: '24h Neon', zh: '霓虹無人店',
-    railY: 0.92, carriage: 0.36, drop: 0.46, rise: 0.68, maxSwing: 0.68, throwTilt: 0.42, wall: 0.085, ceiling: 290,
-    stock: { bao: 5, boba: 4, seal: 5, shark: 4, cat: 4, magpie: 3 } },
-  { id: 'king', parked: true, name: 'King of Throws', zh: '內丟王',
-    railY: 0.96, carriage: 0.4, drop: 0.56, rise: 0.7, maxSwing: 0.6, throwTilt: 0.55, wall: 0.1, ceiling: 390,
-    stock: { shark: 5, cat: 4, magpie: 5, bear: 5, seal: 4 } },
 ];
 
-// Parked machines are finished but not on the floor: too much like Night Market
-export const MACHINES = EVERY_MACHINE.filter((m) => !m.parked);
 /** Toys that can be won from the machines on the floor. */
 export const ON_FLOOR = Object.values(PRIZES).filter((p) => MACHINES.some((m) => m.stock[p.key]));
+
+const RARITY = ['Common', 'Rare', 'Super Rare', 'Ultra Rare'];
+/** The rarest thing a machine holds, which is also how hard it is. */
+export const rarityOf = (machine) => RARITY.findLast((r) => Object.keys(machine.stock).some((k) => PRIZES[k].rarity === r));
 
 export const getMachine = (id) => MACHINES.find((m) => m.id === id) ?? MACHINES[0];

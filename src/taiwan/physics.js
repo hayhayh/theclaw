@@ -17,7 +17,7 @@ const WINCH_ACCEL = 5;
 export const SWING = { drag: 0.6, rub: 4, reach: 0.08, stop: 1.6 }; // 1/s, how fast the swing dies down; Ns/m of the cap rubbing on the carriage while the cable is shorter than reach (m); Nm of the plate when the claw leans too far
 export const FEED = { slack: 0.05, dig: 0.05 }; // seconds of slack cable that stop the drop, and the extra cable let out so the claw digs in
 export const GRIP = { close: 1.2, rise: 0.09, full: 1.6, spread: 1.6, stop: 12, steady: 0.35, arm: 3.5, snap: 12, ease: 2.5 }; // Nm per arm, arm speed in rad/s
-export const PLATE = { rate: 24, max: 8, torque: 6, release: 1, grip: 1.2, beyond: 0.6, longest: 0.45 }; // 1/s, rad/s and Nm of the knock, the part of the tilt at which the arms let go, Nm per arm until then
+export const PLATE = { rate: 24, max: 8, torque: 1.5, release: 1, grip: 1.2, beyond: 0.6, longest: 0.45 }; // 1/s, rad/s and Nm of the knock, the part of the tilt at which the arms let go, Nm per arm until then
 const UP = new CANNON.Vec3(0, 1, 0);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const toward = (v, target, step) => (v < target ? Math.min(target, v + step) : Math.max(target, v - step));

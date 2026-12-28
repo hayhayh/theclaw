@@ -44,7 +44,7 @@ function poolTexture() {
   }));
 }
 
-function wallArt(skin, id) {
+function wallArt(skin) {
   return texture(paper(1024, 512, (c, w, h) => {
     c.fillStyle = skin.wall; c.fillRect(0, 0, w, h);
     c.fillStyle = skin.wallLow; c.fillRect(0, h * 0.7, w, h * 0.3);
@@ -59,7 +59,7 @@ function wallArt(skin, id) {
       c.font = `700 ${pw * 0.17}px ${FONT}`; c.fillText(small, 0, ph / 2 - pw * 0.16);
       c.restore();
     };
-    const bright = id === 'neon' ? '#ff3d93' : '#d8232a', other = id === 'king' ? '#1c1212' : id === 'neon' ? '#4a2ba0' : '#f4b400';
+    const bright = skin.accent, other = skin.look === 'king' ? '#1c1212' : skin.look === 'neon' ? '#4a2ba0' : '#f4b400';
     poster(120, 180, 110, 250, bright, '#ffffff', '出貨', '天天補貨');
     poster(300, 190, 110, 230, '#ffffff', bright, '保夾', '親民價');
     poster(500, 170, 110, 250, other, '#ffffff', '爽夾', '歡迎挑戰', 0.02);
@@ -69,7 +69,7 @@ function wallArt(skin, id) {
 }
 
 export function createShop(cabinet, machine, still) {
-  const { skin, id } = cabinet;
+  const { skin } = cabinet;
   const group = new THREE.Group();
   const own = [];
   const keep = (x) => { own.push(x); return x; };
@@ -82,7 +82,7 @@ export function createShop(cabinet, machine, still) {
     keep(new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.32 })));
 
   const tall = CEILING - FLOOR_Y, y = (CEILING + FLOOR_Y) / 2;
-  const wallMat = keep(new THREE.MeshStandardMaterial({ map: keep(wallArt(skin, id)), roughness: 0.85 }));
+  const wallMat = keep(new THREE.MeshStandardMaterial({ map: keep(wallArt(skin)), roughness: 0.85 }));
   mesh(merge([
     xform(new THREE.PlaneGeometry(X1 - X0, tall), [(X0 + X1) / 2, y, Z0]),
     xform(new THREE.PlaneGeometry(Z1 - Z0, tall), [X0, y, (Z0 + Z1) / 2], [0, Math.PI / 2, 0]),

@@ -1,5 +1,5 @@
 // Taiwan mode: a swinging claw over a pile of small plush. Its own page, so nothing here touches the Japanese machines.
-import { MACHINES, ON_FLOOR, PRIZES, PLAY_COST, PLAY_SECONDS } from './src/taiwan/config.js';
+import { MACHINES, ON_FLOOR, PRIZES, PLAY_COST, PLAY_SECONDS, rarityOf } from './src/taiwan/config.js';
 import { createTaiwanPhysics, PHASE } from './src/taiwan/physics.js';
 import { createTaiwanScene } from './src/taiwan/scene.js';
 import { createGame, describe, COIN_PLAYS, restockBelow } from './src/taiwan/game.js';
@@ -49,9 +49,9 @@ function useMachine(id, { fresh = false } = {}) {
   $('zh').textContent = machine.zh;
   $('name').textContent = machine.name;
   const i = MACHINES.indexOf(machine);
+  $('rarity').textContent = `${i + 1}/${MACHINES.length} ${rarityOf(machine)}`;
   $('prev').disabled = i === 0;
   $('next').disabled = i === MACHINES.length - 1;
-  $('tip').textContent = machine.tip;
   refresh();
 }
 
@@ -156,7 +156,7 @@ function showWin() {
   $('win-note').textContent = `${spec.zh} - ${spec.rarity}${extra ? `, and ${extra} more` : ''}`;
   openSheet('win');
   refresh();
-  scene.celebrate(spec.rarity === 'Super Rare' ? 3 : spec.rarity === 'Rare' ? 2 : 1);
+  scene.celebrate({ Common: 1, Rare: 2 }[spec.rarity] ?? 3);
   audio.playWinJingle();
 }
 
@@ -178,7 +178,7 @@ function hideToast() { $('toast').hidden = true; toastTimer = 0; }
 function refresh() {
   const busy = physics.isBusy() || filling || bankedWins.length > 0;
   const left = game.left();
-  $('meter-text').textContent = left ? `${money(left)} to full grip` : 'Full grip until you win';
+  $('meter-text').textContent = left ? `${money(left)} to full grip` : 'Full grip now';
   $('credit').textContent = game.save.credit;
   $('coin').classList.toggle('wanted', !game.save.credit && !game.playing && !busy);
   $('meter-fill').style.width = `${100 * (1 - left / game.machine().ceiling)}%`;

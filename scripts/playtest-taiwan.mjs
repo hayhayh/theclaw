@@ -110,7 +110,9 @@ async function run(name, base, browser) {
   check(`${name} a prize in the chute opens the win card`, await page.getByTestId('tw-win').isVisible(), await text('tw-win-name'));
   await shot('win');
   await page.getByTestId('tw-win-next').click(); await settled(); await adv(0.5);
-  check(`${name} the win card leads to the next machine`, await text('tw-name') === 'Big Plush', await text('tw-name'));
+  check(`${name} the win card leads to the next machine`, await text('tw-name') === 'Bubble Tea Bar', await text('tw-name'));
+  await page.evaluate(() => window.__TAIWAN__.useMachine('big')); await settled(); await adv(0.5);
+  check(`${name} the machine bar says how rare it is`, await text('tw-rarity') === '7/7 Ultra Rare', await text('tw-rarity'));
   await shot('big');
   await page.evaluate(() => { const T = window.__TAIWAN__; T.insertCoin(); T.setStick(1, -0.3); }); await adv(0.6);
   await page.evaluate(() => window.__TAIWAN__.setStick(-1, 0)); await adv(0.3);
