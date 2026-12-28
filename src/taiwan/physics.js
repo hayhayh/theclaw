@@ -2,7 +2,7 @@
 // At the top a tilted plate knocks it away from the chute just as it lets go, which is how these machines throw prizes back.
 import * as CANNON from 'cannon-es';
 import { installCoulombFriction, installSphereBoxContact } from '../coulombSolver.js';
-import { PRIZES, clawOf, roomOf } from './config.js';
+import { PRIZES, clawOf, roomOf, THROW_WAY } from './config.js';
 
 export const STEP = 1 / 240;
 export const PHASE = Object.freeze({ AIM: 'AIM', DROP: 'DROP', CLOSE: 'CLOSE', RISE: 'RISE', THROW: 'THROW', HOME: 'HOME', OPEN: 'OPEN' });
@@ -16,8 +16,8 @@ const CARRIAGE_ACCEL = 8;
 const WINCH_ACCEL = 5;
 export const SWING = { drag: 0.6, rub: 4, reach: 0.08, stop: 1.6 }; // 1/s, how fast the swing dies down; Ns/m of the cap rubbing on the carriage while the cable is shorter than reach (m); Nm of the plate when the claw leans too far
 export const FEED = { slack: 0.05, dig: 0.05 }; // seconds of slack cable that stop the drop, and the extra cable let out so the claw digs in
-export const GRIP = { close: 1.2, rise: 0.09, full: 1.6, spread: 1.6, stop: 12, steady: 0.35, arm: 3.5, snap: 12 }; // Nm per arm, arm speed in rad/s
-export const PLATE = { rate: 24, max: 14, torque: 6, release: 0.6, grip: 0.6 }; // 1/s, rad/s and Nm of the knock, the part of the tilt at which the arms let go, Nm per arm until then
+export const GRIP = { close: 1.2, rise: 0.09, full: 1.6, spread: 1.6, stop: 12, steady: 0.35, arm: 3.5, snap: 12, ease: 2.5 }; // Nm per arm, arm speed in rad/s
+export const PLATE = { rate: 24, max: 8, torque: 6, release: 1, grip: 1.2, beyond: 0.6, longest: 0.45 }; // 1/s, rad/s and Nm of the knock, the part of the tilt at which the arms let go, Nm per arm until then
 const UP = new CANNON.Vec3(0, 1, 0);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const toward = (v, target, step) => (v < target ? Math.min(target, v + step) : Math.max(target, v - step));
@@ -119,6 +119,16 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
     }
     const keys = Object.entries(machine.stock).flatMap(([k, n]) => Array(n).fill(k));
     for (let i = keys.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [keys[i], keys[j]] = [keys[j], keys[i]]; }
+    if (machine.seats) {
+      const q = new CANNON.Quaternion();
+      machine.seats.forEach(([x, z], i) => {
+        q.setFromAxisAngle(UP, (rng() - 0.5) * 0.12);
+        const spec = PRIZES[keys[i]], foot = Math.min(...spec.spheres.map(({ r, p }) => p[1] - r)) - spec.com[1];
+        addPrize(keys[i], x, 0.004 - foot * spec.size, z, [q.x, q.y, q.z, q.w]);
+      });
+      for (let i = 0; i < 4 / STEP && (i < 0.5 / STEP || prizes.some((p) => p.body.sleepState !== CANNON.Body.SLEEPING)); i++) world.step(STEP);
+      return;
+    }
     const tall = Math.max(1, ...keys.map((k) => PRIZES[k].scale ?? 1)), layer = tall > 1 ? 2 : 4, edge = chute.maxX + (tall > 1 ? 0.13 : 0.06), rear = chute.minZ - (tall > 1 ? 0.13 : 0.12);
     keys.forEach((key, i) => {
       const back = i % 4 === 3;
@@ -290,7 +300,9 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
     q.vmult(UP, axis);
     const lean = Math.acos(clamp(axis.y, -1, 1));
     if (phase === PHASE.THROW && !fullGrip) {
-      wantUp.set(-Math.sin(machine.throwTilt), Math.cos(machine.throwTilt), 0);
+      // pushing on past the point of release, so the claw is still speeding along when it lets go
+      const lean = closing ? Math.min(1.35, machine.throwTilt + PLATE.beyond) : machine.throwTilt, tilt = Math.sin(lean);
+      wantUp.set(-tilt * THROW_WAY.x, Math.cos(lean), -tilt * THROW_WAY.z);
       axis.cross(wantUp, torque);
       const f = Math.min(PLATE.rate, PLATE.max / (torque.length() || 1));
       drivePlate(torque.x * f, torque.z * f, PLATE.torque * coil);
@@ -298,17 +310,22 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
       axis.cross(UP, torque);
       torque.scale((12 * (lean - machine.maxSwing)) / (torque.length() || 1), torque);
       drivePlate(torque.x, torque.z, SWING.stop * coil);
-    } else drivePlate(0, 0, tension < 3 * heft ? GRIP.steady * coil : 0); // standing on the pile it does not simply topple
+    } else if (fullGrip && (phase === PHASE.HOME || phase === PHASE.OPEN)) {
+      axis.cross(UP, torque); // carried up against the plate, so it does not sway over the chute
+      torque.scale(8, torque);
+      drivePlate(torque.x, torque.z, SWING.stop * coil);
+    } else drivePlate(0, 0, tension < 3 * heft ? GRIP.steady * coil * CLAW.steady : 0); // standing on the pile it does not simply topple
   }
 
   function driveArms() {
+    const snap = fullGrip && phase === PHASE.OPEN && !shakes ? GRIP.ease : GRIP.snap; // a guaranteed prize is let down, not flung over the wall
     for (const arm of arms) {
       const angle = armAngle(arm);
       const target = closing ? CLAW.closed : CLAW.open;
       const gap = target - angle;
       // Metal stops: an arm cannot be bent past fully open or fully closed
       const past = angle > CLAW.open + 0.03 ? angle - CLAW.open : angle < CLAW.closed - 0.03 ? angle - CLAW.closed : 0;
-      arm.hinge.setMotorSpeed(past ? clamp(past * 60, -12, 12) : clamp(-gap * 40, closing ? -GRIP.arm : -GRIP.snap, closing ? GRIP.arm : GRIP.snap));
+      arm.hinge.setMotorSpeed(past ? clamp(past * 60, -12, 12) : clamp(-gap * 40, closing ? -GRIP.arm : -snap, closing ? GRIP.arm : snap));
       arm.hinge.setMotorMaxForce((past ? GRIP.stop : closing ? power : GRIP.spread) * coil * STEP); // the solver takes an impulse per step
     }
   }
@@ -332,7 +349,7 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
       if (!fullGrip && closing) {
         power = PLATE.grip;
         head.quaternion.vmult(UP, axis);
-        if (-axis.x > Math.sin(machine.throwTilt) * PLATE.release || phaseTime > 0.3) { closing = false; onEvent('letgo'); }
+        if (-(axis.x * THROW_WAY.x + axis.z * THROW_WAY.z) > Math.sin(machine.throwTilt) * PLATE.release || phaseTime > PLATE.longest) { closing = false; onEvent('letgo'); }
       }
       if (phaseTime > (fullGrip ? 0.35 : 0.8)) setPhase(PHASE.HOME);
     } else if (phase === PHASE.HOME) {
