@@ -13,13 +13,14 @@ export const ROOM = {
 
 // Claws in metres. An arm hangs from its pin at the origin: +x outward, -y down.
 // Small plush are played with a short claw, big plush with a long heavy one on a stronger coil, as in the arcades.
-const makeClaw = ({ k, mass, armMass, attachY, headRadius, headHalf, pinRadius, pinY, force, cord = 1, knock = 1, letgo = 1, steady = 1, open = 0.42 }) => ({
+const makeClaw = ({ k, mass, armMass, attachY, headRadius, headHalf, pinRadius, pinY, force, cord = 1, knock = 1, letgo = 1, fling = letgo, steady = 1, open = 0.42 }) => ({
   k, mass, armMass,
   attachY,             // where the cable is tied, above the centre of the head
   headRadius, headHalf, pinRadius, pinY,
   cord,                // how stiff its coiled cord is against turning
   knock,               // how much harder the plate must push to throw its weight
   letgo,               // the part of the tilt at which its arms open: a slow heavy claw must let go early, or the prize leaves on the swing back
+  fling,               // the same when a good swing sends it the other way, toward the chute
   steady,              // how well it stands up on the plush it lands on, for its height
   force,               // how much stronger the coil is than the small claw's
   yaws: [-0.75 * Math.PI, -Math.PI / 12, (7 * Math.PI) / 12], // one arm toward the chute corner, so the gap between the others lies along the throw
@@ -35,7 +36,7 @@ const makeClaw = ({ k, mass, armMass, attachY, headRadius, headHalf, pinRadius, 
 });
 export const CLAWS = {
   short: makeClaw({ k: 0.86, mass: 1, armMass: 0.05, attachY: 0.055, headRadius: 0.032, headHalf: 0.035, pinRadius: 0.028, pinY: -0.028, force: 1 }),
-  long: makeClaw({ k: 1.83, mass: 1.7, armMass: 0.1, attachY: 0.107, headRadius: 0.0445, headHalf: 0.081, pinRadius: 0.042, pinY: -0.073, force: 5.5, cord: 40, knock: 2, letgo: 0.3, steady: 4 }),
+  long: makeClaw({ k: 1.83, mass: 1.7, armMass: 0.1, attachY: 0.107, headRadius: 0.0445, headHalf: 0.081, pinRadius: 0.042, pinY: -0.073, force: 5.5, cord: 40, knock: 2, letgo: 0.1, fling: 0.3, steady: 4 }),
 };
 export const clawOf = (machine) => CLAWS[machine.claw] ?? CLAWS.short;
 export const roomOf = (machine) => ({ ...ROOM, ...machine.room });
@@ -112,17 +113,17 @@ const large = (id, name, zh, hard, seats, stock) => ({ id, name, zh, claw: 'long
 export const MACHINES = [
   small('bao', 'Dumpling House', '小籠包專賣', { throwTilt: 0.5, catch: 0.013, wall: 0.17, ceiling: 120 }, { bao: 26 }),
   small('boba', 'Bubble Tea Bar', '珍奶夾夾樂', { throwTilt: 0.51, catch: 0.013, wall: 0.172, ceiling: 150 }, { boba: 34 }),
-  small('cat', 'Long Cat Alley', '長條貓巷', { throwTilt: 0.56, catch: 0.025, wall: 0.178, ceiling: 190 }, { cat: 26 }),
+  small('cat', 'Long Cat Alley', '長條貓巷', { throwTilt: 0.56, catch: 0.03, wall: 0.178, ceiling: 190 }, { cat: 26 }),
   small('seal', 'Seal Bay', '海豹樂園', { throwTilt: 0.6, catch: 0.029, wall: 0.185, ceiling: 230 }, { seal: 26 }),
   small('shark', 'Shark King', '鯊魚王', { throwTilt: 0.63, catch: 0.033, wall: 0.2, ceiling: 260 }, { shark: 26 }),
   small('pineapple', 'Lucky Pineapple', '旺旺鳳梨王', { throwTilt: 0.66, catch: 0.027, wall: 0.21, ceiling: 290 }, { pineapple: 32 }),
-  large('cone', 'Giant Cones', '巨無霸三角錐', { throwTilt: 0.68, catch: 0.03, wall: 0.26, ceiling: 330 }, [
+  large('cone', 'Giant Cones', '巨無霸三角錐', { throwTilt: 0.68, catch: 0.035, wall: 0.26, ceiling: 330 }, [
     [-0.23, -0.18, 0.2, 0.2, 0.55, 0], [0.03, -0.22, -0.3, 0.2, 0.1, -0.1], [0.26, -0.21, 0.4, 0.2, -0.1, 0.15],
     [0.12, 0.02, 0.2, 0.2, 0, 0.6], [0.25, 0.22, -0.2, 0.2, 0, 0.4], [0.2, -0.1, 0.3, 0.42, 0.9, 0.5]], { bigCone: 6 }),
   large('puppy', 'Lazy Puppies', '趴趴狗樂園', { throwTilt: 0.69, catch: 0.045, wall: 0.3, ceiling: 360 }, [
     [-0.2, -0.2, 0.1, 0.12, 0, 0], [0.22, -0.23, 0.2, 0.12, 0, 0], [0.24, 0.02, 0.1, 0.12, 0, 0], [0.23, 0.24, -0.1, 0.12, 0, 0],
     [0.12, 0.1, -0.1, 0.32, 0, -0.3], [-0.06, -0.17, 1.2, 0.34, 0.3, 0], [0.26, -0.14, 0.4, 0.34, 0, 0]], { bigPuppy: 7 }),
-  large('big', 'Big Plush', '大型娃娃台', { throwTilt: 0.7, catch: 0.045, wall: 0.32, ceiling: 390 }, [
+  large('big', 'Big Plush', '大型娃娃台', { throwTilt: 0.7, catch: 0.037, wall: 0.32, ceiling: 390 }, [
     [-0.25, -0.19, 0.2, 0.2, 0.25, 0], [0.02, -0.24, -0.2, 0.2, 0.1, 0], [0.27, -0.22, -0.3, 0.2, 0, 0.1],
     [0.15, 0.02, 0.3, 0.2, 0, 0.3], [0.26, 0.23, -0.2, 0.2, 0, 0.15]], { bigTeddy: 3, bigBear: 2 }),
 ];

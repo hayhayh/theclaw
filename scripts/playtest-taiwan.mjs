@@ -109,7 +109,7 @@ async function run(name, base, browser) {
   for (let i = 0; i < 80 && await page.evaluate(() => window.__TAIWAN__.hint && window.__TAIWAN__.hint.stage !== 'show'); i++) await adv(1);
   await adv(1);
   check(`${name} then plays a move`, await page.evaluate(() => window.__TAIWAN__.hint?.stage === 'show') && /^[123]\. /.test(await text('tw-lesson-text')), await text('tw-lesson-text'));
-  await shot('hint-move');
+  await shot('hint-move'); for (let i = 0; i < 40 && !/^2/.test(await text('tw-lesson-text')); i++) await adv(0.2); await shot('hint-swing'); for (let i = 0; i < 40 && !/^3|throws|goes|No win/.test(await text('tw-lesson-text')); i++) await adv(0.2); await shot('hint-press');
   const clear = await page.evaluate(() => {
     const box = (id) => document.getElementById(id).getBoundingClientRect(), panel = box('tw-lesson'), stop = box('tw-lesson-stop'), words = document.getElementById('tw-lesson-text');
     const wide = innerWidth > innerHeight && innerHeight <= 560;
@@ -117,13 +117,24 @@ async function run(name, base, browser) {
       && (wide ? panel.left > innerWidth * 0.68 : panel.top >= box('tw-deck').top - 1) && words.offsetHeight <= panel.height && box('tw-inset').bottom <= (wide ? innerHeight : panel.top);
   });
   check(`${name} the hint text is off the picture and can be read`, clear);
-  for (let i = 0; i < 30 && await page.evaluate(() => Boolean(window.__TAIWAN__.hint)); i++) await adv(1);
+  const over = async () => { for (let i = 0; i < 40 && !await page.evaluate(() => window.__TAIWAN__.hint?.over); i++) await adv(1); return text('tw-lesson-text'); };
+  const said = await over();
+  await shot('hint-over');
+  await page.getByTestId('tw-lesson-again').click(); await adv(0.05);
+  const again = await page.evaluate(() => window.__TAIWAN__.hint?.stage === 'show' && !window.__TAIWAN__.hint.over) && !await page.getByTestId('tw-lesson-again').isVisible();
+  check(`${name} Replay shows the same hint again`, again && await over() === said, said);
+  await page.getByTestId('tw-lesson-stop').click(); await adv(0.05);
   check(`${name} and everything is back as it was`, await now() === before && !await page.getByTestId('tw-lesson').isVisible());
+  await page.getByTestId('tw-hint').click(); await adv(0.05);
+  check(`${name} Hint on the same pile needs no thinking`, await page.evaluate(() => window.__TAIWAN__.hint?.stage === 'show'));
+  await page.getByTestId('tw-lesson-stop').click(); await adv(0.05);
 
   // A prize over the chute falls, is counted and shown
   await page.evaluate(() => { const p = window.__TAIWAN__.physics.getPrizes()[0].body; p.wakeUp(); p.velocity.setZero(); p.position.set(-0.26, 0.3, 0.22); });
   for (let i = 0; i < 40 && await page.evaluate(() => window.__TAIWAN__.game.save.wins) === won; i++) await adv(0.1);
+  await page.getByTestId('tw-side').click();
   await page.evaluate(() => { window.__TAIWAN__.setStick(1, 0); window.__TAIWAN__.drop(); });
+  check(`${name} a drop is watched from the front`, await page.getByTestId('tw-front').getAttribute('aria-pressed') === 'true');
   check(`${name} nothing can be paid or switched while a win is on its way`, await page.evaluate(() => !window.__TAIWAN__.game.playing) && await page.getByTestId('tw-next').isDisabled());
   await page.evaluate(() => window.__TAIWAN__.setStick(0, 0));
   await adv(1.5);

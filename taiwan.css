@@ -40,7 +40,8 @@ h2, p, ol { margin: 0; }
 .lesson i { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgb(255 255 255 / 0.2); }
 .lesson i[hidden] { display: none; }
 .lesson em { display: block; height: 100%; width: 0; background: var(--led); }
-.lesson button { flex: none; min-width: 48px; height: 40px; text-decoration: underline; text-underline-offset: 3px; }
+.lesson button[hidden] { display: none; }
+.lesson button { flex: none; min-width: 48px; white-space: nowrap; height: 40px; text-decoration: underline; text-underline-offset: 3px; }
 body[data-lesson] .controls { pointer-events: none; }
 body[data-lesson] .drop.pressed { filter: none; transform: translateY(5px); box-shadow: 0 1px 0 var(--red-lo), 0 0 0 9px var(--ink); }
 

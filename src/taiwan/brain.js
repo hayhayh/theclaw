@@ -20,6 +20,13 @@ export const steady = () => 0.5; // no error at all
 export const seeded = (s) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
 const mix = (r, size) => (r() - 0.5) * 2 * size;
 
+// Where the claw has to stop, told from the front: to the side of its plush, nearer the glass or further back
+export function whereTo({ x, z, t }, near = 0.015) {
+  const side = x < t.x - near ? 'left of' : x > t.x + near ? 'right of' : '', deep = z > t.z + near ? 'in front of' : z < t.z - near ? 'behind' : '';
+  if (!side && !deep) return 'Stop right above the marked plush.';
+  return `Stop just ${[side && deep ? side.replace(' of', '') : side, deep].filter(Boolean).join(' and ')} the marked plush.`;
+}
+
 export function finish(steps) { for (;;) { const { done, value } = steps.next(); if (done) return value; } }
 
 export function createBrain({ machine, rng = Math.random }) {

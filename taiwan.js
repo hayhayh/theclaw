@@ -1,11 +1,12 @@
 // Taiwan mode: a swinging claw over a pile of small plush. Its own page, so nothing here touches the Japanese machines.
-import { MACHINES, ON_FLOOR, PRIZES, PLAY_COST, PLAY_SECONDS, rarityOf } from './src/taiwan/config.js';
+import { MACHINES, ON_FLOOR, PRIZES, PLAY_COST, PLAY_SECONDS, THROW_WAY, rarityOf } from './src/taiwan/config.js';
 import { createTaiwanPhysics, PHASE, STEP } from './src/taiwan/physics.js';
 import { createTaiwanScene } from './src/taiwan/scene.js';
 import { createGame, describe, COIN_PLAYS, restockBelow } from './src/taiwan/game.js';
-import { createBrain } from './src/taiwan/brain.js';
+import { createBrain, whereTo } from './src/taiwan/brain.js';
 import { createReplayRecorder } from './src/replay.js';
 import { createReplayVideo } from './src/replayVideo.js';
+import { createZoomGestures } from './src/zoomGestures.js';
 import { STATES } from './src/config.js';
 import { createAudioEngine } from './src/audio.js';
 
@@ -120,6 +121,7 @@ function drop() {
   game.dropped(physics.getPrizes());
   audio.playButtonClick();
   scene.setPressed(true);
+  setView('front'); // as in Japan mode: the grab is watched from the front, close up
   scene.setCloseUp(true);
   refresh();
 }
@@ -155,9 +157,9 @@ function endPlay() {
   refresh();
 }
 
+// Staff only come when the machine is nearly empty. The rest of the time every plush stays where the player left it
 function callStaff() {
   if (physics.getPrizes().filter((p) => !p.won).length < restockBelow(game.machine())) restock();
-  else if (physics.frontLow()) fill(() => toast('Staff moved some plush to the front.'), (ph) => ph.tidy());
 }
 
 function restock() {
@@ -254,23 +256,22 @@ byId('btn-replay-view').addEventListener('click', () => { setView(view === 'fron
 // Tries moves on hidden copies of the pile, plays the best one on a copy the player can watch, then shows their own pile again.
 // The real machine stands still meanwhile, so nothing is paid, won or moved.
 
-const LESSON = {
-  full: ['Stop right over it.', 'Now straight down.'],
-  thin: ['Stop over its edge, not its middle.', 'Straight down. It slips out before the throw.'],
-  tip: ['Stop just on its chute side.', 'Straight down, so one finger tips it over.'],
-  push: ['Stop on its far side.', 'Now straight down, to push it over the wall.'],
-  circle: ['Stop on its chute side, not over it.', 'Now! The claw swings out over it and pulls it back.'],
-  rock: ['Stop on its chute side, not over it.', 'Now! The claw swings out over it and pulls it back.'],
+const PRESS = {
+  full: 'Press Drop.',
+  thin: 'Press Drop. It slips out before the claw throws it away.',
+  tip: 'Press Drop. One finger tips the plush over.',
+  push: 'Press Drop. The claw pushes it over the wall.',
 };
-const SWUNG = { circle: 'Circle the stick, in time with the claw:', rock: 'Rock the stick left and right, in time with the claw:' };
+const SWUNG = { circle: 'Circle the stick to make the claw swing:', rock: 'Push the stick left and right to make the claw swing:' };
 const SLICE = 40; // ms of thinking per frame
 
-function say(text, { progress = null, button = 'Stop' } = {}) {
+function say(text, { progress = null, done = false } = {}) {
   if ($('lesson-text').textContent !== text) $('lesson-text').textContent = text;
   $('lesson').classList.toggle('is-thinking', progress !== null);
   $('lesson-bar').hidden = progress === null;
   if (progress !== null) $('lesson-fill').style.width = `${Math.round(progress * 100)}%`;
-  $('lesson-stop').textContent = button;
+  $('lesson-again').hidden = !done;
+  $('lesson-stop').textContent = done ? 'Your turn' : 'Stop';
 }
 
 function startHint() {
@@ -293,6 +294,7 @@ function endHint(text) {
   $('ball').style.transform = '';
   audio.stopMotor();
   scene.setStick(0, 0);
+  scene.mark(null);
   scene.setPressed(false);
   scene.setCloseUp(false);
   if (text) toast(text);
@@ -305,19 +307,44 @@ function* thinkHint(poses) {
   return found && { brain, ...found };
 }
 
-function showHint({ brain, move, n, won }) {
+let lastHint = null; // kept until the pile changes, so it can be watched again without thinking it all out anew
+const pileKey = () => JSON.stringify([game.machine().id, physics.getPrizes().filter((p) => !p.won).map(({ body: { position: p } }) => [p.x, p.y, p.z].map((v) => Math.round(v * 200)))]);
+
+function showHint(found) {
+  const { brain, move, n, won } = found;
+  hint.found = found;
   const { r, seed } = brain.take(n), real = physics.getPrizes().filter((p) => !p.won);
-  const copy = createTaiwanPhysics({ machine: game.machine(), rng: seed, onEvent, onWin: () => { hint.won = true; audio.playChuteThud(); } });
+  const copy = createTaiwanPhysics({ machine: game.machine(), rng: seed, onEvent: (what, ...rest) => {
+    onEvent(what, ...rest);
+    if (what === 'close') scene.mark(null);
+    if (what === 'top' && move.beat !== undefined) say(copy.getClaw().entry > game.machine().catch ? 'Because it was swinging, it throws toward the hole.' : 'This time it throws away from the hole.');
+  }, onWin: () => { hint.won = true; audio.playChuteThud(); } });
   copy.stock(hint.poses);
   copy.getPrizes().forEach((p, i) => { p.id = real[i].id; }); // so every plush keeps its looks
-  const [where, press] = LESSON[move.kind];
+  const far = ({ body: { position: p } }) => Math.hypot(p.x - move.t.x, p.y - move.t.y, p.z - move.t.z);
+  scene.mark(copy.getPrizes().reduce((a, b) => (far(b) < far(a) ? b : a)).id);
+  // which way the claw is swinging at the moment to press
+  const heading = () => {
+    const { head, cart } = copy.getClaw();
+    return (head.velocity.x - cart.vx) * THROW_WAY.x + (head.velocity.z - cart.vz) * THROW_WAY.z > 0 ? 'away from' : 'back toward';
+  };
   const tell = (what, x, z) => {
     if (what === 'stick') { scene.setStick(x, z); $('ball').style.transform = `translate(${x * 70}%, ${z * 70}%)`; }
-    else if (what === 'aim') say(`1. ${where}`);
+    else if (what === 'aim') say(`1. ${whereTo(move)}`);
     else if (what === 'swing') hint.swinging = 0;
-    else { hint.swinging = null; $('drop').classList.add('pressed'); scene.setPressed(true); scene.setCloseUp(true); say(`${move.beat === undefined ? 2 : 3}. ${press}`); }
+    else { hint.swinging = null; $('drop').classList.add('pressed'); scene.setPressed(true); scene.setCloseUp(true); say(move.beat === undefined ? `2. ${PRESS[move.kind]}` : `3. Press Drop as the claw swings ${heading()} the hole.`); }
   };
-  Object.assign(hint, { stage: 'show', copy, move, turn: brain.turn, sure: won, steps: brain.play(copy, move, r, { tell }), owed: 0, rest: 1.6, swinging: null });
+  Object.assign(hint, { stage: 'show', copy, move, turn: brain.turn, sure: won, steps: brain.play(copy, move, r, { tell }), owed: 0, over: false, won: false, swinging: null });
+}
+
+// The same move on the same pile once more. Nothing of the last showing may be left on the controls or in the scene
+function replayHint() {
+  if (!hint?.over) return;
+  $('drop').classList.remove('pressed');
+  scene.setPressed(false);
+  scene.setCloseUp(false);
+  scene.setStick(0, 0);
+  showHint(hint.found);
 }
 
 function advanceHint(dt) {
@@ -327,6 +354,7 @@ function advanceHint(dt) {
     do next = hint.steps.next(); while (!next.done && performance.now() < until);
     if (!next.done) return say('Trying moves on a copy of your pile...', { progress: hint.progress ?? 0 });
     if (!next.value) return endHint('Nothing within reach just now. Ask staff to refill it, in the menu.');
+    lastHint = { key: pileKey(), poses: hint.poses, found: next.value };
     return showHint(next.value);
   }
   hint.owed = Math.min(hint.owed + dt, 0.1);
@@ -336,8 +364,7 @@ function advanceHint(dt) {
     say(`2. ${SWUNG[hint.move.kind]} ${Math.floor(hint.swinging / hint.turn) + 1}`);
   }
   if (!hint.over) return;
-  if (hint.rest === 1.6) say(hint.won ? 'In it goes. Your turn next.' : 'It will not win this time, but it brings a plush closer.');
-  if ((hint.rest -= dt) <= 0) endHint('Your turn. Every plush is back where it was.');
+  say(hint.won ? 'In it goes. Now you try.' : 'No win this time, but it gets closer.', { done: true });
 }
 
 // --- interface -------------------------------------------------------------
@@ -478,28 +505,12 @@ function showZoom() {
   $('zoom-out').disabled = z <= 1;
   $('zoom-in').disabled = z >= scene.maxZoom - 0.001;
 }
-$('zoom-in').addEventListener('click', () => { scene.stepZoom(1); showZoom(); });
-$('zoom-out').addEventListener('click', () => { scene.stepZoom(-1); showZoom(); });
-$('zoom').addEventListener('click', () => { scene.setZoom(1); showZoom(); });
-$('canvas').addEventListener('wheel', (e) => { e.preventDefault(); scene.setZoom(scene.getZoom() * Math.exp(-e.deltaY * 0.002)); showZoom(); }, { passive: false });
-
-// Two fingers on the machine
-const fingers = new Map();
-let pinch = null;
-const spread = () => { const [a, b] = [...fingers.values()]; return Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)); };
-$('canvas').addEventListener('pointerdown', (e) => {
-  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  $('canvas').setPointerCapture(e.pointerId);
-  pinch = fingers.size === 2 ? { from: spread(), zoom: scene.getZoom() } : null;
-});
-$('canvas').addEventListener('pointermove', (e) => {
-  if (!fingers.has(e.pointerId)) return;
-  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (pinch) { scene.setZoom((pinch.zoom * spread()) / pinch.from); showZoom(); }
-});
-for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-  $('canvas').addEventListener(type, (e) => { fingers.delete(e.pointerId); pinch = null; });
-}
+const stepZoom = (by) => { scene.stepZoom(by); showZoom(); };
+const setZoom = (level) => { scene.setZoom(level); showZoom(); };
+$('zoom-in').addEventListener('click', () => stepZoom(1));
+$('zoom-out').addEventListener('click', () => stepZoom(-1));
+$('zoom').addEventListener('click', () => setZoom(1));
+const zoomGestures = createZoomGestures($('canvas'), { get: () => scene.getZoom(), set: setZoom, step: stepZoom, locked: () => Boolean(player) });
 
 // --- joystick --------------------------------------------------------------
 
@@ -560,7 +571,8 @@ window.addEventListener('keydown', (e) => {
   if (player) { if (e.code === 'Escape') endReplay(); return; }
   if (ARROWS[e.code]) { e.preventDefault(); if (!e.repeat) { keys.add(e.code); keyStick(); } }
   else if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) drop(); }
-  else if (e.code === 'Escape') endHint();
+  else if (zoomGestures.key(e)) return;
+  else if (e.code === 'Escape') { if (hint) endHint(); else setZoom(1); }
   else if (e.code === 'KeyH' && !e.repeat) startHint();
   else if (e.code === 'KeyC' && !e.repeat) insertCoin();
   else if (e.code === 'KeyV' && !e.repeat) setView(view === 'front' ? 'side' : 'front');
@@ -577,7 +589,8 @@ $('drop').addEventListener('pointerdown', (e) => { e.preventDefault(); drop(); }
 $('drop').addEventListener('click', (e) => { if (e.detail === 0) drop(); }); // keyboard and screen readers
 
 $('hint').addEventListener('click', startHint);
-$('lesson-stop').addEventListener('click', () => endHint());
+$('lesson-stop').addEventListener('click', () => endHint(hint?.over ? 'Every plush is back where it was.' : undefined));
+$('lesson-again').addEventListener('click', replayHint);
 $('front').addEventListener('click', () => setView('front'));
 $('side').addEventListener('click', () => setView('side'));
 $('prev').addEventListener('click', () => useMachine(MACHINES[MACHINES.indexOf(game.machine()) - 1].id));
@@ -615,7 +628,10 @@ document.addEventListener('visibilitychange', () => { last = 0; if (document.hid
 
 function advance(dt) {
   if (sheetOpen() || filling || player) return;
-  if (hint?.stage === 'wait' && staffWait <= 0) Object.assign(hint, { stage: 'think', poses: physics.exportPrizes() }, { steps: thinkHint(physics.exportPrizes()) });
+  if (hint?.stage === 'wait' && staffWait <= 0) {
+    if (lastHint?.key === pileKey()) { hint.poses = lastHint.poses; showHint(lastHint.found); }
+    else Object.assign(hint, { stage: 'think', poses: physics.exportPrizes() }, { steps: thinkHint(physics.exportPrizes()) });
+  }
   if (hint && hint.stage !== 'wait') { hideToast(); return advanceHint(dt); }
   const wasBusy = physics.isBusy();
   if (game.countDown(dt)) drop();

@@ -44,7 +44,8 @@
           "./src/taiwan/plush.js": "./src/taiwan/plush.js?v=2.0.47",
           "./src/taiwan/scene.js": "./src/taiwan/scene.js?v=2.0.47",
           "./src/taiwan/shop.js": "./src/taiwan/shop.js?v=2.0.47",
-          "./src/ui.js": "./src/ui.js?v=2.0.47"
+          "./src/ui.js": "./src/ui.js?v=2.0.47",
+          "./src/zoomGestures.js": "./src/zoomGestures.js?v=2.0.47"
         }
       }
     </script>
@@ -94,6 +95,7 @@
             </svg>
           <p id="tw-lesson-text" data-testid="tw-lesson-text" role="status" aria-live="polite"></p>
           <i id="tw-lesson-bar"><em id="tw-lesson-fill"></em></i>
+          <button id="tw-lesson-again" data-testid="tw-lesson-again" type="button" hidden>Replay</button>
           <button id="tw-lesson-stop" data-testid="tw-lesson-stop" type="button">Stop</button>
         </div>
       </div>
@@ -134,12 +136,12 @@
         <h2 id="tw-help-title">These machines throw prizes back</h2>
         <ol>
           <li>Tap <b>the coin button</b>. Moving the stick starts a play.</li>
-          <li>Pick a plush near the chute. Stop the claw just on its <b>chute side</b>.</li>
-          <li><b>Circle or rock the stick</b> in time with the claw. On the beat the swing grows, off it the swing dies.</li>
-          <li>Press <b>Drop</b> once, on the same beat each time, so the claw swings out over the plush on its way down.</li>
+          <li>Pick a plush near the hole. Stop the claw <b>between the plush and the hole</b>.</li>
+          <li><b>Circle the stick</b>, or push it left and right, to make the claw swing. Keep in time with the claw and it swings wider.</li>
+          <li>Press <b>Drop</b> while it swings. A swinging claw throws the plush <b>toward the hole</b>.</li>
         </ol>
         <p>Stuck? The red <b>Hint</b> button plays a good move on your own pile, then puts every plush back for you to try it. It is free.</p>
-        <p>A plain straight grab gets thrown to the back. Later machines hold rarer plush behind higher walls. Big Plush needs the biggest swing of all.</p>
+        <p>If the claw is not swinging, it throws the plush away from the hole. Later machines hold rarer plush behind higher walls.</p>
         <button id="tw-help-ok" class="big" data-testid="tw-help-ok" type="button">Play</button>
       </div>
     </div>

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createGame, describe, COIN_PLAYS, loadSave, SAVE_KEY } from '../src/taiwan/game.js';
 import { MACHINES, PRIZES, PLAY_COST, PLAY_SECONDS, THROW_WAY, getMachine, rarityOf, roomOf } from '../src/taiwan/config.js';
 import { createTaiwanPhysics, PHASE, STEP } from '../src/taiwan/physics.js';
-import { createBrain, finish, steady } from '../src/taiwan/brain.js';
+import { createBrain, finish, steady, whereTo } from '../src/taiwan/brain.js';
 
 const memory = (value) => { const m = new Map(value ? [[SAVE_KEY, value]] : []); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; };
 const seeded = (s) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
@@ -199,7 +199,7 @@ test('a plush held to the top is thrown to the right and deeper, away from the c
 // Its cabinet is too tight to judge by where a bear ends up: it bounces off the glass and its neighbours.
 test('big plush leave the claw to the right and deeper too', () => {
   const machine = getMachine('big'), { chute } = roomOf(machine), rng = seeded(4), went = [];
-  for (let pile = 0; pile < 7; pile++) {
+  for (let pile = 0; pile < 9; pile++) {
     let after = -1;
     const ph = createTaiwanPhysics({ machine, rng, onEvent: (e) => { if (e === 'letgo') after = 0; } });
     ph.stock();
@@ -216,7 +216,7 @@ test('big plush leave the claw to the right and deeper too', () => {
       run(ph, 9, () => {
         if (after === 0) { held = ph.getPrizes().find((p) => p.body.position.y > 0.55); from = held?.body.position.clone(); }
         if (after >= 0) after += STEP;
-        if (held && after >= 0.3) { const d = held.body.position.vsub(from); went.push(d.x * THROW_WAY.x + d.z * THROW_WAY.z); held = null; }
+        if (held && after >= 0.4) { const d = held.body.position.vsub(from); went.push(d.x * THROW_WAY.x + d.z * THROW_WAY.z); held = null; }
         return ph.isBusy();
       });
     }
@@ -243,32 +243,14 @@ test('the cord keeps the claw from spinning while it carries a plush', () => {
   }
 });
 
-test('staff bring plush forward when the front runs low, and leave the rest alone', () => {
-  const wins = [];
-  const ph = createTaiwanPhysics({ machine: getMachine('cat'), rng: seeded(9), onWin: (p) => wins.push(p) });
-  ph.stock();
-  assert.equal(ph.frontLow(), false, 'a fresh machine is even');
-  const pile = ph.exportPrizes().filter(([, x, , z]) => !(x > -0.13 && z > 0.06)); // everything at the front is gone
-  const low = createTaiwanPhysics({ machine: getMachine('cat'), rng: seeded(9), onWin: (p) => wins.push(p) });
-  low.stock(pile);
-  assert.equal(low.frontLow(), true);
-  low.tidy();
-  assert.equal(low.frontLow(), false);
-  assert.ok(low.getPrizes().length >= pile.length - 1);
-  for (const p of low.getPrizes()) p.body.wakeUp();
-  run(low, 3);
-  assert.equal(wins.length, 0);
-});
-
-test('staff leave the claw hanging ready for the next play', () => {
+test('putting a pile back leaves the claw hanging ready for the next play', () => {
   for (const id of ['cat', 'big']) {
     const machine = getMachine(id), edge = roomOf(machine).chute.maxX;
     const full = createTaiwanPhysics({ machine, rng: seeded(9) });
     full.stock();
     const ph = createTaiwanPhysics({ machine, rng: seeded(9) });
-    ph.stock(full.exportPrizes().filter(([, x, , z]) => !(x > edge && z > 0.06)));
     const before = ph.getClaw().head.position.y;
-    ph.tidy();
+    ph.stock(full.exportPrizes().filter(([, x, , z]) => !(x > edge && z > 0.06)));
     const { head } = ph.getClaw();
     assert.ok(Math.abs(head.position.y - before) < 0.02, `${id} hangs at ${head.position.y}`);
     let low = head.position.y, high = head.position.y, bent = 0;
@@ -280,25 +262,6 @@ test('staff leave the claw hanging ready for the next play', () => {
     assert.ok(low < before - 0.15 && low > 0, `${id} came down to ${low}`);
     assert.ok(high < before + 0.1 && bent < 1.6, `${id} rose to ${high}, arms bent ${bent}`);
   }
-});
-
-test('staff never touch a plush that is about to drop, or one worked up behind the chute', () => {
-  const machine = getMachine('big'), { chute } = roomOf(machine), wins = [];
-  const ph = createTaiwanPhysics({ machine, rng: seeded(2), onWin: (p) => wins.push(p) });
-  const mid = (chute.minX + chute.maxX) / 2, deep = (chute.minZ + chute.maxZ) / 2;
-  ph.stock([['bigTeddy', mid, 0.31, -0.1, 0, 0, 0, 1], ['bigTeddy', 0.25, 0.13, -0.24, 0, 0, 0, 1]]);
-  const worked = ph.getPrizes()[0];
-  assert.equal(ph.frontLow(), true);
-  ph.tidy();
-  assert.ok(worked.body.position.x < chute.maxX && worked.body.position.z < chute.minZ, `moved to ${worked.body.position}`);
-  ph.stock(machine.seats.slice(0, 4).map(([x, z, turn]) => ['bigTeddy', x, 0.19, z, 0, Math.sin(turn / 2), 0, Math.cos(turn / 2)]));
-  assert.equal(ph.frontLow(), true, 'four left and none at the front');
-  ph.tidy();
-  assert.equal(ph.frontLow(), false);
-  ph.stock([['bigTeddy', mid, 0.3, deep, 0, 0, 0, 1], ['bigTeddy', 0.25, 0.13, -0.24, 0, 0, 0, 1]]);
-  assert.equal(ph.frontLow(), false, 'one is falling into the chute');
-  run(ph, 2);
-  assert.equal(wins.length, 1);
 });
 
 test('a big plush that lands across the chute sags in and counts as won', () => {
@@ -380,4 +343,12 @@ test('the move a hint shows plays out just as it did when it was tried', () => {
   });
   assert.ok(a.won > 0);
   assert.deepEqual(a, b);
+});
+
+test('a hint says where to stop in words that can be followed from the front', () => {
+  const t = { x: 0, z: 0 };
+  assert.equal(whereTo({ x: 0.004, z: 0, t }), 'Stop right above the marked plush.');
+  assert.equal(whereTo({ x: -0.05, z: 0, t }), 'Stop just left of the marked plush.');
+  assert.equal(whereTo({ x: 0, z: 0.05, t }), 'Stop just in front of the marked plush.');
+  assert.equal(whereTo({ x: -0.05, z: 0.05, t }), 'Stop just left and in front of the marked plush.');
 });

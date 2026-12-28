@@ -169,7 +169,7 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
     });
     for (let i = 0; i < 4 / STEP && (i < 1 / STEP || prizes.some((p) => p.body.sleepState !== CANNON.Body.SLEEPING)); i++) world.step(STEP);
     settle(prizes);
-    if (frontLow()) tidy();
+    level();
   }
 
   // Runs until the toys just put in lie still. The pile counts as settled once nothing falls or creeps for two rounds
@@ -204,30 +204,19 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
     p.body.velocity.setZero(); p.body.angularVelocity.setZero(); p.body.wakeUp();
   }
 
-  // Every throw goes to the back, so the front runs low. Staff then bring plush forward from the top of the heap,
-  // but never one from behind the chute, where the player may have worked it up against the wall.
+  // A poured pile can come out heaped at the back. Some of it is then brought forward, before anyone plays
   const inFront = (p) => p.body.position.x > chute.maxX && p.body.position.z > 0.06;
   const spare = (p) => p.body.position.x > chute.maxX && p.body.position.z < -0.05;
-  function frontLow() {
-    const left = prizes.filter((p) => !p.won), front = left.filter(inFront).length;
-    if (!left.some(spare) || left.some((p) => overEdge(p.body.position))) return false; // none to bring, or one is about to drop
-    return machine.seats ? front === 0 : front < 0.6 * left.filter((p) => p.body.position.x > chute.maxX && !inFront(p)).length;
-  }
+  const uneven = () => prizes.filter(inFront).length < 0.6 * prizes.filter((p) => p.body.position.x > chute.maxX && !inFront(p)).length;
   const atRest = () => prizes.every((p) => p.won || (p.body.velocity.length() < 0.04 && p.body.angularVelocity.length() < 0.5));
-  function tidy() {
-    clawAway(() => { for (let i = 0; i < 3 && frontLow(); i++) bringForward(i); });
-  }
-  function bringForward(round) {
-    const left = prizes.filter((p) => !p.won), front = left.filter(inFront).length;
-    const back = left.filter((p) => p.body.position.x > chute.maxX).length - front;
-    const n = machine.seats ? 1 : Math.ceil((0.9 * back - front) / 1.9);
-    const moved = left.filter(spare).sort((a, b) => b.body.position.y - a.body.position.y).slice(0, n);
-    const seats = machine.seats?.filter(([x, z]) => x > chute.maxX && z > 0.06);
-    moved.forEach((p, i) => {
-      if (seats) { const [x, z] = seats[(round + 1) % seats.length]; put(p, x, 0.2, z); p.body.quaternion.set(0, 0, 0, 1); } else put(p, chute.maxX + 0.16 + rng() * 0.16, 0.32 + i * 0.13, 0.1 + rng() * 0.17);
-    });
-    for (let i = 0; i < 1 / STEP; i++) world.step(STEP);
-    settle(moved);
+  function level() {
+    for (let round = 0; round < 3 && uneven(); round++) {
+      const front = prizes.filter(inFront).length, back = prizes.filter((p) => p.body.position.x > chute.maxX).length - front;
+      const moved = prizes.filter(spare).sort((a, b) => b.body.position.y - a.body.position.y).slice(0, Math.ceil((0.9 * back - front) / 1.9));
+      moved.forEach((p, i) => put(p, chute.maxX + 0.16 + rng() * 0.16, 0.32 + i * 0.13, 0.1 + rng() * 0.14));
+      for (let i = 0; i < 1 / STEP; i++) world.step(STEP);
+      settle(moved);
+    }
   }
   const inChute = ({ x, z }) => x < chute.maxX && z > chute.minZ;
   // A big plush is longer than the opening is wide. A real one is soft: once it comes to rest across the top it sags,
@@ -410,7 +399,7 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
     head.torque.y -= (CORD.turn * twist + CORD.drag * head.angularVelocity.y) * CLAW.cord;
     q.vmult(UP, axis);
     const lean = Math.acos(clamp(axis.y, -1, 1));
-    if (phase === PHASE.THROW && !fullGrip && !(thrownAt && machine.seats && time - thrownAt > 0.2)) { // the long claw then hangs free, so it does not pin a big plush to the glass
+    if (phase === PHASE.THROW && !fullGrip && !(thrownAt && machine.seats && time - thrownAt > 0.4)) { // the long claw then hangs free, so it does not pin a big plush to the glass
       // pushing on past the point of release, so the claw is still speeding along when it lets go
       const lean = closing ? Math.min(1.35, machine.throwTilt + PLATE.beyond) : machine.throwTilt, tilt = Math.sin(lean);
       wantUp.set(-tilt * throwWay.x, Math.cos(lean), -tilt * throwWay.z);
@@ -469,7 +458,7 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
       if (!fullGrip && closing) {
         power = PLATE.grip;
         head.quaternion.vmult(UP, axis);
-        if (-(axis.x * throwWay.x + axis.z * throwWay.z) > Math.sin(machine.throwTilt) * PLATE.release * CLAW.letgo || phaseTime > PLATE.longest) { closing = false; thrownAt = time; onEvent('letgo'); }
+        if (-(axis.x * throwWay.x + axis.z * throwWay.z) > Math.sin(machine.throwTilt) * PLATE.release * (throwWay === THROW_WAY ? CLAW.letgo : CLAW.fling) || phaseTime > PLATE.longest) { closing = false; thrownAt = time; onEvent('letgo'); }
       }
       // nor does it set off home with one still caught in its arms, to be given away over the chute
       if (phaseTime > (fullGrip ? 0.35 : 0.8) && (fullGrip || !machine.seats || phaseTime > 2.2 || !prizes.some(caught))) setPhase(PHASE.HOME);
@@ -519,7 +508,7 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
 
   resetClaw();
   return {
-    step, tick, stock, exportPrizes, resetClaw, frontLow, atRest, tidy,
+    step, tick, stock, exportPrizes, resetClaw, atRest,
     setStick(x, z) { const n = Math.hypot(x, z); const f = n > 1 ? 1 / n : 1; stick = { x: x * f, z: z * f }; },
     drop({ full = false } = {}) {
       if (phase !== PHASE.AIM) return false;

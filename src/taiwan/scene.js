@@ -114,8 +114,21 @@ export function createTaiwanScene(canvas) {
     for (const c of casters.values()) { c.visible = c.count > 0; c.instanceMatrix.needsUpdate = true; }
   }
 
+  // A red arrow over the plush a hint is going for, drawn over everything so that the pile cannot hide it
+  const arrow = new THREE.Group();
+  let marked = null;
+  for (const [color, grow, order] of [['#ffffff', 0.006, 20], ['#e2352b', 0, 21]]) {
+    const mat = new THREE.MeshBasicMaterial({ color, depthTest: false, depthWrite: false, toneMapped: false, transparent: true });
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.03 + grow * 1.8, 0.042 + grow * 3, 20), mat), shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.012 + grow, 0.012 + grow, 0.045 + grow, 16), mat);
+    tip.rotation.x = Math.PI; tip.position.y = 0.021; shaft.position.y = 0.062;
+    for (const part of [tip, shaft]) { part.renderOrder = order; arrow.add(part); }
+  }
+  arrow.visible = false;
+  scene.add(arrow);
+
   function sync(physics) {
     frameNo++;
+    arrow.visible = false;
     for (const prize of physics.getPrizes()) {
       const key = `${prize.id}|${prize.spec.key}`;
       let toy = toys.get(key);
@@ -127,6 +140,12 @@ export function createTaiwanScene(canvas) {
       toy.seen = frameNo;
       toy.mesh.position.copy(prize.body.position);
       toy.mesh.quaternion.copy(prize.body.quaternion);
+      if (prize.id === marked) {
+        prize.body.updateAABB();
+        arrow.position.copy(prize.body.position).setY(prize.body.aabb.upperBound.y + 0.02 + (calm?.matches ? 0 : 0.008 * Math.sin(frameNo / 12)));
+        arrow.scale.setScalar(prize.spec.scale ? 1.4 : 1);
+        arrow.visible = true;
+      }
     }
     castPile(physics.getPrizes());
     for (const [key, toy] of toys) if (toy.seen !== frameNo) { scene.remove(toy.mesh); toys.delete(key); }
@@ -481,6 +500,8 @@ export function createTaiwanScene(canvas) {
     mountShelf: shelf.mount, unmountShelf: shelf.unmount,
     prebuild, setMachine, sync, update, render, resize, celebrate, showcase, clearShowcase, thumbnail,
     setStick(x, z) { stick = [x, z]; cabinet.setStick(x, z); },
+    /** Puts the arrow over one plush, by its id, or takes it away. */
+    mark(id) { marked = id ?? null; },
     setPressed(on) { pressed = !!on; cabinet.setPressed(pressed); },
     setSpent(spent, ceiling = machine.ceiling) { money = [spent, ceiling]; cabinet.setSpent(spent, ceiling); },
     setView(next) { view = next === 'side' ? 'side' : 'front'; },

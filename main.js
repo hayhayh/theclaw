@@ -10,6 +10,7 @@ import { createUI, rankOf, rarityStars } from './src/ui.js';
 import { createReplayRecorder } from './src/replay.js';
 import { createHintSearch } from './src/hint.js';
 import { createReplayVideo } from './src/replayVideo.js';
+import { createZoomGestures } from './src/zoomGestures.js';
 
 const canvas = document.getElementById('game-canvas');
 const audio = createAudioEngine();
@@ -907,51 +908,16 @@ document.addEventListener('touchend', (e) => {
 }, { passive: false });
 
 // Mouse wheel zoom, two-finger pinch, and tap a plushie to look closer before a play
-let lastWheelAt = 0;
-canvas.addEventListener('wheel', (e) => {
-  e.preventDefault();
-  // one notch of a wheel, or one flick of a trackpad, is one step
-  if (activeReplayPlayer || !e.deltaY || e.timeStamp - lastWheelAt < 120) return;
-  lastWheelAt = e.timeStamp;
-  handleZoomStep(e.deltaY < 0 ? 1 : -1);
-}, { passive: false });
-
-// Only fingers on the canvas count, so one holding a play button is never part of a pinch
-const canvasTouches = new Map();
-let pinch = null;
-let pinched = false;
-const fingerSpread = () => {
-  const [a, b] = [...canvasTouches.values()];
-  return Math.hypot(a.x - b.x, a.y - b.y);
-};
-
-canvas.addEventListener('pointerdown', (e) => {
-  if (e.pointerType !== 'touch') return;
-  // a first finger means nothing else is down, whatever was missed
-  if (e.isPrimary) canvasTouches.clear();
-  if (canvasTouches.size === 0) pinched = false;
-  canvasTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (canvasTouches.size === 2 && !activeReplayPlayer) {
-    pinch = { spread: Math.max(20, fingerSpread()), level: scene.getZoomLevel() };
-    pinched = true;
-  }
+const zoomGestures = createZoomGestures(canvas, {
+  get: () => scene.getZoomLevel(),
+  set: (level) => ui.updateZoom(scene.setZoom(level)),
+  step: handleZoomStep,
+  locked: () => Boolean(activeReplayPlayer),
+  onTap: lookCloser,
 });
-canvas.addEventListener('pointermove', (e) => {
-  const touch = canvasTouches.get(e.pointerId);
-  if (!touch) return;
-  touch.x = e.clientX;
-  touch.y = e.clientY;
-  if (pinch && canvasTouches.size === 2) ui.updateZoom(scene.setZoom(pinch.level * (fingerSpread() / pinch.spread)));
-});
-for (const evt of ['pointerup', 'pointercancel']) {
-  canvas.addEventListener(evt, (e) => {
-    canvasTouches.delete(e.pointerId);
-    if (canvasTouches.size < 2) pinch = null;
-  });
-}
 
-canvas.addEventListener('click', (e) => {
-  if (pinched || sm.getState() !== STATES.IDLE || activeReplayPlayer) return;
+function lookCloser(e) {
+  if (sm.getState() !== STATES.IDLE || activeReplayPlayer) return;
   unlockAndStartAudio();
   const picked = scene.pickPrizeAtClientPoint(e.clientX, e.clientY, physics);
   ui.updateZoom(scene.getZoomLevel());
@@ -959,7 +925,7 @@ canvas.addEventListener('click', (e) => {
     audio.playCameraSwitch?.();
     ui.showToast(`Looking at ${picked.name}.`, 'info');
   }
-});
+}
 
 // Keyboard controls
 window.addEventListener('keydown', (e) => {
@@ -987,16 +953,7 @@ window.addEventListener('keydown', (e) => {
 
   if (isRangeInput) return;
 
-  if (!activeReplayPlayer) {
-    if (e.code === 'Equal' || e.code === 'NumpadAdd') {
-      handleZoomStep(1);
-      return;
-    }
-    if (e.code === 'Minus' || e.code === 'NumpadSubtract') {
-      handleZoomStep(-1);
-      return;
-    }
-  }
+  if (zoomGestures.key(e)) return;
 
   if (e.code === 'KeyD' || e.code === 'ArrowRight') {
     e.preventDefault();

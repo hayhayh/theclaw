@@ -35,7 +35,6 @@ while (Date.now() < until) {
     ph.resetClaw();
     finish(brain.play(ph, move, rng));
     out.plays++; out.wins += won - before; kind[0]++; kind[1] += won - before;
-    if (ph.frontLow()) ph.tidy();
   }
 }
 console.log(JSON.stringify(out));
