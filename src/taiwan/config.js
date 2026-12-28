@@ -92,7 +92,7 @@ for (const [key, p] of Object.entries(PRIZES)) p.key = key;
 const small = (id, name, zh, hard, stock) => ({ id, name, zh, railY: 0.8, carriage: 0.36, drop: 0.64, rise: 0.6, maxSwing: 0.75, step: { h: 0.1, z: -0.12 }, ...hard, stock });
 
 export const MACHINES = [
-  small('bao', 'Dumpling House', '小籠包專賣', { throwTilt: 0.5, wall: 0.12, ceiling: 120 }, { bao: 34 }),
+  small('bao', 'Dumpling House', '小籠包專賣', { throwTilt: 0.5, wall: 0.12, ceiling: 120 }, { bao: 26 }),
   small('boba', 'Bubble Tea Bar', '珍奶夾夾樂', { throwTilt: 0.53, wall: 0.14, ceiling: 150 }, { boba: 34 }),
   small('cat', 'Long Cat Alley', '長條貓巷', { throwTilt: 0.56, wall: 0.155, ceiling: 190 }, { cat: 26 }),
   small('seal', 'Seal Bay', '海豹樂園', { throwTilt: 0.6, wall: 0.17, ceiling: 230 }, { seal: 26 }),

@@ -140,8 +140,8 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
     // Whatever tumbled into the chute, or was squeezed out past the glass, goes back on the pile
     const lost = ({ x, y, z }) => y < 0.02 || y > machine.railY - 0.1 || Math.abs(x) > halfW || Math.abs(z) > halfD;
     for (let guard = 0; guard < 10; guard++) {
-      const fallen = prizes.filter((p) => lost(p.body.position) || inChute(p.body.position));
-      if (!fallen.length && (tall === 1 || prizes.every((p) => p.body.sleepState === CANNON.Body.SLEEPING))) break; // a giant still toppling could roll in and count as won
+      const fallen = prizes.filter((p) => lost(p.body.position) || overEdge(p.body.position));
+      if (!fallen.length && prizes.every((p) => p.body.sleepState === CANNON.Body.SLEEPING)) break; // one still creeping could roll in and count as won
       for (const p of fallen) {
         p.body.position.set(chute.maxX + 0.18 + rng() * 0.14, 0.42 * tall, -0.2 + rng() * (tall > 1 ? 0.2 : 0.4));
         p.body.velocity.setZero(); p.body.angularVelocity.setZero(); p.body.wakeUp();
@@ -150,12 +150,15 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
     }
     // One that will not stay put, or balances up where the claw hangs, is left out
     prizes = prizes.filter((p) => {
-      const at = p.body.position, keep = !lost(at) && !inChute(at) && at.y < machine.railY - 0.4;
+      const at = p.body.position, keep = !lost(at) && !overEdge(at) && at.y < machine.railY - 0.4;
       if (!keep) world.removeBody(p.body);
       return keep;
     });
+    for (const p of prizes) p.body.sleep(); // at rest until the claw or a neighbour touches it
   }
   const inChute = ({ x, z }) => x < chute.maxX && z > chute.minZ;
+  // Lying on top of the wall, ready to roll in
+  const overEdge = ({ x, y, z }) => inChute({ x: x - (y > machine.wall ? 0.03 : 0), z: z + (y > machine.wall ? 0.03 : 0) });
   const exportPrizes = () => prizes.filter((p) => !p.won && p.body.position.y > 0).map((p) => {
     const { position: a, quaternion: q } = p.body;
     return [p.spec.key, a.x, a.y, a.z, q.x, q.y, q.z, q.w].map((v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v));
