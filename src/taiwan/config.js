@@ -13,11 +13,13 @@ export const ROOM = {
 
 // Claws in metres. An arm hangs from its pin at the origin: +x outward, -y down.
 // Small plush are played with a short claw, big plush with a long heavy one on a stronger coil, as in the arcades.
-const makeClaw = ({ k, mass, armMass, attachY, headRadius, headHalf, pinRadius, pinY, force, cord = 1, steady = 1, open = 0.42 }) => ({
+const makeClaw = ({ k, mass, armMass, attachY, headRadius, headHalf, pinRadius, pinY, force, cord = 1, knock = 1, letgo = 1, steady = 1, open = 0.42 }) => ({
   k, mass, armMass,
   attachY,             // where the cable is tied, above the centre of the head
   headRadius, headHalf, pinRadius, pinY,
   cord,                // how stiff its coiled cord is against turning
+  knock,               // how much harder the plate must push to throw its weight
+  letgo,               // the part of the tilt at which its arms open: a slow heavy claw must let go early, or the prize leaves on the swing back
   steady,              // how well it stands up on the plush it lands on, for its height
   force,               // how much stronger the coil is than the small claw's
   yaws: [-0.75 * Math.PI, -Math.PI / 12, (7 * Math.PI) / 12], // one arm toward the chute corner, so the gap between the others lies along the throw
@@ -33,7 +35,7 @@ const makeClaw = ({ k, mass, armMass, attachY, headRadius, headHalf, pinRadius, 
 });
 export const CLAWS = {
   short: makeClaw({ k: 0.86, mass: 1, armMass: 0.05, attachY: 0.055, headRadius: 0.032, headHalf: 0.035, pinRadius: 0.028, pinY: -0.028, force: 1 }),
-  long: makeClaw({ k: 1.4, mass: 1.7, armMass: 0.1, attachY: 0.082, headRadius: 0.034, headHalf: 0.062, pinRadius: 0.032, pinY: -0.056, force: 4.2, cord: 14, steady: 4, open: 0.3 }),
+  long: makeClaw({ k: 1.83, mass: 1.7, armMass: 0.1, attachY: 0.107, headRadius: 0.0445, headHalf: 0.081, pinRadius: 0.042, pinY: -0.073, force: 5.5, cord: 40, knock: 2, letgo: 0.3, steady: 4, open: 0.2 }),
 };
 export const clawOf = (machine) => CLAWS[machine.claw] ?? CLAWS.short;
 export const roomOf = (machine) => ({ ...ROOM, ...machine.room });
@@ -69,11 +71,11 @@ PRIZES.teddy = { ...PRIZES.bear, id: 'tw-teddy', name: 'Teddy Bear', zh: '泰迪
 // The big ones are the same characters, sewn larger. `of` says whose pattern they use, `scale` how much larger.
 const big = (of, scale, mass, name, zh, rarity) => ({ ...PRIZES[of], id: `tw-big-${of}`, name, zh, rarity, mass, of, scale, size: PRIZES[of].size * scale });
 Object.assign(PRIZES, {
-  bigTeddy: big('teddy', 1.3, 0.25, 'Giant Teddy', '巨無霸泰迪熊', 'Super Rare'),
+  bigTeddy: big('teddy', 1.7, 0.25, 'Giant Teddy', '巨無霸泰迪熊', 'Super Rare'),
   bigBao: big('bao', 1.4, 0.28, 'Giant Dumpling', '巨無霸小籠包', 'Rare'),
   bigBoba: big('boba', 1.7, 0.33, 'Giant Bubble Tea', '巨無霸珍奶', 'Rare'),
   bigSeal: big('seal', 1.45, 0.36, 'Giant Seal', '巨無霸海豹', 'Super Rare'),
-  bigBear: big('bear', 1.3, 0.27, 'Giant Black Bear', '巨無霸黑熊', 'Ultra Rare'),
+  bigBear: big('bear', 1.7, 0.27, 'Giant Black Bear', '巨無霸黑熊', 'Ultra Rare'),
 });
 for (const [key, p] of Object.entries(PRIZES)) p.key = key;
 
@@ -100,11 +102,11 @@ export const MACHINES = [
   small('shark', 'Shark King', '鯊魚王', { throwTilt: 0.63, wall: 0.185, ceiling: 260 }, { shark: 26 }),
   small('pineapple', 'Lucky Pineapple', '旺旺鳳梨王', { throwTilt: 0.66, wall: 0.2, ceiling: 290 }, { pineapple: 32 }),
   { id: 'big', name: 'Big Plush', zh: '大型娃娃台',
-    claw: 'long', room: { chute: { minX: -0.39, maxX: -0.05, minZ: -0.01, maxZ: 0.36, wall: 0.012, pit: 0.42 }, home: { x: -0.2, z: 0.175 }, reach: { minX: -0.2, maxX: 0.24, minZ: -0.21, maxZ: 0.21 } },
-    railY: 1.05, carriage: 0.36, drop: 0.5, rise: 1, maxSwing: 0.7, throwTilt: 0.7, wall: 0.3, ceiling: 390, restock: 4,
-    // seated shoulder to shoulder in one layer: [x, z] of each seat, the back row first
-    seats: [[-0.25, -0.25], [0, -0.25], [0.25, -0.25], [0.07, -0.025], [0.275, -0.025], [0.07, 0.2], [0.275, 0.2]],
-    stock: { bigTeddy: 5, bigBear: 2 } },
+    claw: 'long', room: { chute: { minX: -0.39, maxX: -0.03, minZ: -0.02, maxZ: 0.36, wall: 0.012, pit: 0.42 }, home: { x: -0.2, z: 0.175 }, reach: { minX: -0.2, maxX: 0.24, minZ: -0.21, maxZ: 0.21 } },
+    railY: 1.18, carriage: 0.36, drop: 0.55, rise: 1.1, maxSwing: 0.7, throwTilt: 0.7, wall: 0.38, ceiling: 390, restock: 3,
+    // seated packed in one layer: [x, z] of each seat, the back row of three first. Five are all that fit at this size
+    seats: [[-0.255, -0.21], [0, -0.22], [0.255, -0.22], [0.125, 0.01], [0.245, 0.215]],
+    stock: { bigTeddy: 3, bigBear: 2 } },
 ];
 
 /** Toys that can be won from the machines on the floor. */

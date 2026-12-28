@@ -160,7 +160,7 @@ test('rocking the stick swings the claw like the filmed machine', () => {
 
 // Followed only until it comes down: with the rest of the pile taken out it goes on to roll off the step.
 test('a plush held to the top is thrown to the right and deeper, away from the chute', () => {
-  for (const [id, key] of [['bao', 'bao'], ['shark', 'shark'], ['big', 'bigBear']]) {
+  for (const [id, key] of [['bao', 'bao'], ['shark', 'shark']]) {
     const deeper = [], flown = [];
     for (let turn = 0; turn < 12; turn++) { // aimed 2 cm off the middle, all the way round
       const dx = 0.02 * Math.cos((turn * Math.PI) / 6), dz = 0.02 * Math.sin((turn * Math.PI) / 6);
@@ -187,6 +187,31 @@ test('a plush held to the top is thrown to the right and deeper, away from the c
     const mean = (list) => list.reduce((a, b) => a + b) / list.length;
     assert.ok(mean(deeper) > 0.04 && mean(flown) > 0.1 && flown.filter((d) => d > 0.06).length >= flown.length * 0.75, `${key} deeper ${deeper}, flew ${flown}`);
   }
+});
+
+// Its cabinet is too tight to judge by where a bear ends up: it bounces off the glass and its neighbours.
+test('big plush leave the claw to the right and deeper too', () => {
+  const machine = getMachine('big'), rng = seeded(4), went = [];
+  for (let k = 0; k < 24; k++) {
+    let after = -1;
+    const ph = createTaiwanPhysics({ machine, rng, onEvent: (e) => { if (e === 'letgo') after = 0; } });
+    ph.stock();
+    const at = ph.getPrizes()[1 + (k % 4)].body.position.clone();
+    const dx = (rng() - 0.5) * 0.03, dz = (rng() - 0.5) * 0.03;
+    run(ph, 2.4, () => ph.setStick((at.x + dx - ph.getClaw().cart.x) * 9, (at.z + dz - ph.getClaw().cart.z) * 9));
+    ph.setStick(0, 0); run(ph, 1);
+    ph.drop();
+    let held = null, from = null;
+    run(ph, 9, () => {
+      if (after < 0) return true;
+      if (after === 0) { held = ph.getPrizes().find((p) => p.body.position.y > 0.55); from = held?.body.position.clone(); }
+      after += STEP;
+      return Boolean(held) && after < 0.3;
+    });
+    if (held) { const d = held.body.position.vsub(from); went.push(d.x * THROW_WAY.x + d.z * THROW_WAY.z); }
+  }
+  assert.ok(went.length >= 6, `held ${went.length}`);
+  assert.ok(went.reduce((a, b) => a + b) / went.length > 0.05 && went.filter((d) => d > 0.02).length > went.length * 0.6, `went ${went}`);
 });
 
 // In the owner's film of a real machine the claw and its plush turn by a third to half a turn on the way up, held by the cord.

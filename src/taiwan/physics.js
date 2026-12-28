@@ -354,7 +354,7 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
       wantUp.set(-tilt * THROW_WAY.x, Math.cos(lean), -tilt * THROW_WAY.z);
       axis.cross(wantUp, torque);
       const f = Math.min(PLATE.rate, PLATE.max / (torque.length() || 1));
-      drivePlate(torque.x * f, torque.z * f, PLATE.torque * coil);
+      drivePlate(torque.x * f, torque.z * f, PLATE.torque * coil * CLAW.knock);
     } else if (lean > machine.maxSwing && cable < 0.12) {
       axis.cross(UP, torque);
       torque.scale((12 * (lean - machine.maxSwing)) / (torque.length() || 1), torque);
@@ -398,7 +398,7 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
       if (!fullGrip && closing) {
         power = PLATE.grip;
         head.quaternion.vmult(UP, axis);
-        if (-(axis.x * THROW_WAY.x + axis.z * THROW_WAY.z) > Math.sin(machine.throwTilt) * PLATE.release || phaseTime > PLATE.longest) { closing = false; onEvent('letgo'); }
+        if (-(axis.x * THROW_WAY.x + axis.z * THROW_WAY.z) > Math.sin(machine.throwTilt) * PLATE.release * CLAW.letgo || phaseTime > PLATE.longest) { closing = false; onEvent('letgo'); }
       }
       if (phaseTime > (fullGrip ? 0.35 : 0.8)) setPhase(PHASE.HOME);
     } else if (phase === PHASE.HOME) {
