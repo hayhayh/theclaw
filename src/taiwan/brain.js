@@ -20,11 +20,18 @@ export const steady = () => 0.5; // no error at all
 export const seeded = (s) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
 const mix = (r, size) => (r() - 0.5) * 2 * size;
 
-// Where the claw has to stop, told from the front: to the side of its plush, nearer the glass or further back
+// Where the claw has to stop, told from the front: over the middle of its plush or over one side of it
 export function whereTo({ x, z, t }, near = 0.015) {
-  const side = x < t.x - near ? 'left of' : x > t.x + near ? 'right of' : '', deep = z > t.z + near ? 'in front of' : z < t.z - near ? 'behind' : '';
-  if (!side && !deep) return 'Stop right above the marked plush.';
-  return `Stop just ${[side && deep ? side.replace(' of', '') : side, deep].filter(Boolean).join(' and ')} the marked plush.`;
+  const where = [z > t.z + near ? 'front' : z < t.z - near ? 'back' : '', x < t.x - near ? 'left' : x > t.x + near ? 'right' : ''].filter(Boolean).join(' ');
+  return where ? `Stop over the ${where} side of the marked plush.` : 'Stop right above the marked plush.';
+}
+
+// When to press: which way the claw is moving at that moment, seen from the front. vx, vz in m/s
+export function whenTo(vx, vz) {
+  const speed = Math.hypot(vx, vz), away = (vx * THROW_WAY.x + vz * THROW_WAY.z) / (speed || 1);
+  if (speed < 0.15) return 'Press Drop at the end of a swing, when the claw stops for a moment.';
+  if (Math.abs(away) > 0.75) return `Press Drop as the claw swings ${away > 0 ? 'away from' : 'toward'} the hole.`;
+  return `Press Drop as the claw swings to the ${Math.abs(vx) > Math.abs(vz) ? (vx < 0 ? 'left' : 'right') : vz < 0 ? 'back' : 'front'}.`;
 }
 
 export function finish(steps) { for (;;) { const { done, value } = steps.next(); if (done) return value; } }

@@ -136,6 +136,19 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
     for (const b of claw) b.collisionFilterMask = GROUP.PRIZE | GROUP.STATIC;
     resetClaw();
   }
+  function seat(keys) {
+    const q = new CANNON.Quaternion(), lean = new CANNON.Quaternion(), wide = new CANNON.Quaternion();
+    machine.seats.forEach(([x, z, turn, on = 0, toFront = 0, toLeft = 0], i) => {
+      q.setFromAxisAngle(UP, turn + (rng() - 0.5) * (on ? 0.3 : 0.04));
+      lean.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), toFront).mult(wide.setFromAxisAngle(new CANNON.Vec3(0, 0, 1), toLeft), lean);
+      lean.mult(q, q);
+      const spec = PRIZES[keys[i]], foot = Math.min(...spec.spheres.map(({ r, p }) => p[1] - r)) - spec.com[1];
+      const p = addPrize(keys[i], x, 0.004 - foot * spec.size, z, [q.x, q.y, q.z, q.w]);
+      if (on) put(p, x, on, z); // one of the upper layer, let down onto the others
+    });
+    for (let i = 0; i < 4 / STEP && (i < 0.5 / STEP || prizes.some((p) => p.body.sleepState !== CANNON.Body.SLEEPING)); i++) world.step(STEP);
+    settle(prizes);
+  }
   function pour(poses) {
     if (poses?.length) {
       for (const [key, x, y, z, ...q] of poses) if (PRIZES[key]) addPrize(key, x, y, z, q);
@@ -146,17 +159,14 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
     const keys = Object.entries(machine.stock).flatMap(([k, n]) => Array(n).fill(k));
     for (let i = keys.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [keys[i], keys[j]] = [keys[j], keys[i]]; }
     if (machine.seats) {
-      const q = new CANNON.Quaternion(), lean = new CANNON.Quaternion(), wide = new CANNON.Quaternion();
-      machine.seats.forEach(([x, z, turn, on = 0, toFront = 0, toLeft = 0], i) => {
-        q.setFromAxisAngle(UP, turn + (rng() - 0.5) * (on ? 0.3 : 0.04));
-        lean.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), toFront).mult(wide.setFromAxisAngle(new CANNON.Vec3(0, 0, 1), toLeft), lean);
-        lean.mult(q, q);
-        const spec = PRIZES[keys[i]], foot = Math.min(...spec.spheres.map(({ r, p }) => p[1] - r)) - spec.com[1];
-        const p = addPrize(keys[i], x, 0.004 - foot * spec.size, z, [q.x, q.y, q.z, q.w]);
-        if (on) put(p, x, on, z); // one of the upper layer, let down onto the others
-      });
-      for (let i = 0; i < 4 / STEP && (i < 0.5 / STEP || prizes.some((p) => p.body.sleepState !== CANNON.Body.SLEEPING)); i++) world.step(STEP);
-      settle(prizes);
+      seat(keys);
+      // now and then one ends up standing on the others with its head between the claw's open arms: then all are put in again
+      const tips = machine.railY - CABLE.top - CLAW.attachY - CLAW.tipDrop - 0.02;
+      for (let i = 0; i < 6 && prizes.some(({ body }) => { body.updateAABB(); return body.aabb.upperBound.y > tips; }); i++) {
+        for (const { body } of prizes) world.removeBody(body);
+        prizes = [];
+        seat(keys);
+      }
       return;
     }
     const edge = chute.maxX + 0.06, h = machine.step?.h ?? 0;

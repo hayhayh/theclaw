@@ -105,25 +105,25 @@ for (const [key, p] of Object.entries(PRIZES)) p.key = key;
 // One small plush each, on the same frame, claw and rhythm
 const small = (id, name, zh, hard, stock) => ({ id, name, zh, railY: 0.8, carriage: 0.2, drop: 0.64, rise: 0.6, maxSwing: 0.95, step: { h: 0.1, z: -0.12 }, ...hard, stock });
 
-// Large plush: a wider chute, a long claw and more height. A few toys, leaning on each other and over the edge of the chute
+// Large plush: a wider chute, a long claw and more height. It stops short of the glass, so that its open arms never lean on it. A few toys, leaning on each other and over the edge of the chute
 const large = (id, name, zh, hard, seats, stock) => ({ id, name, zh, claw: 'long',
-  room: { chute: { minX: -0.39, maxX: -0.03, minZ: -0.02, maxZ: 0.36, wall: 0.012, pit: 0.42 }, home: { x: -0.2, z: 0.175 }, reach: { minX: -0.2, maxX: 0.24, minZ: -0.21, maxZ: 0.21 } },
+  room: { chute: { minX: -0.39, maxX: -0.03, minZ: -0.02, maxZ: 0.36, wall: 0.012, pit: 0.42 }, home: { x: -0.2, z: 0.17 }, reach: { minX: -0.2, maxX: 0.185, minZ: -0.155, maxZ: 0.17 } },
   railY: 1.18, carriage: 0.2, drop: 0.55, rise: 1.1, maxSwing: 0.95, restock: 3, ...hard, seats, stock });
 
 export const MACHINES = [
   small('bao', 'Dumpling House', '小籠包專賣', { throwTilt: 0.5, catch: 0.013, wall: 0.17, ceiling: 120 }, { bao: 26 }),
   small('boba', 'Bubble Tea Bar', '珍奶夾夾樂', { throwTilt: 0.51, catch: 0.013, wall: 0.172, ceiling: 150 }, { boba: 34 }),
-  small('cat', 'Long Cat Alley', '長條貓巷', { throwTilt: 0.56, catch: 0.03, wall: 0.178, ceiling: 190 }, { cat: 26 }),
-  small('seal', 'Seal Bay', '海豹樂園', { throwTilt: 0.6, catch: 0.029, wall: 0.185, ceiling: 230 }, { seal: 26 }),
-  small('shark', 'Shark King', '鯊魚王', { throwTilt: 0.63, catch: 0.033, wall: 0.2, ceiling: 260 }, { shark: 26 }),
-  small('pineapple', 'Lucky Pineapple', '旺旺鳳梨王', { throwTilt: 0.66, catch: 0.027, wall: 0.21, ceiling: 290 }, { pineapple: 32 }),
-  large('cone', 'Giant Cones', '巨無霸三角錐', { throwTilt: 0.68, catch: 0.035, wall: 0.26, ceiling: 330 }, [
+  small('cat', 'Long Cat Alley', '長條貓巷', { throwTilt: 0.56, catch: 0.028, wall: 0.178, ceiling: 190 }, { cat: 26 }),
+  small('seal', 'Seal Bay', '海豹樂園', { throwTilt: 0.6, catch: 0.036, wall: 0.185, ceiling: 230 }, { seal: 26 }),
+  small('shark', 'Shark King', '鯊魚王', { throwTilt: 0.63, catch: 0.035, wall: 0.2, ceiling: 260 }, { shark: 26 }),
+  small('pineapple', 'Lucky Pineapple', '旺旺鳳梨王', { throwTilt: 0.66, catch: 0.023, wall: 0.21, ceiling: 290 }, { pineapple: 32 }),
+  large('cone', 'Giant Cones', '巨無霸三角錐', { throwTilt: 0.68, catch: 0.04, wall: 0.26, ceiling: 330 }, [
     [-0.23, -0.18, 0.2, 0.2, 0.55, 0], [0.03, -0.22, -0.3, 0.2, 0.1, -0.1], [0.26, -0.21, 0.4, 0.2, -0.1, 0.15],
     [0.12, 0.02, 0.2, 0.2, 0, 0.6], [0.25, 0.22, -0.2, 0.2, 0, 0.4], [0.2, -0.1, 0.3, 0.42, 0.9, 0.5]], { bigCone: 6 }),
-  large('puppy', 'Lazy Puppies', '趴趴狗樂園', { throwTilt: 0.69, catch: 0.045, wall: 0.3, ceiling: 360 }, [
+  large('puppy', 'Lazy Puppies', '趴趴狗樂園', { throwTilt: 0.69, catch: 0.048, wall: 0.3, ceiling: 360 }, [
     [-0.2, -0.2, 0.1, 0.12, 0, 0], [0.22, -0.23, 0.2, 0.12, 0, 0], [0.24, 0.02, 0.1, 0.12, 0, 0], [0.23, 0.24, -0.1, 0.12, 0, 0],
     [0.12, 0.1, -0.1, 0.32, 0, -0.3], [-0.06, -0.17, 1.2, 0.34, 0.3, 0], [0.26, -0.14, 0.4, 0.34, 0, 0]], { bigPuppy: 7 }),
-  large('big', 'Big Plush', '大型娃娃台', { throwTilt: 0.7, catch: 0.037, wall: 0.32, ceiling: 390 }, [
+  large('big', 'Big Plush', '大型娃娃台', { throwTilt: 0.7, catch: 0.037, wall: 0.36, ceiling: 390 }, [
     [-0.25, -0.19, 0.2, 0.2, 0.25, 0], [0.02, -0.24, -0.2, 0.2, 0.1, 0], [0.27, -0.22, -0.3, 0.2, 0, 0.1],
     [0.15, 0.02, 0.3, 0.2, 0, 0.3], [0.26, 0.23, -0.2, 0.2, 0, 0.15]], { bigTeddy: 3, bigBear: 2 }),
 ];

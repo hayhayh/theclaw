@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createGame, describe, COIN_PLAYS, loadSave, SAVE_KEY } from '../src/taiwan/game.js';
 import { MACHINES, PRIZES, PLAY_COST, PLAY_SECONDS, THROW_WAY, getMachine, rarityOf, roomOf } from '../src/taiwan/config.js';
 import { createTaiwanPhysics, PHASE, STEP } from '../src/taiwan/physics.js';
-import { createBrain, finish, steady, whereTo } from '../src/taiwan/brain.js';
+import { createBrain, finish, steady, whenTo, whereTo } from '../src/taiwan/brain.js';
 
 const memory = (value) => { const m = new Map(value ? [[SAVE_KEY, value]] : []); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; };
 const seeded = (s) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
@@ -130,12 +130,14 @@ test('large plush lean in a heap that reaches over the chute wall, all of them i
       const ph = createTaiwanPhysics({ machine, rng: seeded(seed * 77) });
       ph.stock();
       assert.ok(ph.getPrizes().length >= machine.seats.length - 1, machine.id);
+      const tips = Math.min(...ph.getClaw().arms.map((a) => { a.updateAABB(); return a.aabb.lowerBound.y; }));
+      for (const { body } of ph.getPrizes()) assert.ok(body.aabb.upperBound.y < tips + 0.01, `${machine.id}: one stands up to ${body.aabb.upperBound.y.toFixed(2)}, the arms hang at ${tips.toFixed(2)}`);
       for (const { body } of ph.getPrizes()) {
         const at = body.position;
         assert.ok(!(at.x < chute.maxX && at.z > chute.minZ), `${machine.id}: one starts in the chute`);
         assert.ok(at.y < 0.62, `${machine.id}: one is ${at.y.toFixed(2)} up`);
       }
-      over += Math.max(...ph.getPrizes().map(({ body }) => body.position.y)) > machine.wall;
+      over += Math.max(...ph.getPrizes().map(({ body }) => body.aabb.upperBound.y)) > machine.wall + 0.05;
     }
     assert.ok(over >= 2, `${machine.id}: the heap stays below the wall`);
   }
@@ -216,7 +218,7 @@ test('big plush leave the claw to the right and deeper too', () => {
       run(ph, 9, () => {
         if (after === 0) { held = ph.getPrizes().find((p) => p.body.position.y > 0.55); from = held?.body.position.clone(); }
         if (after >= 0) after += STEP;
-        if (held && after >= 0.4) { const d = held.body.position.vsub(from); went.push(d.x * THROW_WAY.x + d.z * THROW_WAY.z); held = null; }
+        if (held && after >= 0.2) { const d = held.body.position.vsub(from); went.push(d.x * THROW_WAY.x + d.z * THROW_WAY.z); held = null; }
         return ph.isBusy();
       });
     }
@@ -348,7 +350,22 @@ test('the move a hint shows plays out just as it did when it was tried', () => {
 test('a hint says where to stop in words that can be followed from the front', () => {
   const t = { x: 0, z: 0 };
   assert.equal(whereTo({ x: 0.004, z: 0, t }), 'Stop right above the marked plush.');
-  assert.equal(whereTo({ x: -0.05, z: 0, t }), 'Stop just left of the marked plush.');
-  assert.equal(whereTo({ x: 0, z: 0.05, t }), 'Stop just in front of the marked plush.');
-  assert.equal(whereTo({ x: -0.05, z: 0.05, t }), 'Stop just left and in front of the marked plush.');
+  assert.equal(whereTo({ x: -0.05, z: 0, t }), 'Stop over the left side of the marked plush.');
+  assert.equal(whereTo({ x: 0, z: 0.05, t }), 'Stop over the front side of the marked plush.');
+  assert.equal(whereTo({ x: -0.05, z: 0.05, t }), 'Stop over the front left side of the marked plush.');
+  assert.match(whenTo(0.4, -0.4), /away from the hole/);
+  assert.match(whenTo(-0.4, 0.4), /toward the hole/);
+  assert.match(whenTo(-0.4, -0.3), /to the left/);
+  assert.match(whenTo(0.02, 0), /end of a swing/);
+});
+
+test('the open arms never lean on the glass, wherever the claw is moved', () => {
+  for (const machine of [getMachine('bao'), getMachine('cone')]) for (const [x, z] of [[1, -1], [1, 1], [-1, -1]]) {
+    const ph = createTaiwanPhysics({ machine, rng: seeded(3) }), { head, cart } = ph.getClaw();
+    run(ph, 4, () => ph.setStick(x, z));
+    ph.setStick(0, 0);
+    run(ph, 5);
+    const off = Math.hypot(head.position.x - cart.x, head.position.z - cart.z);
+    assert.ok(off < 0.012, `${machine.id} ${x},${z}: hangs ${(off * 100).toFixed(1)} cm off`);
+  }
 });

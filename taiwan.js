@@ -1,9 +1,9 @@
 // Taiwan mode: a swinging claw over a pile of small plush. Its own page, so nothing here touches the Japanese machines.
-import { MACHINES, ON_FLOOR, PRIZES, PLAY_COST, PLAY_SECONDS, THROW_WAY, rarityOf } from './src/taiwan/config.js';
+import { MACHINES, ON_FLOOR, PRIZES, PLAY_COST, PLAY_SECONDS, rarityOf } from './src/taiwan/config.js';
 import { createTaiwanPhysics, PHASE, STEP } from './src/taiwan/physics.js';
 import { createTaiwanScene } from './src/taiwan/scene.js';
 import { createGame, describe, COIN_PLAYS, restockBelow } from './src/taiwan/game.js';
-import { createBrain, whereTo } from './src/taiwan/brain.js';
+import { createBrain, whenTo, whereTo } from './src/taiwan/brain.js';
 import { createReplayRecorder } from './src/replay.js';
 import { createReplayVideo } from './src/replayVideo.js';
 import { createZoomGestures } from './src/zoomGestures.js';
@@ -323,16 +323,16 @@ function showHint(found) {
   copy.getPrizes().forEach((p, i) => { p.id = real[i].id; }); // so every plush keeps its looks
   const far = ({ body: { position: p } }) => Math.hypot(p.x - move.t.x, p.y - move.t.y, p.z - move.t.z);
   scene.mark(copy.getPrizes().reduce((a, b) => (far(b) < far(a) ? b : a)).id);
-  // which way the claw is swinging at the moment to press
-  const heading = () => {
-    const { head, cart } = copy.getClaw();
-    return (head.velocity.x - cart.vx) * THROW_WAY.x + (head.velocity.z - cart.vz) * THROW_WAY.z > 0 ? 'away from' : 'back toward';
-  };
+  setView('front'); // the words and the stick are told from there
   const tell = (what, x, z) => {
     if (what === 'stick') { scene.setStick(x, z); $('ball').style.transform = `translate(${x * 70}%, ${z * 70}%)`; }
-    else if (what === 'aim') say(`1. ${whereTo(move)}`);
+    else if (what === 'aim') say(`1. ${whereTo(move, game.machine().seats ? 0.025 : 0.015)}`);
     else if (what === 'swing') hint.swinging = 0;
-    else { hint.swinging = null; $('drop').classList.add('pressed'); scene.setPressed(true); scene.setCloseUp(true); say(move.beat === undefined ? `2. ${PRESS[move.kind]}` : `3. Press Drop as the claw swings ${heading()} the hole.`); }
+    else {
+      const { head, cart } = copy.getClaw();
+      hint.swinging = null; $('drop').classList.add('pressed'); scene.setPressed(true); scene.setCloseUp(true);
+      say(move.beat === undefined ? `2. ${PRESS[move.kind]}` : `3. ${whenTo(head.velocity.x - cart.vx, head.velocity.z - cart.vz)}`);
+    }
   };
   Object.assign(hint, { stage: 'show', copy, move, turn: brain.turn, sure: won, steps: brain.play(copy, move, r, { tell }), owed: 0, over: false, won: false, swinging: null });
 }
@@ -488,6 +488,7 @@ $('prizes-close').addEventListener('click', closeShelf);
 $('stage-all').addEventListener('click', () => showShelf());
 
 function setView(next) {
+  if (hint && next !== 'front') return; // a hint is told from the front; the small window shows the side
   view = next;
   scene.setView(next);
   $('inset-name').textContent = byId('btn-replay-view').textContent = next === 'side' ? 'Front' : 'Side';
