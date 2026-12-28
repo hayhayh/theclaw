@@ -125,6 +125,13 @@ async function run(name, base, browser) {
   check(`${name} the shelf shows the prize`, (await text('tw-wins')) === String(await page.evaluate(() => window.__TAIWAN__.game.save.wins)) && Number(await text('tw-wins')) >= 1, await text('tw-wins'));
   await shot('menu');
   await page.getByTestId('tw-menu-close').click();
+  // The list of machines
+  await page.getByTestId('tw-pick').click();
+  check(`${name} the machine list has all seven, this one marked`, await page.locator('#tw-list .pick').count() === 7 && await page.locator('#tw-list [aria-current="true"]').count() === 1);
+  await shot('machines');
+  await page.getByTestId('tw-pick-seal').click(); await settled();
+  check(`${name} picking one goes to it`, (await text('tw-name')) === 'Seal Bay' && !await page.getByTestId('tw-machines').isVisible(), await text('tw-name'));
+  await page.getByTestId('tw-pick').click(); await page.getByTestId('tw-pick-big').click(); await settled();
   // A prize that rolls in late, while the next play is being aimed, waits for that play to end
   await page.evaluate(() => {
     const T = window.__TAIWAN__;

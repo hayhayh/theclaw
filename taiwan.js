@@ -170,7 +170,7 @@ function showWin() {
 
 // --- interface -------------------------------------------------------------
 
-const sheetOpen = () => ['help', 'menu', 'win'].some((id) => !$(id).hidden);
+const sheetOpen = () => ['help', 'menu', 'machines', 'win'].some((id) => !$(id).hidden);
 
 function openSheet(id) {
   releaseStick();
@@ -199,6 +199,37 @@ function showTime() {
   const s = game.playing ? Math.ceil(game.timeLeft) : PLAY_SECONDS;
   if ($('time').textContent !== String(s)) $('time').textContent = s;
   $('time').classList.toggle('low', game.playing && s <= 5);
+}
+
+// The row of machines, as on the Japanese side: easiest first
+function openMachines() {
+  if (filling || bankedWins.length) return;
+  if (game.playing || physics.isBusy()) return toast('Finish this play first.');
+  $('list').replaceChildren(...MACHINES.map((machine) => {
+    const here = machine === game.machine(), keys = Object.keys(machine.stock);
+    const won = keys.reduce((n, key) => n + game.save.shelf[key], 0), left = machine.ceiling - game.save.sinceWin[machine.id];
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'pick';
+    button.dataset.testid = `tw-pick-${machine.id}`;
+    button.setAttribute('aria-current', String(here));
+    const pic = document.createElement('span'), img = document.createElement('img');
+    pic.className = 'pic';
+    pic.dataset.machine = machine.id; // its own colour behind the plush
+    img.src = scene.thumbnail(PRIZES[keys[0]]);
+    img.alt = '';
+    pic.append(img);
+    const text = document.createElement('span'), name = document.createElement('b'), info = document.createElement('small'), grip = document.createElement('small');
+    name.textContent = `${machine.zh} ${machine.name}`;
+    info.textContent = `${rarityOf(machine)} - ${won ? `${won} won` : 'none won yet'}`;
+    grip.textContent = left > 0 ? `${money(left)} to full grip` : 'Full grip now';
+    text.append(name, info, grip);
+    button.append(pic, text);
+    button.addEventListener('click', () => { closeSheet('machines'); if (!here) useMachine(machine.id); });
+    return button;
+  }));
+  openSheet('machines');
+  $('list').querySelector('[aria-current="true"]').scrollIntoView({ block: 'nearest' });
 }
 
 function openMenu() {
@@ -317,7 +348,7 @@ function keyStick() {
 
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
-  if (sheetOpen()) { if (e.code === 'Escape') for (const id of ['help', 'menu', 'win']) closeSheet(id); return; }
+  if (sheetOpen()) { if (e.code === 'Escape') for (const id of ['help', 'menu', 'machines', 'win']) closeSheet(id); return; }
   if (ARROWS[e.code]) { e.preventDefault(); if (!e.repeat) { keys.add(e.code); keyStick(); } }
   else if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) drop(); }
   else if (e.code === 'KeyC' && !e.repeat) insertCoin();
@@ -339,6 +370,8 @@ $('side').addEventListener('click', () => setView('side'));
 $('prev').addEventListener('click', () => useMachine(MACHINES[MACHINES.indexOf(game.machine()) - 1].id));
 $('next').addEventListener('click', () => useMachine(MACHINES[MACHINES.indexOf(game.machine()) + 1].id));
 $('menu-btn').addEventListener('click', openMenu);
+$('pick').addEventListener('click', openMachines);
+$('machines-close').addEventListener('click', () => closeSheet('machines'));
 $('menu-close').addEventListener('click', () => closeSheet('menu'));
 $('howto').addEventListener('click', () => { closeSheet('menu'); openSheet('help'); });
 $('restock').addEventListener('click', () => { closeSheet('menu'); restock(); });
