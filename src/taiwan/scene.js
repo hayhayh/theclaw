@@ -46,9 +46,9 @@ export function createTaiwanScene(canvas) {
   scene.environment = env.texture;
   scene.environmentIntensity = 0.46;
   scene.add(new THREE.HemisphereLight('#ffffff', '#cbbfb4', 0.5));
-  // the lamp hangs almost straight above, so the claw's shadow falls right where it will land
+  // the lamp hangs straight above, so the claw's shadow falls right where it will land: from the front it is the best clue to depth
   const lamp = new THREE.DirectionalLight('#fffaf2', 2.8);
-  lamp.position.set(0, 2.2, 0.2);
+  lamp.position.set(0, 2.2, 0.005);
   lamp.castShadow = true;
   lamp.shadow.mapSize.set(1024, 1024);
   Object.assign(lamp.shadow.camera, { left: -0.46, right: 0.46, top: 0.46, bottom: -0.46, near: 0.8, far: 2.7 });
@@ -95,21 +95,21 @@ export function createTaiwanScene(canvas) {
 
   // The pile throws its shadow from coarse copies, one draw per species, instead of from the fine meshes
   const ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthFunc: THREE.NeverDepth });
-  const casters = new Map();
+  const casters = new Map(), MOST = 48; // of one plush in a machine
   const pose4 = new THREE.Matrix4(), spin4 = new THREE.Quaternion(), unit = new THREE.Vector3(1, 1, 1);
   function castPile(prizes) {
     for (const c of casters.values()) c.count = 0;
     for (const { spec, body } of prizes) {
       let c = casters.get(spec.key);
       if (!c) {
-        c = new THREE.InstancedMesh(farPlush(spec).geometry, ghost, 16);
+        c = new THREE.InstancedMesh(farPlush(spec).geometry, ghost, MOST);
         c.castShadow = true;
         c.frustumCulled = false;
         c.count = 0;
         casters.set(spec.key, c);
         scene.add(c);
       }
-      if (c.count < 16) c.setMatrixAt(c.count++, pose4.compose(body.position, spin4.copy(body.quaternion), unit));
+      if (c.count < MOST) c.setMatrixAt(c.count++, pose4.compose(body.position, spin4.copy(body.quaternion), unit));
     }
     for (const c of casters.values()) { c.visible = c.count > 0; c.instanceMatrix.needsUpdate = true; }
   }
