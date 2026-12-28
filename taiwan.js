@@ -56,14 +56,14 @@ function useMachine(id, { fresh = false } = {}) {
 }
 
 // Pouring takes a moment of hard work: put the cover up first, so the page does not just freeze
-function fill(done) {
+function fill(done, work = (ph) => ph.stock()) {
   const target = physics;
   filling = true;
   $('load-fill').style.width = '100%';
   $('loading').hidden = false;
   setTimeout(() => {
     if (target !== physics) return;
-    target.stock();
+    work(target);
     filling = false;
     last = 0;
     $('loading').hidden = true;
@@ -139,6 +139,7 @@ function endPlay() {
   if (text && !bankedWins.length) toast(text);
   if (result.lifted && result.cm <= -3) audio.playNearMiss();
   if (physics.getPrizes().filter((p) => !p.won).length < restockBelow(game.machine()) && !bankedWins.length) restock();
+  else if (physics.frontLow() && !bankedWins.length) fill(() => toast(`${text ?? ''} Staff moved some plush to the front.`.trim()), (ph) => ph.tidy());
   keepPile();
   refresh();
 }

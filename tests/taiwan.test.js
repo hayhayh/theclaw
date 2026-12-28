@@ -161,13 +161,14 @@ test('rocking the stick swings the claw like the filmed machine', () => {
 // Followed only until it comes down: with the rest of the pile taken out it goes on to roll off the step.
 test('a plush held to the top is thrown to the right and deeper, away from the chute', () => {
   for (const [id, key] of [['bao', 'bao'], ['shark', 'shark'], ['big', 'bigBear']]) {
-    const deeper = [];
-    for (const off of [0.01, 0.02, 0.03, 0.04]) {
+    const deeper = [], flown = [];
+    for (let turn = 0; turn < 12; turn++) { // aimed 2 cm off the middle, all the way round
+      const dx = 0.02 * Math.cos((turn * Math.PI) / 6), dz = 0.02 * Math.sin((turn * Math.PI) / 6);
       const ph = createTaiwanPhysics({ machine: { ...getMachine(id), stock: {}, seats: undefined } });
       ph.stock([[key, 0.08, 0.13, 0.05, 0, 0, 0, 1]]);
       run(ph, 1.5);
       const [p] = ph.getPrizes();
-      run(ph, 3, () => ph.setStick((p.body.position.x + off - ph.getClaw().cart.x) * 9, (p.body.position.z - ph.getClaw().cart.z) * 9));
+      run(ph, 3, () => ph.setStick((p.body.position.x + dx - ph.getClaw().cart.x) * 9, (p.body.position.z + dz - ph.getClaw().cart.z) * 9));
       ph.setStick(0, 0); run(ph, 3);
       const from = p.body.position.clone();
       ph.drop();
@@ -180,10 +181,45 @@ test('a plush held to the top is thrown to the right and deeper, away from the c
         return ph.isBusy();
       });
       if (top <= 0.35) continue;
-      deeper.push(-far.z);
-      assert.ok(far.x > 0.04 && along(far) > 0.1, `${key} went ${far}`);
+      deeper.push(-far.z); flown.push(along(far));
     }
-    assert.ok(deeper.length >= 2, `${key} held ${deeper.length}`);
-    assert.ok(deeper.reduce((a, b) => a + b) / deeper.length > 0.04, `${key} deeper ${deeper}`);
+    assert.ok(deeper.length >= 6, `${key} held ${deeper.length}`);
+    const mean = (list) => list.reduce((a, b) => a + b) / list.length;
+    assert.ok(mean(deeper) > 0.04 && mean(flown) > 0.1 && flown.filter((d) => d > 0.06).length >= flown.length * 0.75, `${key} deeper ${deeper}, flew ${flown}`);
   }
+});
+
+// In the owner's film of a real machine the claw and its plush turn by a third to half a turn on the way up, held by the cord.
+test('the cord keeps the claw from spinning while it carries a plush', () => {
+  for (const id of ['shark', 'big']) {
+    const ph = createTaiwanPhysics({ machine: getMachine(id), rng: seeded(3) });
+    ph.stock();
+    const { head } = ph.getClaw();
+    head.angularVelocity.y = 15;
+    let last = 0, turned = 0, most = 0;
+    run(ph, 3, () => {
+      const q = head.quaternion, yaw = Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.x * q.x));
+      turned += yaw - last - Math.round((yaw - last) / (2 * Math.PI)) * 2 * Math.PI; last = yaw;
+      most = Math.max(most, Math.abs(turned));
+    });
+    assert.ok(most < Math.PI, `${id} turned ${most}`);
+    assert.ok(Math.abs(turned) < 0.2, `${id} ends at ${turned}`);
+  }
+});
+
+test('staff bring plush forward when the front runs low, and leave the rest alone', () => {
+  const wins = [];
+  const ph = createTaiwanPhysics({ machine: getMachine('cat'), rng: seeded(9), onWin: (p) => wins.push(p) });
+  ph.stock();
+  assert.equal(ph.frontLow(), false, 'a fresh machine is even');
+  const pile = ph.exportPrizes().filter(([, x, , z]) => !(x > -0.13 && z > 0.06)); // everything at the front is gone
+  const low = createTaiwanPhysics({ machine: getMachine('cat'), rng: seeded(9), onWin: (p) => wins.push(p) });
+  low.stock(pile);
+  assert.equal(low.frontLow(), true);
+  low.tidy();
+  assert.equal(low.frontLow(), false);
+  assert.ok(low.getPrizes().length >= pile.length - 1);
+  for (const p of low.getPrizes()) p.body.wakeUp();
+  run(low, 3);
+  assert.equal(wins.length, 0);
 });

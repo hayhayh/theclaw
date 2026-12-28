@@ -18,6 +18,7 @@ export const SWING = { drag: 0.6, rub: 4, reach: 0.08, stop: 1.6 }; // 1/s, how 
 export const FEED = { slack: 0.05, dig: 0.05 }; // seconds of slack cable that stop the drop, and the extra cable let out so the claw digs in
 export const GRIP = { close: 1.2, rise: 0.09, full: 1.6, spread: 1.6, stop: 12, steady: 0.35, arm: 3.5, snap: 12, ease: 2.5 }; // Nm per arm, arm speed in rad/s
 export const PLATE = { rate: 24, max: 8, torque: 1.5, release: 1, grip: 1.2, beyond: 0.6, longest: 0.45 }; // 1/s, rad/s and Nm of the knock, the part of the tilt at which the arms let go, Nm per arm until then
+export const CORD = { turn: 0.03, drag: 0.015 }; // Nm per rad and per rad/s: the coiled cord holds the claw back from spinning on its cable
 const UP = new CANNON.Vec3(0, 1, 0);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const toward = (v, target, step) => (v < target ? Math.min(target, v + step) : Math.max(target, v - step));
@@ -129,37 +130,64 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
       for (let i = 0; i < 4 / STEP && (i < 0.5 / STEP || prizes.some((p) => p.body.sleepState !== CANNON.Body.SLEEPING)); i++) world.step(STEP);
       return;
     }
-    const tall = Math.max(1, ...keys.map((k) => PRIZES[k].scale ?? 1)), layer = tall > 1 ? 2 : 4, edge = chute.maxX + (tall > 1 ? 0.13 : 0.06), rear = chute.minZ - (tall > 1 ? 0.13 : 0.12);
+    const edge = chute.maxX + 0.06, h = machine.step?.h ?? 0;
     keys.forEach((key, i) => {
       const back = i % 4 === 3;
       const x = back ? -0.3 + rng() * 0.3 : edge + rng() * (0.3 - edge);
-      const z = back ? -0.28 + rng() * (rear + 0.28) : -0.27 + rng() * 0.54;
-      addPrize(key, x, (machine.step?.h ?? 0) + (machine.step ? 0.2 : 0.12) * tall + Math.floor(i / layer) * 0.16 * tall, z, randomQuat());
+      const z = back ? -0.28 + rng() * (chute.minZ + 0.16) : -0.27 + rng() * 0.54;
+      addPrize(key, x, h + (h ? 0.2 : 0.12) + Math.floor(i / 4) * 0.16, z, randomQuat());
     });
     for (let i = 0; i < 4 / STEP && (i < 1 / STEP || prizes.some((p) => p.body.sleepState !== CANNON.Body.SLEEPING)); i++) world.step(STEP);
-    // Whatever tumbled into the chute, or was squeezed out past the glass, goes back on the pile
+    settle(prizes);
+    if (frontLow()) tidy();
+  }
+
+  // Runs until the toys just put in lie still. The pile counts as settled once nothing falls or creeps for two rounds
+  // running, with those toys awake: one still creeping, or only just balanced, could roll in later and count as won.
+  function settle(fresh) {
     const lost = ({ x, y, z }) => y < 0.02 || y > machine.railY - 0.1 || Math.abs(x) > halfW || Math.abs(z) > halfD;
-    // The pile counts as settled once nothing falls or creeps for two rounds running, all of it awake:
-    // one still creeping, or only just balanced, could roll in later and count as won
     const restless = ({ velocity: v, angularVelocity: w }) => v.length() > 0.04 || w.length() > 0.5;
+    // Whatever tumbled into the chute, or was squeezed out past the glass, goes back on the pile. One the player has
+    // worked up onto the wall stays where it is.
+    const astray = (p, guard) => lost(p.body.position) || (fresh.includes(p) ? overEdge(p.body.position) || (guard > 2 && restless(p.body)) : inChute(p.body.position) && p.body.position.y < machine.wall);
     for (let guard = 0, calm = 0; guard < 12; guard++) {
-      const fallen = prizes.filter((p) => lost(p.body.position) || overEdge(p.body.position) || (guard > 2 && restless(p.body)));
+      const fallen = prizes.filter((p) => !p.won && astray(p, guard));
       calm = fallen.length || prizes.some((p) => restless(p.body)) ? 0 : calm + 1;
       if (calm > 1) break;
-      for (const p of prizes) p.body.wakeUp();
-      for (const p of fallen) {
-        p.body.position.set(chute.maxX + 0.18 + rng() * 0.14, 0.42 * tall, -0.2 + rng() * (tall > 1 ? 0.2 : 0.4));
-        p.body.velocity.setZero(); p.body.angularVelocity.setZero(); p.body.wakeUp();
-      }
+      for (const p of fresh) p.body.wakeUp();
+      for (const p of fallen) put(p, chute.maxX + 0.18 + rng() * 0.14, 0.42, -0.2 + rng() * 0.4);
       for (let i = 0; i < 1.5 / STEP; i++) world.step(STEP);
     }
     // One that will not stay put, or balances up where the claw hangs, is left out
     prizes = prizes.filter((p) => {
-      const at = p.body.position, keep = !lost(at) && !overEdge(at) && at.y < machine.railY - 0.4;
+      const at = p.body.position, keep = !fresh.includes(p) || (!lost(at) && !overEdge(at) && at.y < machine.railY - 0.4);
       if (!keep) world.removeBody(p.body);
       return keep;
     });
     for (const p of prizes) p.body.sleep(); // at rest until the claw or a neighbour touches it
+  }
+  function put(p, x, y, z) {
+    p.body.position.set(x, y, z);
+    p.body.velocity.setZero(); p.body.angularVelocity.setZero(); p.body.wakeUp();
+  }
+
+  // Every throw goes to the back, so the front runs low. Staff then bring plush forward from the top of the heap.
+  const inFront = (p) => p.body.position.x > chute.maxX && p.body.position.z > 0.06;
+  const atBack = (p) => p.body.position.x > chute.maxX && p.body.position.z <= 0.06;
+  function frontLow() {
+    const left = prizes.filter((p) => !p.won), front = left.filter(inFront).length;
+    return machine.seats ? front === 0 && left.some(atBack) : front < 0.6 * left.filter(atBack).length;
+  }
+  function tidy() {
+    const left = prizes.filter((p) => !p.won), front = left.filter(inFront).length, back = left.filter(atBack).length;
+    const n = machine.seats ? 1 : Math.ceil((0.9 * back - front) / 1.9);
+    const moved = left.filter((p) => p.body.position.z < -0.05).sort((a, b) => b.body.position.y - a.body.position.y).slice(0, n);
+    const seat = machine.seats?.findLast(([x, z]) => x > chute.maxX && z > 0.06);
+    moved.forEach((p, i) => {
+      if (seat) { put(p, seat[0], 0.2, seat[1]); p.body.quaternion.set(0, 0, 0, 1); } else put(p, chute.maxX + 0.16 + rng() * 0.16, 0.32 + i * 0.13, 0.1 + rng() * 0.17);
+    });
+    for (let i = 0; i < 1 / STEP; i++) world.step(STEP);
+    settle(moved);
   }
   const inChute = ({ x, z }) => x < chute.maxX && z > chute.minZ;
   // Lying on top of the wall, ready to roll in
@@ -217,6 +245,7 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
     return 2 * Math.atan2(rel.z, rel.w);
   }
 
+  let twist = 0;
   let phase = PHASE.AIM;
   let phaseTime = 0;
   let stick = { x: 0, z: 0 };
@@ -304,7 +333,8 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
   function applyPlate() {
     const q = head.quaternion;
     const yaw = Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.x * q.x));
-    head.torque.y += (-0.012 * yaw - 0.0012 * head.angularVelocity.y) * coil;
+    twist += yaw - twist - Math.round((yaw - twist) / (2 * Math.PI)) * 2 * Math.PI; // counts whole turns, so the cord always unwinds the short way back
+    head.torque.y -= (CORD.turn * twist + CORD.drag * head.angularVelocity.y) * CLAW.cord;
     q.vmult(UP, axis);
     const lean = Math.acos(clamp(axis.y, -1, 1));
     if (phase === PHASE.THROW && !fullGrip) {
@@ -405,7 +435,7 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
 
   resetClaw();
   return {
-    step, tick, stock, exportPrizes, resetClaw,
+    step, tick, stock, exportPrizes, resetClaw, frontLow, tidy,
     setStick(x, z) { const n = Math.hypot(x, z); const f = n > 1 ? 1 / n : 1; stick = { x: x * f, z: z * f }; },
     drop({ full = false } = {}) {
       if (phase !== PHASE.AIM) return false;

@@ -13,10 +13,11 @@ export const ROOM = {
 
 // Claws in metres. An arm hangs from its pin at the origin: +x outward, -y down.
 // Small plush are played with a short claw, big plush with a long heavy one on a stronger coil, as in the arcades.
-const makeClaw = ({ k, mass, armMass, attachY, headRadius, headHalf, pinRadius, pinY, force, steady = 1, open = 0.42 }) => ({
+const makeClaw = ({ k, mass, armMass, attachY, headRadius, headHalf, pinRadius, pinY, force, cord = 1, steady = 1, open = 0.42 }) => ({
   k, mass, armMass,
   attachY,             // where the cable is tied, above the centre of the head
   headRadius, headHalf, pinRadius, pinY,
+  cord,                // how stiff its coiled cord is against turning
   steady,              // how well it stands up on the plush it lands on, for its height
   force,               // how much stronger the coil is than the small claw's
   yaws: [-0.75 * Math.PI, -Math.PI / 12, (7 * Math.PI) / 12], // one arm toward the chute corner, so the gap between the others lies along the throw
@@ -32,7 +33,7 @@ const makeClaw = ({ k, mass, armMass, attachY, headRadius, headHalf, pinRadius, 
 });
 export const CLAWS = {
   short: makeClaw({ k: 0.86, mass: 1, armMass: 0.05, attachY: 0.055, headRadius: 0.032, headHalf: 0.035, pinRadius: 0.028, pinY: -0.028, force: 1 }),
-  long: makeClaw({ k: 1.4, mass: 1.7, armMass: 0.1, attachY: 0.082, headRadius: 0.034, headHalf: 0.062, pinRadius: 0.032, pinY: -0.056, force: 4.2, steady: 4, open: 0.3 }),
+  long: makeClaw({ k: 1.4, mass: 1.7, armMass: 0.1, attachY: 0.082, headRadius: 0.034, headHalf: 0.062, pinRadius: 0.032, pinY: -0.056, force: 4.2, cord: 14, steady: 4, open: 0.3 }),
 };
 export const clawOf = (machine) => CLAWS[machine.claw] ?? CLAWS.short;
 export const roomOf = (machine) => ({ ...ROOM, ...machine.room });
