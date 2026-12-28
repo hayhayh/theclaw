@@ -293,3 +293,23 @@ test('staff never touch a plush that is about to drop, or one worked up behind t
   run(ph, 2);
   assert.equal(wins.length, 1);
 });
+
+test('a big plush that lands across the chute sags in and counts as won', () => {
+  const machine = getMachine('big'), { chute } = roomOf(machine), rng = seeded(11);
+  let won = 0;
+  for (let k = 0; k < 90; k++) {
+    let mine = 0;
+    const ph = createTaiwanPhysics({ machine, rng, onWin: () => mine++ });
+    const [a, b, u] = [rng() * 6.28, rng() * 6.28, rng()], s = Math.sqrt(1 - u), c = Math.sqrt(u);
+    ph.stock([['bigTeddy', -0.21 + (rng() - 0.5) * 0.1, 0.5, 0.17 + (rng() - 0.5) * 0.1, s * Math.sin(a), s * Math.cos(a), c * Math.sin(b), c * Math.cos(b)]]);
+    const { body } = ph.getPrizes()[0], claw = ph.getClaw(); // the empty claw is moved to the far corner, clear of the drop
+    const dx = 0.24 - claw.cart.x, dz = -0.21 - claw.cart.z;
+    for (const part of [claw.head, ...claw.arms]) { part.position.x += dx; part.position.z += dz; }
+    claw.cart.x += dx; claw.cart.z += dz;
+    body.wakeUp();
+    run(ph, 5, () => !mine);
+    won += mine;
+    assert.ok(mine || !(body.position.x < chute.maxX && body.position.z > chute.minZ), `stuck at ${body.position}`);
+  }
+  assert.ok(won > 60, `won ${won}`);
+});

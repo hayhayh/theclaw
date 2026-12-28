@@ -35,7 +35,7 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
   installCoulombFriction(world);
   installSphereBoxContact(world);
 
-  const mats = Object.fromEntries(['felt', 'acrylic', 'plush', 'claw'].map((n) => [n, new CANNON.Material(n)]));
+  const mats = Object.fromEntries(['felt', 'acrylic', 'plush', 'limp', 'claw'].map((n) => [n, new CANNON.Material(n)]));
   const pair = (a, b, friction, restitution, k = 2600) => world.addContactMaterial(new CANNON.ContactMaterial(mats[a], mats[b], {
     friction, restitution, contactEquationStiffness: k, contactEquationRelaxation: 6, frictionEquationStiffness: 1e6, frictionEquationRelaxation: 12,
   }));
@@ -43,6 +43,7 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
   pair('acrylic', 'plush', 0.22, 0.2);
   pair('plush', 'plush', 0.42, 0.12);
   pair('claw', 'plush', 0.5, 0, 4000);
+  for (const [other, friction] of [['felt', 0.1], ['acrylic', 0.02], ['plush', 0.1], ['limp', 0.1], ['claw', 0.2]]) pair(other, 'limp', friction, 0); // a big plush sagging into the chute
   pair('claw', 'felt', 0.3, 0, 1e5);
   pair('claw', 'acrylic', 0.15, 0.05, 1e5);
 
@@ -201,6 +202,35 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
     settle(moved);
   }
   const inChute = ({ x, z }) => x < chute.maxX && z > chute.minZ;
+  // A big plush is longer than the opening is wide. A real one is soft: once it comes to rest across the top it sags,
+  // squeezes to about three quarters of its size and slides in.
+  function sag(dt) {
+    for (const p of prizes) {
+      if (!p.spec.scale || p.won) continue;
+      const { position: at, velocity, force } = p.body;
+      const over = inChute(at) && at.y < machine.wall + 0.22;
+      p.across = !over ? 0 : p.across >= 0.3 || velocity.length() < 0.25 ? (p.across ?? 0) + dt : 0;
+      const squeeze = clamp(1 - (p.across - 0.3), 0.74, 1);
+      p.body.material = p.across >= 0.3 ? mats.limp : mats.plush;
+      if (squeeze !== (p.squeeze ?? 1)) resize(p, squeeze);
+      if (p.across < 0.3) continue;
+      p.body.wakeUp();
+      const pull = 0.4 * p.spec.mass * G / 0.1; // toward the middle of the opening
+      force.x += pull * clamp((chute.minX + chute.maxX) / 2 - at.x, -0.1, 0.1);
+      force.z += pull * clamp((chute.minZ + chute.maxZ) / 2 - at.z, -0.1, 0.1);
+    }
+  }
+  function resize(p, squeeze) {
+    p.squeeze = squeeze;
+    p.spec.spheres.forEach(({ r, p: c }, i) => {
+      const k = p.spec.size * squeeze;
+      p.body.shapes[i].radius = r * k;
+      p.body.shapes[i].updateBoundingSphereRadius();
+      p.body.shapeOffsets[i].set(...c.map((v, n) => (v - p.spec.com[n]) * k));
+    });
+    p.body.updateBoundingRadius();
+    p.body.aabbNeedsUpdate = true;
+  }
   // Lying on top of the wall, ready to roll in
   const overEdge = ({ x, y, z }) => inChute({ x: x - (y > machine.wall ? 0.03 : 0), z: z + (y > machine.wall ? 0.03 : 0) });
   const exportPrizes = () => prizes.filter((p) => !p.won && p.body.position.y > 0).map((p) => {
@@ -424,6 +454,7 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
     applyCable();
     applyPlate();
     driveArms();
+    sag(dt);
     world.step(dt);
     for (const p of prizes) {
       const { position } = p.body;
