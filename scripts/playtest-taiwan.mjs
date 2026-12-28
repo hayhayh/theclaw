@@ -132,17 +132,18 @@ async function run(name, base, browser) {
   // A prize over the chute falls, is counted and shown
   await page.evaluate(() => { const p = window.__TAIWAN__.physics.getPrizes()[0].body; p.wakeUp(); p.velocity.setZero(); p.position.set(-0.26, 0.3, 0.22); });
   for (let i = 0; i < 40 && await page.evaluate(() => window.__TAIWAN__.game.save.wins) === won; i++) await adv(0.1);
-  await page.getByTestId('tw-side').click();
   await page.evaluate(() => { window.__TAIWAN__.setStick(1, 0); window.__TAIWAN__.drop(); });
-  check(`${name} a drop is watched from the front`, await page.getByTestId('tw-front').getAttribute('aria-pressed') === 'true');
   check(`${name} nothing can be paid or switched while a win is on its way`, await page.evaluate(() => !window.__TAIWAN__.game.playing) && await page.getByTestId('tw-next').isDisabled());
   await page.evaluate(() => window.__TAIWAN__.setStick(0, 0));
   await adv(1.5);
   check(`${name} a prize in the chute opens the win card`, await page.getByTestId('tw-win').isVisible(), await text('tw-win-name'));
   await shot('win');
   await page.getByTestId('tw-win-stay').click(); await settled();
-  await page.evaluate(() => { const T = window.__TAIWAN__; if (!T.game.save.credit) T.insertCoin(); T.setStick(1, 0); }); await adv(0.4);
-  await page.evaluate(() => { const T = window.__TAIWAN__; T.setStick(0, 0); T.drop(); }); await adv(1);
+  await page.evaluate(() => { const T = window.__TAIWAN__; if (!T.game.save.credit) T.insertCoin(); T.setStick(1, 0); }); await adv(2.2); // well clear of the chute
+  await page.getByTestId('tw-side').click();
+  await page.evaluate(() => { const T = window.__TAIWAN__; T.setStick(0, 0); T.drop(); });
+  check(`${name} a drop is watched from the front`, await page.getByTestId('tw-front').getAttribute('aria-pressed') === 'true');
+  await adv(1);
   await page.evaluate(() => { const p = window.__TAIWAN__.physics.getPrizes().find((q) => !q.won).body; p.wakeUp(); p.velocity.setZero(); p.position.set(-0.26, 0.3, 0.22); });
   for (let i = 0; i < 20 && !await page.getByTestId('tw-win').isVisible(); i++) await adv(0.5);
   await page.getByTestId('btn-win-replay').click(); await adv(0.5);
