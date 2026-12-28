@@ -191,26 +191,30 @@ test('a plush held to the top is thrown to the right and deeper, away from the c
 
 // Its cabinet is too tight to judge by where a bear ends up: it bounces off the glass and its neighbours.
 test('big plush leave the claw to the right and deeper too', () => {
-  const machine = getMachine('big'), rng = seeded(4), went = [];
-  for (let k = 0; k < 24; k++) {
+  const machine = getMachine('big'), { chute } = roomOf(machine), rng = seeded(4), went = [];
+  for (let pile = 0; pile < 7; pile++) {
     let after = -1;
     const ph = createTaiwanPhysics({ machine, rng, onEvent: (e) => { if (e === 'letgo') after = 0; } });
     ph.stock();
-    const at = ph.getPrizes()[1 + (k % 4)].body.position.clone();
-    const dx = (rng() - 0.5) * 0.03, dz = (rng() - 0.5) * 0.03;
-    run(ph, 2.4, () => ph.setStick((at.x + dx - ph.getClaw().cart.x) * 9, (at.z + dz - ph.getClaw().cart.z) * 9));
-    ph.setStick(0, 0); run(ph, 1);
-    ph.drop();
-    let held = null, from = null;
-    run(ph, 9, () => {
-      if (after < 0) return true;
-      if (after === 0) { held = ph.getPrizes().find((p) => p.body.position.y > 0.55); from = held?.body.position.clone(); }
-      after += STEP;
-      return Boolean(held) && after < 0.3;
-    });
-    if (held) { const d = held.body.position.vsub(from); went.push(d.x * THROW_WAY.x + d.z * THROW_WAY.z); }
+    for (let k = 0; k < 6; k++) { // they are packed tight at first, and come up more easily once the pile is loose
+      const near = ph.getPrizes().filter((p) => !p.won && p.body.position.x > chute.maxX - 0.07);
+      if (!near.length) break;
+      const at = near[Math.floor(rng() * near.length)].body.position.clone();
+      const dx = (rng() - 0.5) * 0.03, dz = (rng() - 0.5) * 0.03;
+      run(ph, 2.4, () => ph.setStick((at.x + dx - ph.getClaw().cart.x) * 9, (at.z + dz - ph.getClaw().cart.z) * 9));
+      ph.setStick(0, 0); run(ph, 1);
+      after = -1;
+      ph.drop();
+      let held = null, from = null;
+      run(ph, 9, () => {
+        if (after === 0) { held = ph.getPrizes().find((p) => p.body.position.y > 0.55); from = held?.body.position.clone(); }
+        if (after >= 0) after += STEP;
+        if (held && after >= 0.3) { const d = held.body.position.vsub(from); went.push(d.x * THROW_WAY.x + d.z * THROW_WAY.z); held = null; }
+        return ph.isBusy();
+      });
+    }
   }
-  assert.ok(went.length >= 6, `held ${went.length}`);
+  assert.ok(went.length >= 10, `held ${went.length}`);
   assert.ok(went.reduce((a, b) => a + b) / went.length > 0.05 && went.filter((d) => d > 0.02).length > went.length * 0.6, `went ${went}`);
 });
 
