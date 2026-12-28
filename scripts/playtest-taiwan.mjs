@@ -38,7 +38,7 @@ async function run(name, base, browser) {
   await shot('help');
   await page.getByTestId('tw-help-ok').click();
   await adv(0.1);
-  const fits = await page.evaluate(() => [...document.querySelectorAll('#tw-back, .belt, .key, .stick, .coin, .drop')].every((e) => {
+  const fits = await page.evaluate(() => [...document.querySelectorAll('#tw-back, #tw-hint, .belt, .key, .stick, .coin, .drop')].filter((e) => e.offsetParent).every((e) => {
     const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.top >= 0 && r.bottom <= innerHeight + 0.5 && r.width >= 40 && r.height >= 36;
   }));
   check(`${name} every control is on the screen`, fits);
@@ -100,6 +100,19 @@ async function run(name, base, browser) {
   if (await page.getByTestId('tw-win').isVisible()) { await page.getByTestId('tw-win-stay').click(); await settled(); }
   const won = await page.evaluate(() => window.__TAIWAN__.game.save.wins);
 
+  // The hint: shown on a copy, so the pile, the wins and the money are the same after as before
+  const now = () => page.evaluate(() => { const T = window.__TAIWAN__; return JSON.stringify([T.physics.exportPrizes(), T.game.save.wins, T.game.save.spent, T.game.save.credit, T.game.playing]); });
+  const before = await now();
+  await page.getByTestId('tw-hint').click(); await adv(0.05);
+  check(`${name} the hint thinks first`, await page.getByTestId('tw-lesson').isVisible() && await page.evaluate(() => window.__TAIWAN__.hint?.stage !== 'show'));
+  await shot('hint-thinking');
+  for (let i = 0; i < 80 && await page.evaluate(() => window.__TAIWAN__.hint && window.__TAIWAN__.hint.stage !== 'show'); i++) await adv(1);
+  await adv(1);
+  check(`${name} then plays a move`, await page.evaluate(() => window.__TAIWAN__.hint?.stage === 'show') && /^[123]\. /.test(await text('tw-lesson-text')), await text('tw-lesson-text'));
+  await shot('hint-move');
+  for (let i = 0; i < 30 && await page.evaluate(() => Boolean(window.__TAIWAN__.hint)); i++) await adv(1);
+  check(`${name} and everything is back as it was`, await now() === before && !await page.getByTestId('tw-lesson').isVisible());
+
   // A prize over the chute falls, is counted and shown
   await page.evaluate(() => { const p = window.__TAIWAN__.physics.getPrizes()[0].body; p.wakeUp(); p.velocity.setZero(); p.position.set(-0.26, 0.3, 0.22); });
   for (let i = 0; i < 40 && await page.evaluate(() => window.__TAIWAN__.game.save.wins) === won; i++) await adv(0.1);
@@ -109,6 +122,25 @@ async function run(name, base, browser) {
   await adv(1.5);
   check(`${name} a prize in the chute opens the win card`, await page.getByTestId('tw-win').isVisible(), await text('tw-win-name'));
   await shot('win');
+  await page.getByTestId('tw-win-stay').click(); await settled();
+  await page.evaluate(() => { const T = window.__TAIWAN__; if (!T.game.save.credit) T.insertCoin(); T.setStick(1, 0); }); await adv(0.4);
+  await page.evaluate(() => { const T = window.__TAIWAN__; T.setStick(0, 0); T.drop(); }); await adv(1);
+  await page.evaluate(() => { const p = window.__TAIWAN__.physics.getPrizes().find((q) => !q.won).body; p.wakeUp(); p.velocity.setZero(); p.position.set(-0.26, 0.3, 0.22); });
+  for (let i = 0; i < 20 && !await page.getByTestId('tw-win').isVisible(); i++) await adv(0.5);
+  await page.getByTestId('btn-win-replay').click(); await adv(0.5);
+  const at = () => page.evaluate(() => window.__TAIWAN__.player?.getProgress() ?? -1), early = await at();
+  const inside = await page.evaluate(() => [...document.querySelectorAll('.replay-bar .key')].filter((e) => !e.hidden).every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && r.height >= 36; }));
+  await shot('replay');
+  await adv(1);
+  check(`${name} the win plays back`, early > 0 && await at() > early && inside && !await page.getByTestId('tw-win').isVisible(), `${early} ${await at()} ${inside}`);
+  await page.getByTestId('btn-replay-exit').click();
+  check(`${name} and the win card comes back after it`, await page.getByTestId('tw-win').isVisible() && !await page.getByTestId('replay-bar').isVisible());
+  await page.getByTestId('tw-win-shelf').click(); await adv(0.1);
+  check(`${name} the prize shelf is the 3D one`, await page.locator('#tw-stage canvas').count() === 1);
+  await page.getByTestId('tw-prize-bao').click(); await adv(0.1);
+  check(`${name} a prize on it can be looked at up close`, /Soup Dumpling/.test(await text('tw-stage-note')));
+  await shot('shelf');
+  await page.getByTestId('tw-prizes-close').click();
   await page.getByTestId('tw-win-next').click(); await settled(); await adv(0.5);
   check(`${name} the win card leads to the next machine`, await text('tw-name') === 'Bubble Tea Bar', await text('tw-name'));
   await page.evaluate(() => window.__TAIWAN__.useMachine('big')); await settled(); await adv(0.5);

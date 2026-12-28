@@ -16,6 +16,7 @@ if (!MACHINES.some((m) => m.id === id)) throw new Error(`No machine called ${id}
 const machine = { ...getMachine(id), ...JSON.parse(over) };
 const rng = seeded(seed * 7919 + 13), brain = createBrain({ machine, rng: seeded(seed * 104729 + 7) });
 const until = Date.now() + seconds * 1000, out = { id, style, seed: +seed, plays: 0, wins: 0, moves: {} };
+if (style === 'swing') finish(brain.learn(4)); // a practised player knows each beat from several goes
 while (Date.now() < until) {
   let won = 0;
   const ph = createTaiwanPhysics({ machine, rng, onWin: () => won++ });

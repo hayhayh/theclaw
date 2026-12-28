@@ -48,6 +48,7 @@
         }
       }
     </script>
+    <link rel="stylesheet" href="./claw-face.css?v=2.0.46" />
     <link rel="stylesheet" href="./taiwan.css?v=2.0.46" />
   </head>
   <body data-machine="bao">
@@ -57,6 +58,15 @@
     <button id="tw-hint" class="mode-pill hint-key" data-testid="tw-hint" type="button">Hint</button>
     <div id="tw-inset" class="inset" data-testid="tw-inset" aria-hidden="true" hidden><span id="tw-inset-name">Side</span></div>
     <div id="tw-lesson" class="lesson" data-testid="tw-lesson" role="group" aria-label="Hint" hidden>
+      <svg class="hint-claw" viewBox="0 0 40 44" aria-hidden="true">
+          <path class="hint-cable" d="M20 0v12" />
+          <g class="hint-arm hint-arm-left"><path d="M13 24C4 28 4 37 12 41" /></g>
+          <g class="hint-arm hint-arm-right"><path d="M27 24C36 28 36 37 28 41" /></g>
+          <circle class="hint-head" cx="20" cy="20" r="10" />
+          <circle class="hint-eye" cx="16.5" cy="19" r="1.6" />
+          <circle class="hint-eye" cx="23.5" cy="19" r="1.6" />
+          <path class="hint-mouth" d="M17.5 23q2.5 2 5 0" />
+        </svg>
       <p id="tw-lesson-text" data-testid="tw-lesson-text" role="status" aria-live="polite"></p>
       <i id="tw-lesson-bar"><em id="tw-lesson-fill"></em></i>
       <button id="tw-lesson-stop" data-testid="tw-lesson-stop" type="button">Stop</button>
@@ -146,7 +156,7 @@
     <div id="tw-prizes" class="sheet" data-testid="tw-prizes" role="dialog" aria-modal="true" aria-labelledby="tw-prizes-title" hidden>
       <div class="card">
         <h2 id="tw-prizes-title">Prize shelf</h2>
-        <div class="stage"><div id="tw-stage" data-testid="tw-stage"></div><span id="tw-stage-note"></span><button id="tw-stage-all" type="button" hidden>All prizes</button></div>
+        <div class="stage"><div id="tw-stage" data-testid="tw-stage"></div><span id="tw-stage-note" data-testid="tw-stage-note"></span><button id="tw-stage-all" type="button" hidden>All prizes</button></div>
         <div id="tw-shelf" class="shelf" data-testid="tw-shelf"></div>
         <button id="tw-prizes-close" class="big" data-testid="tw-prizes-close" type="button">Close</button>
       </div>

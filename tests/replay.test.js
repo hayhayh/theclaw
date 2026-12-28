@@ -98,3 +98,14 @@ test('replay keeps floppy limb poses and the machine it was recorded on', () => 
   assert.equal(half.key, 'armL');
   assert.ok(Math.abs(half.p[1] - 0.5) < 1e-6, `expected the limb halfway, got ${half.p[1]}`);
 });
+
+test('the lead-in kept before the drop can be longer, to show a swing being built', () => {
+  const frames = (leadIn) => {
+    const rec = createReplayRecorder({ sampleHz: 30, ...(leadIn && { leadIn }) });
+    rec.startRecording();
+    for (let i = 0; i < 180; i++) rec.captureFrame(1 / 30, { state: i < 150 ? STATES.MOVING_X : STATES.DROPPING, gantry: { x: 0, z: 0 }, head: { p: [0, 1, 0], q: [0, 0, 0, 1] }, prongs: [], prongYaws: [], prizes: [] });
+    return rec.freezeWinReplay({ id: 'x' }, {}).frames.filter((f) => f.state === STATES.MOVING_X).length;
+  };
+  assert.ok(Math.abs(frames(3) - 90) <= 2, `${frames(3)}`);
+  assert.ok(frames() <= 18, `${frames()}`);
+});

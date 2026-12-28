@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createGame, describe, COIN_PLAYS, loadSave, SAVE_KEY } from '../src/taiwan/game.js';
 import { MACHINES, PRIZES, PLAY_COST, PLAY_SECONDS, THROW_WAY, getMachine, rarityOf, roomOf } from '../src/taiwan/config.js';
 import { createTaiwanPhysics, PHASE, STEP } from '../src/taiwan/physics.js';
+import { createBrain, finish, steady } from '../src/taiwan/brain.js';
 
 const memory = (value) => { const m = new Map(value ? [[SAVE_KEY, value]] : []); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; };
 const seeded = (s) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
@@ -342,4 +343,35 @@ test('a saved pile with one plush inside another is sorted out when it is loaded
   assert.ok(a.distanceTo(b) > 0.05, `still ${a.distanceTo(b).toFixed(3)} apart`);
   run(ph, 3);
   assert.equal(won, 0);
+});
+
+test('on every machine a swing in time beats the throw, and a straight drop does not', () => {
+  for (const machine of [getMachine('bao'), getMachine('pineapple'), getMachine('big')]) {
+    const brain = createBrain({ machine, rng: seeded(5) });
+    finish(brain.learn());
+    const angle = (move) => {
+      const ph = createTaiwanPhysics({ machine, rng: seeded(5) });
+      finish(brain.play(ph, { x: 0.1, z: 0, ...move }, steady, { quick: true }));
+      return ph.getClaw().entry;
+    };
+    assert.ok(angle({ kind: 'full' }) < machine.catch / 2, `${machine.id} straight ${angle({ kind: 'full' }).toFixed(3)}`);
+    const best = Math.max(...brain.learned.map(angle));
+    assert.ok(best > 1.3 * machine.catch, `${machine.id} best swing ${best.toFixed(3)}`);
+  }
+});
+
+test('the move a hint shows plays out just as it did when it was tried', () => {
+  const machine = getMachine('bao'), pile = createTaiwanPhysics({ machine, rng: seeded(21) });
+  pile.stock();
+  const poses = pile.exportPrizes(), brain = createBrain({ machine, rng: seeded(4) }), found = finish(brain.lesson(poses));
+  assert.ok(found.won, 'a full pile has a winning move');
+  const [a, b] = [0, 1].map(() => {
+    let won = 0;
+    const { r, seed } = brain.clean(), ph = createTaiwanPhysics({ machine, rng: seed, onWin: () => won++ });
+    ph.stock(poses);
+    finish(brain.play(ph, found.move, r));
+    return { won, pile: JSON.stringify(ph.exportPrizes()) };
+  });
+  assert.ok(a.won > 0);
+  assert.deepEqual(a, b);
 });

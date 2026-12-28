@@ -11,7 +11,7 @@
 //
 // Everything here is a generator that yields once per physics step, so a page can think in slices and show a move at full speed.
 import { createTaiwanPhysics, STEP, PHASE } from './physics.js';
-import { roomOf } from './config.js';
+import { roomOf, THROW_WAY } from './config.js';
 
 export const ERROR = { aim: 0.015, beat: 0.04, rhythm: 0.05 }; // a person's: metres, seconds, and part of a turn, all either way
 const TURNS = 3; // of the stick before pressing
@@ -24,6 +24,7 @@ export function finish(steps) { for (;;) { const { done, value } = steps.next();
 
 export function createBrain({ machine, rng = Math.random }) {
   const { chute, reach } = roomOf(machine), big = !!machine.seats, size = big ? 1.7 : 1;
+  const bite = big ? 0.33 : 0.132; // the head is this far above a plush its fingers are round
   const turn = big ? 0.7 : 0.55; // seconds: the claw's own rhythm on this machine
   const mouth = { x: (chute.minX + chute.maxX) / 2, z: (chute.minZ + chute.maxZ) / 2 };
   const gap = ({ x, z }) => Math.hypot(Math.max(0, x - chute.maxX), Math.max(0, chute.minZ - z));
@@ -66,18 +67,27 @@ export function createBrain({ machine, rng = Math.random }) {
   }
 
   // Spending a few coins to learn the machine: for each way of swinging and each beat, where does the claw come down
-  // compared with where the stick was first moved, at every height?
+  // compared with where the stick was first moved, at every height? One exact try, or the average of a few human ones.
   let learned = null;
-  function* learn() {
+  function* learn(tries = 1) {
     const list = [];
     for (const [kind, way] of [['circle', 1], ['circle', -1], ['rock', 1]]) for (let beat = 0; beat < BEATS; beat++) {
-      const ph = createTaiwanPhysics({ machine, rng: steady, onWin: () => {} }), { head, cart } = ph.getClaw(), path = [];
-      yield* run(ph, 0.4);
-      const from = { x: cart.x, z: cart.z };
-      yield* swing(ph, { kind, beat, way }, steady, ph.setStick);
-      ph.setStick(0, 0);
-      ph.drop();
-      yield* run(ph, 4, () => { path.push({ y: head.position.y, x: head.position.x - from.x, z: head.position.z - from.z }); return ph.getPhase() === PHASE.DROP; });
+      const path = [];
+      for (let n = 0; n < tries; n++) {
+        const r = tries > 1 ? rng : steady, ph = createTaiwanPhysics({ machine, rng: steady, onWin: () => {} }), { head, cart } = ph.getClaw();
+        yield* run(ph, 0.4);
+        const from = { x: cart.x, z: cart.z };
+        yield* swing(ph, { kind, beat, way }, r, ph.setStick);
+        ph.setStick(0, 0);
+        ph.drop();
+        let i = 0;
+        yield* run(ph, 4, () => {
+          const at = (path[i++] ??= { y: 0, x: 0, z: 0, lean: 0, n: 0 }), k = 1 / ++at.n;
+          at.y += (head.position.y - at.y) * k; at.x += (head.position.x - from.x - at.x) * k; at.z += (head.position.z - from.z - at.z) * k;
+          at.lean += ((head.position.x - cart.x) * THROW_WAY.x + (head.position.z - cart.z) * THROW_WAY.z - at.lean) * k; // how far out beyond the carriage
+          return ph.getPhase() === PHASE.DROP;
+        });
+      }
       list.push({ kind, beat, way, path });
     }
     learned = list;
@@ -91,7 +101,7 @@ export function createBrain({ machine, rng = Math.random }) {
       .sort((a, b) => gap(a) - 0.5 * a.y - (gap(b) - 0.5 * b.y)).slice(0, most);
   }
 
-  function moves(poses, style) {
+  function moves(poses, style, beats = 5) {
     const list = [];
     for (const t of targets(poses, 3)) {
       const d = Math.hypot(t.x - mouth.x, t.z - mouth.z) || 1, away = { x: (t.x - mouth.x) / d, z: (t.z - mouth.z) / d };
@@ -103,11 +113,11 @@ export function createBrain({ machine, rng = Math.random }) {
       if (style === 'straight') continue;
       const swung = [];
       for (const { kind, beat, way, path } of learned) {
-        const at = path.find((p) => p.y < t.y + 0.13 * size) ?? path.at(-1); // the head is this far above a plush its fingers are round
-        const out = at.x * away.x + at.z * away.z, x = t.x - at.x, z = t.z - at.z;
-        if (out > 0.02 * size && x > reach.minX + 0.02 && x < reach.maxX - 0.02 && z > reach.minZ + 0.02 && z < reach.maxZ - 0.02) swung.push({ kind, t, beat, way, x, z, out });
+        const at = path.find((p) => p.y < t.y + bite) ?? path.at(-1);
+        const out = at.lean, x = t.x - at.x, z = t.z - at.z;
+        if (out > 0.7 * machine.catch && x > reach.minX + 0.02 && x < reach.maxX - 0.02 && z > reach.minZ + 0.02 && z < reach.maxZ - 0.02) swung.push({ kind, t, beat, way, x, z, out });
       }
-      list.push(...swung.sort((a, b) => b.out - a.out).slice(0, 5)); // the ones that come most from the chute side
+      list.push(...swung.sort((a, b) => b.out - a.out).slice(0, beats)); // the ones that come most from the chute side
     }
     return list;
   }
@@ -124,18 +134,16 @@ export function createBrain({ machine, rng = Math.random }) {
   }
 
   // The best move for a pile, with how often it won when tried with a person's error
-  function* choose(poses, style = 'swing', onProgress = () => {}) {
+  function* choose(poses, style = 'swing') {
     if (style === 'swing' && !learned) yield* learn();
     const list = moves(poses, style);
     if (style === 'plain' || !list.length) return list[0] ?? null;
     const mean = (m) => m.tries.reduce((n, t) => n + t.worth, 0) / m.tries.length;
-    let done = 0;
-    const step = () => onProgress(++done / (list.length + 12));
-    for (const m of list) { m.tries = [yield* attempt(poses, m)]; step(); }
+    for (const m of list) m.tries = [yield* attempt(poses, m)];
     const best = list.sort((a, b) => mean(b) - mean(a)).slice(0, 4);
     for (const m of best) { // the first try is what picked it out, so it flatters: judge on later ones
       m.tries = [];
-      for (let i = 0; i < 3; i++) { m.tries.push(yield* attempt(poses, m)); step(); }
+      for (let i = 0; i < 3; i++) m.tries.push(yield* attempt(poses, m));
       if (m.tries.every((t) => t.won)) break;
     }
     const top = best.filter((m) => m.tries.length === 3).sort((a, b) => mean(b) - mean(a))[0];
@@ -143,13 +151,21 @@ export function createBrain({ machine, rng = Math.random }) {
     return top;
   }
 
-  // A run of this move to show the player: a clean one if it wins, else one with a person's error that does.
-  // The same take gives the same play again, step for step.
-  const takeOf = (n) => ({ r: n ? seeded(n * 977) : steady, seed: seeded(n * 31 + 5), quick: false });
-  function* rehearse(poses, move, tries = 5) {
-    for (let n = 0; n < tries; n++) if ((yield* attempt(poses, move, takeOf(n))).won) return { take: n, won: true };
-    return { take: 0, won: false };
+  // A move worth showing the player: swung ones first, because the swing is what there is to learn. It has to win when done
+  // cleanly, and at least once in two tries with a person's error. The clean run plays out the same, step for step, when shown.
+  const clean = () => ({ r: steady, seed: seeded(5), quick: false });
+  function* lesson(poses, onProgress = () => {}) {
+    if (!learned) yield* learn();
+    const all = moves(poses, 'swing', 8), list = [...all.filter((m) => m.beat !== undefined), ...all.filter((m) => m.beat === undefined)];
+    let spare = null; // the best of the rest
+    for (const [i, move] of list.entries()) {
+      onProgress(i / list.length);
+      const { won, worth } = yield* attempt(poses, move, clean());
+      if (won) for (let k = 0; k < 2; k++) if ((yield* attempt(poses, move)).won) return { move, won: true };
+      if (!spare || worth > spare.worth) spare = { move, won: won > 0, worth };
+    }
+    return spare;
   }
 
-  return { turn, rehearse, takeOf, learn, moves, targets, play, attempt, choose, get learned() { return learned; } };
+  return { turn, lesson, clean, learn, moves, targets, play, attempt, choose, get learned() { return learned; } };
 }

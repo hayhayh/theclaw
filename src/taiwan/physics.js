@@ -16,8 +16,8 @@ const CARRIAGE_ACCEL = 8;
 const WINCH_ACCEL = 5;
 export const SWING = { drag: 0.6, rub: 4, reach: 0.08, stop: 1.6 }; // 1/s, how fast the swing dies down; Ns/m of the cap rubbing on the carriage while the cable is shorter than reach (m); Nm of the plate when the claw leans too far
 export const FEED = { slack: 0.05, dig: 0.05 }; // seconds of slack cable that stop the drop, and the extra cable let out so the claw digs in
-export const GRIP = { close: 1.2, rise: 0.09, full: 1.6, spread: 1.6, stop: 12, steady: 0.35, arm: 3.5, snap: 12, ease: 2.5 }; // Nm per arm, arm speed in rad/s
-export const PLATE = { rate: 24, max: 8, torque: 1.5, release: 1, grip: 1.2, beyond: 0.6, longest: 0.45, ahead: 0.06 }; // 1/s, rad/s and Nm of the knock, the part of the tilt at which the arms let go, Nm per arm until then
+export const GRIP = { close: 1.2, rise: 0.3, full: 1.6, spread: 1.6, stop: 12, steady: 0.35, arm: 3.5, snap: 12, ease: 2.5 }; // Nm per arm, arm speed in rad/s
+export const PLATE = { rate: 24, max: 8, torque: 1.5, release: 1, grip: 1.2, beyond: 0.6, longest: 0.45 }; // 1/s, rad/s and Nm of the knock, the part of the tilt at which the arms let go, Nm per arm until then
 export const CORD = { turn: 0.03, drag: 0.015 }; // Nm per rad and per rad/s: the coiled cord holds the claw back from spinning on its cable
 const UP = new CANNON.Vec3(0, 1, 0);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -313,6 +313,7 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
   let twist = 0;
   let phase = PHASE.AIM;
   let phaseTime = 0;
+  let entry = 0; // m, how far out beyond its carriage, seen from the chute, the claw came down on the pile
   let throwWay = THROW_WAY; // which way the plate knocks the claw this time
   let stick = { x: 0, z: 0 };
   const cart = { x: ROOM.home.x, z: ROOM.home.z, vx: 0, vz: 0 };
@@ -434,11 +435,12 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
     }
   }
 
-  // The plate hangs tilted, so a claw that comes up straight is knocked away from the chute. One that comes up swinging far
-  // enough toward the chute meets the plate on its other side, and is knocked that way instead: that is what a good swing is for
+  // The plate hangs tilted, so a claw that went straight down is knocked away from the chute. One that swung out and went in at
+  // an angle is pulled back toward the chute by its cable, meets the plate on the other side and is knocked that way instead.
+  // It goes by the angle in, which the player controls, not by how the claw is swinging when it comes up: snagging on the
+  // neighbours sets a straight one swinging just as hard.
   function plateSide() {
-    const out = (head.position.x - cart.x + PLATE.ahead * head.velocity.x) * THROW_WAY.x + (head.position.z - cart.z + PLATE.ahead * head.velocity.z) * THROW_WAY.z;
-    return out < -machine.catch ? { x: -THROW_WAY.x, z: -THROW_WAY.z } : THROW_WAY;
+    return entry > machine.catch ? { x: -THROW_WAY.x, z: -THROW_WAY.z } : THROW_WAY;
   }
 
   function advance(dt) {
@@ -447,6 +449,7 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
     if (phase === PHASE.DROP) {
       want = machine.drop;
       slack = tension < 1.6 * heft && phaseTime > 0.15 ? slack + dt : 0;
+      if (!slack) entry = (head.position.x - cart.x) * THROW_WAY.x + (head.position.z - cart.z) * THROW_WAY.z;
       if (cable >= maxCable() || slack > FEED.slack) { cable = Math.min(maxCable(), cable + FEED.dig); winch = 0; want = 0; setPhase(PHASE.CLOSE); onEvent('landed'); }
     } else if (phase === PHASE.CLOSE) {
       if (phaseTime > 0.12 && !closing) { closing = true; power = fullGrip ? GRIP.full : GRIP.close; onEvent('close'); }
@@ -519,7 +522,7 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
     },
     getPhase: () => phase,
     getPrizes: () => prizes,
-    getClaw: () => ({ head, arms: arms.map((a) => a.body), cart, cable, tension, railY: machine.railY, angles: arms.map(armAngle) }),
+    getClaw: () => ({ head, arms: arms.map((a) => a.body), cart, cable, tension, railY: machine.railY, angles: arms.map(armAngle), entry }),
     swing: () => ({ x: head.position.x - cart.x, z: head.position.z - cart.z }),
     isBusy: () => phase !== PHASE.AIM,
     pin,

@@ -1,0 +1,69 @@
+/* The little claw that thinks up a hint. Both modes use it. */
+.hint-claw {
+  flex: none;
+  width: 34px;
+  height: 38px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+
+.hint-claw .hint-head {
+  fill: var(--accent-hi);
+}
+
+.hint-claw .hint-eye {
+  fill: currentColor;
+  stroke: none;
+}
+
+.hint-claw .hint-mouth {
+  stroke-width: 1.6;
+}
+
+/* while it thinks, the little claw bobs, grabs and blinks */
+@media (prefers-reduced-motion: no-preference) {
+  .is-thinking .hint-claw {
+    animation: hint-bob 1.1s ease-in-out infinite;
+  }
+
+  .is-thinking .hint-arm-left {
+    animation: hint-grab-left 1.1s ease-in-out infinite;
+  }
+
+  .is-thinking .hint-arm-right {
+    animation: hint-grab-right 1.1s ease-in-out infinite;
+  }
+
+  .is-thinking .hint-eye {
+    transform-origin: center;
+    transform-box: fill-box;
+    animation: hint-blink 2.2s linear infinite;
+  }
+}
+
+.hint-arm-left {
+  transform-origin: 13px 24px;
+}
+
+.hint-arm-right {
+  transform-origin: 27px 24px;
+}
+
+@keyframes hint-bob {
+  50% { transform: translateY(4px); }
+}
+
+@keyframes hint-grab-left {
+  50% { transform: rotate(-22deg); }
+}
+
+@keyframes hint-grab-right {
+  50% { transform: rotate(22deg); }
+}
+
+@keyframes hint-blink {
+  0%, 90%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.1); }
+}

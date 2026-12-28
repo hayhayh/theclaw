@@ -264,6 +264,7 @@ const SLICE = 40; // ms of thinking per frame
 
 function say(text, { progress = null, button = 'Stop' } = {}) {
   if ($('lesson-text').textContent !== text) $('lesson-text').textContent = text;
+  $('lesson').classList.toggle('is-thinking', progress !== null);
   $('lesson-bar').hidden = progress === null;
   if (progress !== null) $('lesson-fill').style.width = `${Math.round(progress * 100)}%`;
   $('lesson-stop').textContent = button;
@@ -297,13 +298,12 @@ function endHint(text) {
 
 function* thinkHint(poses) {
   const brain = createBrain({ machine: game.machine() });
-  const move = yield* brain.choose(poses, 'swing', (p) => { hint.progress = p * 0.9; });
-  if (!move) return null;
-  return { brain, move, ...(yield* brain.rehearse(poses, move)) };
+  const found = yield* brain.lesson(poses, (p) => { hint.progress = p; });
+  return found && { brain, ...found };
 }
 
-function showHint({ brain, move, take, won }) {
-  const { r, seed } = brain.takeOf(take), real = physics.getPrizes().filter((p) => !p.won);
+function showHint({ brain, move, won }) {
+  const { r, seed } = brain.clean(), real = physics.getPrizes().filter((p) => !p.won);
   const copy = createTaiwanPhysics({ machine: game.machine(), rng: seed, onEvent, onWin: () => { hint.won = true; audio.playChuteThud(); } });
   copy.stock(hint.poses);
   copy.getPrizes().forEach((p, i) => { p.id = real[i].id; }); // so every plush keeps its looks
@@ -664,7 +664,7 @@ window.__TAIWAN__ = {
   get ready() { return ready && !filling; },
   get soundOn() { return audio.isRunning(); },
   hold(on) { manual = on; last = 0; },
-  advance(seconds) { for (let t = 0; t < seconds - 1e-9; t += 1 / 60) { advance(1 / 60); scene.sync(hint?.copy ?? physics, 1); scene.update(1 / 60); } draw(0); },
+  advance(seconds) { for (let t = 0; t < seconds - 1e-9; t += 1 / 60) { advance(1 / 60); scene.sync(hint?.copy ?? physics, 1); scene.update(1 / 60); } draw(player ? seconds : 0); },
 };
 
 await scene.prebuild((p) => { $('load-fill').style.width = `${Math.round(p * 100)}%`; });
