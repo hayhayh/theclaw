@@ -221,8 +221,10 @@ function startReplay() {
   partied = false;
   closeSheet('win');
   document.body.dataset.replay = 'on';
-  replayBar.style.minHeight = `${$('deck').getBoundingClientRect().height}px`;
+  const wide = window.matchMedia('(orientation: landscape) and (max-height: 560px)').matches;
+  replayBar.style.minHeight = wide ? '' : `${$('deck').getBoundingClientRect().height}px`;
   replayBar.hidden = false;
+  layout();
   scene.setCloseUp(true);
   showSpeed();
 }
@@ -234,6 +236,7 @@ function endReplay() {
   player = null;
   delete document.body.dataset.replay;
   replayBar.hidden = true;
+  layout();
   scene.setCloseUp(false);
   openSheet('win');
 }
@@ -245,7 +248,7 @@ byId('btn-win-replay').addEventListener('click', startReplay);
 byId('btn-replay-exit').addEventListener('click', endReplay);
 byId('btn-replay-restart').addEventListener('click', () => { player.restart(); partied = false; });
 byId('btn-replay-speed').addEventListener('click', () => { player.setSpeed(player.getSpeed() < 0.9 ? 1 : 0.65); showSpeed(); });
-byId('btn-replay-view').addEventListener('click', () => { setView(view === 'front' ? 'side' : 'front'); byId('btn-replay-view').textContent = view === 'front' ? 'Side' : 'Front'; });
+byId('btn-replay-view').addEventListener('click', () => { setView(view === 'front' ? 'side' : 'front'); });
 
 // --- hint --------------------------------------------------------------------
 // Tries moves on hidden copies of the pile, plays the best one on a copy the player can watch, then shows their own pile again.
@@ -460,7 +463,7 @@ $('stage-all').addEventListener('click', () => showShelf());
 function setView(next) {
   view = next;
   scene.setView(next);
-  $('inset-name').textContent = next === 'side' ? 'Front' : 'Side';
+  $('inset-name').textContent = byId('btn-replay-view').textContent = next === 'side' ? 'Front' : 'Side';
   $('front').setAttribute('aria-pressed', String(next === 'front'));
   $('side').setAttribute('aria-pressed', String(next === 'side'));
   showZoom();
@@ -553,7 +556,7 @@ function keyStick() {
 
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
-  if (sheetOpen()) { if (e.code === 'Escape') { closeShelf(); for (const id of ['help', 'menu', 'machines', 'win']) closeSheet(id); } return; }
+  if (sheetOpen()) { if (e.code === 'Escape') { if (!$('prizes').hidden) closeShelf(); else for (const id of ['help', 'menu', 'machines', 'win']) closeSheet(id); } return; }
   if (player) { if (e.code === 'Escape') endReplay(); return; }
   if (ARROWS[e.code]) { e.preventDefault(); if (!e.repeat) { keys.add(e.code); keyStick(); } }
   else if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) drop(); }
@@ -597,6 +600,11 @@ $('win-stay').addEventListener('click', () => { closeSheet('win'); if (physics.g
 // --- frame -----------------------------------------------------------------
 
 function layout() {
+  if (player) { // the replay bar stands where the controls were, or across the bottom of a phone on its side
+    scene.setInsets({ top: 0, bottom: replayBar.getBoundingClientRect().height });
+    scene.resize();
+    return;
+  }
   const wide = window.matchMedia('(orientation: landscape) and (max-height: 560px)').matches;
   scene.setInsets({ top: 0, bottom: wide ? 0 : $('deck').getBoundingClientRect().height });
   scene.resize();
@@ -608,7 +616,7 @@ document.addEventListener('visibilitychange', () => { last = 0; if (document.hid
 function advance(dt) {
   if (sheetOpen() || filling || player) return;
   if (hint?.stage === 'wait' && staffWait <= 0) Object.assign(hint, { stage: 'think', poses: physics.exportPrizes() }, { steps: thinkHint(physics.exportPrizes()) });
-  if (hint && hint.stage !== 'wait') return advanceHint(dt);
+  if (hint && hint.stage !== 'wait') { hideToast(); return advanceHint(dt); }
   const wasBusy = physics.isBusy();
   if (game.countDown(dt)) drop();
   physics.step(dt);

@@ -110,6 +110,13 @@ async function run(name, base, browser) {
   await adv(1);
   check(`${name} then plays a move`, await page.evaluate(() => window.__TAIWAN__.hint?.stage === 'show') && /^[123]\. /.test(await text('tw-lesson-text')), await text('tw-lesson-text'));
   await shot('hint-move');
+  const clear = await page.evaluate(() => {
+    const box = (id) => document.getElementById(id).getBoundingClientRect(), panel = box('tw-lesson'), stop = box('tw-lesson-stop');
+    const over = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    return document.elementFromPoint(stop.left + stop.width / 2, stop.top + stop.height / 2)?.id === 'tw-lesson-stop' && !over(panel, box('tw-inset'))
+      && [...document.querySelectorAll('.key, .belt, .stick, .till, .drop')].filter((e) => e.offsetParent).every((e) => !over(panel, e.getBoundingClientRect()) && !over(box('tw-inset'), e.getBoundingClientRect()));
+  });
+  check(`${name} nothing covers the hint or the side window`, clear);
   for (let i = 0; i < 30 && await page.evaluate(() => Boolean(window.__TAIWAN__.hint)); i++) await adv(1);
   check(`${name} and everything is back as it was`, await now() === before && !await page.getByTestId('tw-lesson').isVisible());
 

@@ -18,7 +18,7 @@ export function loadSave(storage) {
     const reached = m.id === 'big' && !(raw?.layout >= 4) && paid >= 290; // full grip came at NT$290 there before, and it stays earned
     save.sinceWin[m.id] = reached ? m.ceiling : Math.min(m.ceiling, count(paid));
     const pile = raw?.piles?.[m.id];
-    const fits = raw?.layout === LAYOUT || (raw?.layout >= 4 && m.id !== 'big'); // only Big Plush changed after 4
+    const fits = raw?.layout === LAYOUT; // every wall changed at 6
     if (fits && Array.isArray(pile) && pile.length >= restockBelow(m) && pile.length <= 40
       && pile.every((p) => Array.isArray(p) && p.length === 8 && PRIZES[p[0]] && p.slice(1).every(Number.isFinite))) save.piles[m.id] = pile;
   }

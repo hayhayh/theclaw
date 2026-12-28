@@ -1,6 +1,7 @@
 // Plays the Taiwan machines with the brain the hint uses (src/taiwan/brain.js), to judge how hard they are.
 // Usage: node scripts/play-taiwan.mjs <machine> [style] [seed] [seconds] [json overrides of the machine]
 //   plain     straight down on the easiest plush, no thinking: what a beginner does
+//   practised swings on its best beat at the easiest plush, no thinking: what someone who has learned the rhythm does
 //   straight  thinks ahead, but never swings the claw
 //   swing     thinks ahead over the same straight drops and over swung ones
 // Only normal-grip plays: a guaranteed play is never counted. The thinking is done on a hidden copy of the pile, and both the
@@ -15,8 +16,13 @@ const [, , id = 'bao', style = 'swing', seed = '1', seconds = '50', over = '{}']
 if (!MACHINES.some((m) => m.id === id)) throw new Error(`No machine called ${id}`);
 const machine = { ...getMachine(id), ...JSON.parse(over) };
 const rng = seeded(seed * 7919 + 13), brain = createBrain({ machine, rng: seeded(seed * 104729 + 7) });
-const until = Date.now() + seconds * 1000, out = { id, style, seed: +seed, plays: 0, wins: 0, moves: {} };
-if (style === 'swing') finish(brain.learn(4)); // a practised player knows each beat from several goes
+const started = Date.now();
+let until = started + seconds * 1000;
+const out = { id, style, seed: +seed, plays: 0, wins: 0, moves: {} };
+if (style === 'swing' || style === 'practised') {
+  finish(brain.learn(12)); // a practised player knows each beat from many goes
+  until += Date.now() - started;
+}
 while (Date.now() < until) {
   let won = 0;
   const ph = createTaiwanPhysics({ machine, rng, onWin: () => won++ });

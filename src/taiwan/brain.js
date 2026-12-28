@@ -82,9 +82,11 @@ export function createBrain({ machine, rng = Math.random }) {
         ph.drop();
         let i = 0;
         yield* run(ph, 4, () => {
-          const at = (path[i++] ??= { y: 0, x: 0, z: 0, lean: 0, n: 0 }), k = 1 / ++at.n;
+          const at = (path[i++] ??= { y: 0, x: 0, z: 0, lean: 0, spread: 0, n: 0 }), k = 1 / ++at.n;
           at.y += (head.position.y - at.y) * k; at.x += (head.position.x - from.x - at.x) * k; at.z += (head.position.z - from.z - at.z) * k;
-          at.lean += ((head.position.x - cart.x) * THROW_WAY.x + (head.position.z - cart.z) * THROW_WAY.z - at.lean) * k; // how far out beyond the carriage
+          const off = (head.position.x - cart.x) * THROW_WAY.x + (head.position.z - cart.z) * THROW_WAY.z - at.lean; // how far out beyond the carriage
+          at.lean += off * k;
+          at.spread += (off * off * (1 - k) - at.spread) * k; // and how much that varies
           return ph.getPhase() === PHASE.DROP;
         });
       }
@@ -115,9 +117,9 @@ export function createBrain({ machine, rng = Math.random }) {
       for (const { kind, beat, way, path } of learned) {
         const at = path.find((p) => p.y < t.y + bite) ?? path.at(-1);
         const out = at.lean, x = t.x - at.x, z = t.z - at.z;
-        if (out > 0.7 * machine.catch && x > reach.minX + 0.02 && x < reach.maxX - 0.02 && z > reach.minZ + 0.02 && z < reach.maxZ - 0.02) swung.push({ kind, t, beat, way, x, z, out });
+        if (out > 0.7 * machine.catch && x > reach.minX + 0.02 && x < reach.maxX - 0.02 && z > reach.minZ + 0.02 && z < reach.maxZ - 0.02) swung.push({ kind, t, beat, way, x, z, sure: (out - machine.catch) / (Math.sqrt(at.spread) + 0.01) });
       }
-      list.push(...swung.sort((a, b) => b.out - a.out).slice(0, beats)); // the ones that come most from the chute side
+      list.push(...swung.sort((a, b) => b.sure - a.sure).slice(0, beats)); // the ones that most surely come in at a wide enough angle
     }
     return list;
   }
@@ -135,8 +137,9 @@ export function createBrain({ machine, rng = Math.random }) {
 
   // The best move for a pile, with how often it won when tried with a person's error
   function* choose(poses, style = 'swing') {
-    if (style === 'swing' && !learned) yield* learn();
+    if ((style === 'swing' || style === 'practised') && !learned) yield* learn();
     const list = moves(poses, style);
+    if (style === 'practised') return list.find((m) => m.beat !== undefined) ?? list[0] ?? null;
     if (style === 'plain' || !list.length) return list[0] ?? null;
     const mean = (m) => m.tries.reduce((n, t) => n + t.worth, 0) / m.tries.length;
     for (const m of list) m.tries = [yield* attempt(poses, m)];
