@@ -1,4 +1,4 @@
-// Plays Taiwan mode in a real browser. Usage: node scripts/playtest-taiwan.mjs [phone] [small] [desktop] [wide]
+// Plays Taiwan mode in a real browser. Usage: node scripts/playtest-taiwan.mjs [phone] [iphone] [small] [desktop] [wide]
 // The page clock is driven by hand (window.__TAIWAN__.advance), so slow software rendering does not matter.
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -7,6 +7,7 @@ import { launchBrowser, startStaticServer } from './playtest.mjs';
 const SHOTS = process.env.SHOTS_DIR || 'playtest-shots';
 const SIZES = {
   phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
+  iphone: { viewport: { width: 375, height: 549 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
   small: { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true },
   desktop: { viewport: { width: 1280, height: 800 } },
   wide: { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true },
@@ -37,11 +38,23 @@ async function run(name, base, browser) {
   await shot('help');
   await page.getByTestId('tw-help-ok').click();
   await adv(0.1);
-  const fits = await page.evaluate(() => [...document.querySelectorAll('#tw-top > *, #tw-deck .controls > *, .meter')].every((e) => {
-    const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.top >= 0 && r.bottom <= innerHeight + 0.5 && r.width > 40;
+  const fits = await page.evaluate(() => [...document.querySelectorAll('#tw-back, .belt, .key, .stick, .coin, .drop')].every((e) => {
+    const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.top >= 0 && r.bottom <= innerHeight + 0.5 && r.width >= 40 && r.height >= 36;
   }));
   check(`${name} every control is on the screen`, fits);
   await shot('ready');
+
+  const played = () => page.evaluate(() => window.__TAIWAN__.game.playing);
+  check(`${name} the claw button does nothing before a play`, await page.getByTestId('tw-drop').isDisabled());
+  await page.evaluate(() => window.__TAIWAN__.setStick(1, 0)); await page.evaluate(() => window.__TAIWAN__.setStick(0, 0));
+  check(`${name} without a coin the stick asks for one`, !await played() && /coin/i.test(await text('tw-toast')));
+  await page.getByTestId('tw-coin').click();
+  check(`${name} the coin button only buys plays`, !await played() && await text('tw-credit') === '5');
+  const size = () => page.evaluate(() => { const T = window.__TAIWAN__; return T.scene.getZoom(); });
+  await page.getByTestId('tw-zoom-in').click(); await adv(1.5);
+  check(`${name} zoom in and back`, await size() > 1.3 && await text('tw-zoom') === '1.4x');
+  await shot('zoom');
+  await page.getByTestId('tw-zoom').click(); await adv(1);
 
   // Push the real joystick with the real pointer
   const box = await page.getByTestId('tw-stick').boundingBox();
@@ -51,7 +64,7 @@ async function run(name, base, browser) {
   await page.mouse.move(cx, cy); await page.mouse.down(); await page.mouse.move(cx + 60, cy, { steps: 2 });
   await adv(0.6);
   const right = await cart();
-  check(`${name} touching the stick pays and moves the claw right`, right.x > start.x + 0.1 && await page.evaluate(() => window.__TAIWAN__.game.playing));
+  check(`${name} the stick starts a play and moves the claw right`, right.x > start.x + 0.1 && await page.evaluate(() => window.__TAIWAN__.game.playing));
   await page.mouse.move(cx - 60, cy, { steps: 2 }); await adv(0.43);
   await page.mouse.move(cx + 60, cy, { steps: 2 }); await adv(0.43);
   const swing = await page.evaluate(() => Math.abs(window.__TAIWAN__.physics.swing().x));
@@ -87,7 +100,7 @@ async function run(name, base, browser) {
   // A prize over the chute falls, is counted and shown
   await page.evaluate(() => { const p = window.__TAIWAN__.physics.getPrizes()[0].body; p.wakeUp(); p.velocity.setZero(); p.position.set(-0.26, 0.3, 0.22); });
   for (let i = 0; i < 40 && await page.evaluate(() => window.__TAIWAN__.game.save.wins) === won; i++) await adv(0.1);
-  await page.evaluate(() => { window.__TAIWAN__.setStick(1, 0); window.__TAIWAN__.press(); });
+  await page.evaluate(() => { window.__TAIWAN__.setStick(1, 0); window.__TAIWAN__.drop(); });
   check(`${name} nothing can be paid or switched while a win is on its way`, await page.evaluate(() => !window.__TAIWAN__.game.playing) && await page.getByTestId('tw-next').isDisabled());
   await page.evaluate(() => window.__TAIWAN__.setStick(0, 0));
   await adv(1.5);
@@ -110,11 +123,11 @@ async function run(name, base, browser) {
   });
   await adv(2.5);
   check(`${name} a late win does not interrupt or lock a paid play`, await page.evaluate(() => window.__TAIWAN__.game.save.wins >= 2 && window.__TAIWAN__.game.playing) && await page.getByTestId('tw-drop').isEnabled() && !await page.getByTestId('tw-win').isVisible());
-  await page.evaluate(() => window.__TAIWAN__.press()); await adv(9);
+  await page.evaluate(() => window.__TAIWAN__.drop()); await adv(9);
   check(`${name} and its card comes after that play`, await page.getByTestId('tw-win').isVisible());
   await page.getByTestId('tw-win-stay').click(); await settled();
   if (name === 'desktop') {
-    await page.keyboard.down('ArrowRight'); await adv(0.5); await page.keyboard.up('ArrowRight'); await adv(0.1);
+    await page.keyboard.press('KeyC'); await page.keyboard.down('ArrowRight'); await adv(0.5); await page.keyboard.up('ArrowRight'); await adv(0.1);
     await page.keyboard.press('Space'); await adv(0.2);
     check(`${name} keyboard: arrows aim, space drops`, await page.evaluate(() => window.__TAIWAN__.physics.isBusy()));
   } else {

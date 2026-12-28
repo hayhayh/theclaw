@@ -11,73 +11,85 @@
         "imports": {
           "three": "https://esm.sh/three@0.170.0",
           "cannon-es": "https://esm.sh/cannon-es@0.20.0",
-          "./src/audio.js": "./src/audio.js?v=2.0.38",
-          "./src/config.js": "./src/config.js?v=2.0.38",
-          "./src/coulombSolver.js": "./src/coulombSolver.js?v=2.0.38",
-          "./src/economy.js": "./src/economy.js?v=2.0.38",
-          "./src/hint.js": "./src/hint.js?v=2.0.38",
-          "./src/machines.js": "./src/machines.js?v=2.0.38",
-          "./src/payout.js": "./src/payout.js?v=2.0.38",
-          "./src/physics.js": "./src/physics.js?v=2.0.38",
-          "./src/plushShapes.js": "./src/plushShapes.js?v=2.0.38",
-          "./src/replay.js": "./src/replay.js?v=2.0.38",
-          "./src/replayVideo.js": "./src/replayVideo.js?v=2.0.38",
-          "./src/scene.js": "./src/scene.js?v=2.0.38",
-          "./src/scene/balls.js": "./src/scene/balls.js?v=2.0.38",
-          "./src/scene/cabinet.js": "./src/scene/cabinet.js?v=2.0.38",
-          "./src/scene/claw.js": "./src/scene/claw.js?v=2.0.38",
-          "./src/scene/hall.js": "./src/scene/hall.js?v=2.0.38",
-          "./src/scene/plush.js": "./src/scene/plush.js?v=2.0.38",
-          "./src/scene/plushMaterial.js": "./src/scene/plushMaterial.js?v=2.0.38",
-          "./src/scene/sdf.js": "./src/scene/sdf.js?v=2.0.38",
-          "./src/scene/species.js": "./src/scene/species.js?v=2.0.38",
-          "./src/scene/util.js": "./src/scene/util.js?v=2.0.38",
-          "./src/stateMachine.js": "./src/stateMachine.js?v=2.0.38",
-          "./src/taiwan/art.js": "./src/taiwan/art.js?v=2.0.38",
-          "./src/taiwan/cabinet.js": "./src/taiwan/cabinet.js?v=2.0.38",
-          "./src/taiwan/claw.js": "./src/taiwan/claw.js?v=2.0.38",
-          "./src/taiwan/config.js": "./src/taiwan/config.js?v=2.0.38",
-          "./src/taiwan/game.js": "./src/taiwan/game.js?v=2.0.38",
-          "./src/taiwan/physics.js": "./src/taiwan/physics.js?v=2.0.38",
-          "./src/taiwan/plush.js": "./src/taiwan/plush.js?v=2.0.38",
-          "./src/taiwan/scene.js": "./src/taiwan/scene.js?v=2.0.38",
-          "./src/taiwan/shop.js": "./src/taiwan/shop.js?v=2.0.38",
-          "./src/ui.js": "./src/ui.js?v=2.0.38"
+          "./src/audio.js": "./src/audio.js?v=2.0.39",
+          "./src/config.js": "./src/config.js?v=2.0.39",
+          "./src/coulombSolver.js": "./src/coulombSolver.js?v=2.0.39",
+          "./src/economy.js": "./src/economy.js?v=2.0.39",
+          "./src/hint.js": "./src/hint.js?v=2.0.39",
+          "./src/machines.js": "./src/machines.js?v=2.0.39",
+          "./src/payout.js": "./src/payout.js?v=2.0.39",
+          "./src/physics.js": "./src/physics.js?v=2.0.39",
+          "./src/plushShapes.js": "./src/plushShapes.js?v=2.0.39",
+          "./src/replay.js": "./src/replay.js?v=2.0.39",
+          "./src/replayVideo.js": "./src/replayVideo.js?v=2.0.39",
+          "./src/scene.js": "./src/scene.js?v=2.0.39",
+          "./src/scene/balls.js": "./src/scene/balls.js?v=2.0.39",
+          "./src/scene/cabinet.js": "./src/scene/cabinet.js?v=2.0.39",
+          "./src/scene/claw.js": "./src/scene/claw.js?v=2.0.39",
+          "./src/scene/hall.js": "./src/scene/hall.js?v=2.0.39",
+          "./src/scene/plush.js": "./src/scene/plush.js?v=2.0.39",
+          "./src/scene/plushMaterial.js": "./src/scene/plushMaterial.js?v=2.0.39",
+          "./src/scene/sdf.js": "./src/scene/sdf.js?v=2.0.39",
+          "./src/scene/species.js": "./src/scene/species.js?v=2.0.39",
+          "./src/scene/util.js": "./src/scene/util.js?v=2.0.39",
+          "./src/stateMachine.js": "./src/stateMachine.js?v=2.0.39",
+          "./src/taiwan/art.js": "./src/taiwan/art.js?v=2.0.39",
+          "./src/taiwan/cabinet.js": "./src/taiwan/cabinet.js?v=2.0.39",
+          "./src/taiwan/claw.js": "./src/taiwan/claw.js?v=2.0.39",
+          "./src/taiwan/config.js": "./src/taiwan/config.js?v=2.0.39",
+          "./src/taiwan/game.js": "./src/taiwan/game.js?v=2.0.39",
+          "./src/taiwan/physics.js": "./src/taiwan/physics.js?v=2.0.39",
+          "./src/taiwan/plush.js": "./src/taiwan/plush.js?v=2.0.39",
+          "./src/taiwan/scene.js": "./src/taiwan/scene.js?v=2.0.39",
+          "./src/taiwan/shop.js": "./src/taiwan/shop.js?v=2.0.39",
+          "./src/ui.js": "./src/ui.js?v=2.0.39"
         }
       }
     </script>
-    <link rel="stylesheet" href="./taiwan.css?v=2.0.38" />
+    <link rel="stylesheet" href="./taiwan.css?v=2.0.39" />
   </head>
   <body data-machine="nightmarket">
     <canvas id="tw-canvas" data-testid="tw-canvas"></canvas>
 
-    <header id="tw-top" class="top">
-      <a id="tw-back" class="chip" data-testid="tw-back" href="./index.html">Japan</a>
-      <div class="picker" role="group" aria-label="Machine">
-        <button id="tw-prev" class="step" data-testid="tw-prev" type="button" aria-label="Previous machine">&lt;</button>
-        <div class="title"><b id="tw-zh" lang="zh-Hant"></b><span id="tw-name" data-testid="tw-name"></span></div>
-        <button id="tw-next" class="step" data-testid="tw-next" type="button" aria-label="Next machine">&gt;</button>
-      </div>
-      <button id="tw-menu-btn" class="chip" data-testid="tw-menu-btn" type="button" aria-haspopup="dialog">Menu</button>
-    </header>
+    <a id="tw-back" class="mode-pill" data-testid="tw-back" href="./index.html" aria-label="Japanese machines" lang="ja">日本</a>
 
     <p id="tw-toast" class="toast" data-testid="tw-toast" role="status" aria-live="polite" hidden></p>
 
     <footer id="tw-deck" class="deck">
-      <div class="meter" data-testid="tw-meter">
-        <span class="meter-label"><span lang="zh-Hant">保夾</span> <span id="tw-meter-text"></span></span>
-        <span class="meter-track"><span id="tw-meter-fill"></span></span>
-        <span id="tw-time" class="time" data-testid="tw-time">30</span>
+      <div class="belt" role="group" aria-label="Machine">
+        <button id="tw-prev" class="step" data-testid="tw-prev" type="button" aria-label="Previous machine"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6" /></svg></button>
+        <div class="title">
+          <span class="name"><b id="tw-zh" lang="zh-Hant"></b> <span id="tw-name" data-testid="tw-name"></span></span>
+          <span class="meter" data-testid="tw-meter"><span id="tw-meter-text"></span><i><em id="tw-meter-fill"></em></i></span>
+        </div>
+        <button id="tw-next" class="step" data-testid="tw-next" type="button" aria-label="Next machine"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6" /></svg></button>
+      </div>
+      <div class="bar">
+        <div class="keys" role="group" aria-label="View">
+          <button id="tw-front" class="key" data-testid="tw-front" type="button" aria-pressed="true">Front</button>
+          <button id="tw-side" class="key" data-testid="tw-side" type="button" aria-pressed="false">Side</button>
+        </div>
+        <div class="keys" role="group" aria-label="Zoom">
+          <button id="tw-zoom-out" class="key" data-testid="tw-zoom-out" type="button" aria-label="Zoom out"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" /></svg></button>
+          <button id="tw-zoom" class="key" data-testid="tw-zoom" type="button">1x</button>
+          <button id="tw-zoom-in" class="key" data-testid="tw-zoom-in" type="button" aria-label="Zoom in"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12" /></svg></button>
+        </div>
+        <div class="keys menu-key">
+          <button id="tw-menu-btn" class="key" data-testid="tw-menu-btn" type="button" aria-label="Menu" aria-haspopup="dialog"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14" /></svg></button>
+        </div>
       </div>
       <div class="controls">
         <div id="tw-stick" class="stick" data-testid="tw-stick" role="application" tabindex="0" aria-label="Joystick. Use the arrow keys">
           <span class="stick-shaft"></span><span id="tw-ball" class="stick-ball"></span>
         </div>
-        <div class="views" role="group" aria-label="View">
-          <button id="tw-front" class="view" data-testid="tw-front" type="button" aria-pressed="true">Front</button>
-          <button id="tw-side" class="view" data-testid="tw-side" type="button" aria-pressed="false">Side</button>
+        <div class="till">
+          <div class="display">
+            <span>Plays <b id="tw-credit" data-testid="tw-credit">0</b></span>
+            <span>Time <b id="tw-time" data-testid="tw-time">30</b></span>
+          </div>
+          <button id="tw-coin" class="coin" data-testid="tw-coin" type="button"><b lang="zh-Hant">投幣</b><span id="tw-coin-text"></span></button>
         </div>
-        <button id="tw-drop" class="drop" data-testid="tw-drop" type="button"><b id="tw-drop-big" lang="zh-Hant"></b><span id="tw-drop-small"></span></button>
+        <button id="tw-drop" class="drop" data-testid="tw-drop" type="button"><b lang="zh-Hant">下爪</b><span>Drop</span></button>
       </div>
     </footer>
 
@@ -85,11 +97,12 @@
       <div class="card">
         <h2 id="tw-help-title">These machines throw prizes back</h2>
         <ol>
+          <li>Tap <b>the coin button</b>. Moving the stick starts a play.</li>
           <li>Pick a plush near the chute. Move the claw to the <b>chute side</b> of it.</li>
           <li><b>Rock the stick</b> left and right so the claw swings.</li>
           <li><b>Press once</b>, so the claw lands swung out over the plush. It pulls back toward the chute as it rises.</li>
         </ol>
-        <p>A perfect grab goes all the way up and gets thrown away. A crooked one slips on the way up and can fall closer to the chute, or in.</p>
+        <p>A full grab gets thrown away at the top. A crooked one slips on the way up, often closer to the chute.</p>
         <p id="tw-tip" class="tip"></p>
         <button id="tw-help-ok" class="big" data-testid="tw-help-ok" type="button">Play</button>
       </div>
@@ -119,6 +132,6 @@
     </div>
 
     <div id="tw-loading" class="loading" data-testid="tw-loading"><b lang="zh-Hant">補貨中</b><span>Filling the machine</span><i><em id="tw-load-fill"></em></i></div>
-    <script type="module" src="./taiwan.js?v=2.0.38"></script>
+    <script type="module" src="./taiwan.js?v=2.0.39"></script>
   </body>
 </html>

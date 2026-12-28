@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, describe, loadSave, SAVE_KEY } from '../src/taiwan/game.js';
+import { createGame, describe, COIN_PLAYS, loadSave, SAVE_KEY } from '../src/taiwan/game.js';
 import { MACHINES, PRIZES, PLAY_COST, PLAY_SECONDS, ROOM, getMachine } from '../src/taiwan/config.js';
 import { createTaiwanPhysics, PHASE, STEP } from '../src/taiwan/physics.js';
 
 const memory = (value) => { const m = new Map(value ? [[SAVE_KEY, value]] : []); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; };
 const seeded = (s) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
 const run = (ph, seconds, each) => { for (let i = 0; i < seconds / STEP; i++) { if (each?.() === false) return; ph.tick(STEP); } };
+const pay = (game) => { if (!game.save.credit) game.insertCoin(); return game.start(); };
 const prize = (id, x, y, spec = PRIZES.bao) => ({ id, spec, won: false, body: { position: { x, y, z: 0 } } });
 
 test('paying counts toward the guarantee, and a win clears it', () => {
@@ -14,23 +15,35 @@ test('paying counts toward the guarantee, and a win clears it', () => {
   const { ceiling } = game.machine();
   for (let paid = 0; paid < ceiling; paid += PLAY_COST) {
     assert.equal(game.guaranteed(), false);
-    assert.equal(game.pay(), true);
-    assert.equal(game.pay(), false, 'one coin per play');
+    assert.equal(pay(game), true);
+    assert.equal(pay(game), false, 'one coin per play');
     if (paid + PLAY_COST < ceiling) game.finish([]);
   }
   assert.equal(game.guaranteed(), true);
   game.finish([]);
-  game.pay();
+  pay(game);
   assert.equal(game.guaranteed(), true, 'stays on until something is won');
   game.win(prize(1, 0, 0));
   assert.equal(game.spentHere(), 0);
   assert.equal(game.save.shelf.bao, 1);
 });
 
+test('a coin buys plays, and only starting one uses them up', () => {
+  const game = createGame({ storage: memory() });
+  assert.equal(game.start(), false, 'no credit, no play');
+  assert.equal(game.save.spent, 0);
+  game.insertCoin();
+  assert.equal(game.save.credit, COIN_PLAYS);
+  assert.equal(game.playing, false, 'a coin alone moves nothing');
+  game.start();
+  assert.equal(game.save.credit, COIN_PLAYS - 1);
+  assert.equal(game.save.spent, PLAY_COST);
+});
+
 test('each machine keeps its own guarantee, and it survives a reload', () => {
   const storage = memory();
   const game = createGame({ storage });
-  game.pay(); game.finish([]);
+  pay(game); game.finish([]);
   game.setMachine('king');
   assert.equal(game.spentHere(), 0);
   assert.equal(createGame({ storage }).save.sinceWin.nightmarket, PLAY_COST);
@@ -50,7 +63,7 @@ test('a damaged save starts again instead of breaking the page', () => {
 test('the claw drops by itself when the time is up, but not while it is already down', () => {
   const game = createGame();
   assert.equal(game.countDown(100), false);
-  game.pay();
+  pay(game);
   assert.equal(game.countDown(PLAY_SECONDS - 0.1), false);
   assert.equal(game.countDown(0.2), true);
   game.dropped([]);
@@ -61,7 +74,7 @@ test('a play is described by what happened to the prize it lifted', () => {
   const play = (dx, lift = 0.4) => {
     const game = createGame();
     const p = prize(1, 0, 0.1);
-    game.pay(); game.dropped([p]);
+    pay(game); game.dropped([p]);
     p.body.position.y = 0.1 + lift; game.watch([p]);
     p.body.position.y = 0.1; p.body.position.x = dx;
     return describe(game.finish([p]));

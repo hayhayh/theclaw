@@ -1,8 +1,8 @@
 // Taiwan mode: a swinging claw over a pile of small plush. Its own page, so nothing here touches the Japanese machines.
-import { MACHINES, PRIZES, PLAY_COST } from './src/taiwan/config.js';
+import { MACHINES, PRIZES, PLAY_COST, PLAY_SECONDS } from './src/taiwan/config.js';
 import { createTaiwanPhysics, PHASE } from './src/taiwan/physics.js';
 import { createTaiwanScene } from './src/taiwan/scene.js';
-import { createGame, describe, RESTOCK_BELOW } from './src/taiwan/game.js';
+import { createGame, describe, COIN_PLAYS, RESTOCK_BELOW } from './src/taiwan/game.js';
 import { createAudioEngine } from './src/audio.js';
 
 const $ = (id) => document.getElementById(`tw-${id}`);
@@ -83,10 +83,20 @@ const nextMachine = () => MACHINES[(MACHINES.indexOf(game.machine()) + 1) % MACH
 
 // --- a play ----------------------------------------------------------------
 
-function pay() {
-  if (!ready || filling || bankedWins.length || game.playing || physics.isBusy() || sheetOpen()) return;
-  if (!game.pay()) return;
+function insertCoin() {
+  if (!ready || !game.insertCoin()) return;
   audio.playCoinInsert();
+  hideToast();
+  refresh();
+}
+
+// Moving the stick starts a play, if there is credit
+function start() {
+  if (!ready || filling || bankedWins.length || game.playing || physics.isBusy() || sheetOpen()) return;
+  if (!game.start()) {
+    if ($('toast').hidden) { toast('Insert a coin first.'); audio.playNoFunds(); }
+    return;
+  }
   hideToast();
   if (game.guaranteed()) toast('Full grip: the claw holds on until you win.');
   refresh();
@@ -169,16 +179,16 @@ function refresh() {
   const busy = physics.isBusy() || filling || bankedWins.length > 0;
   const left = game.left();
   $('meter-text').textContent = left ? `${money(left)} to full grip` : 'Full grip until you win';
+  $('credit').textContent = game.save.credit;
+  $('coin').classList.toggle('wanted', !game.save.credit && !game.playing && !busy);
   $('meter-fill').style.width = `${100 * (1 - left / game.machine().ceiling)}%`;
-  $('drop').disabled = busy && !(game.playing && !physics.isBusy()); // a late win must not lock a play already paid for
-  $('drop-big').textContent = game.playing ? '下爪' : '投幣';
-  $('drop-small').textContent = game.playing ? 'Drop' : `Insert ${PLAY_COST}`;
+  $('drop').disabled = !game.playing || physics.isBusy(); // it only ever drops the claw
   for (const [id, off] of [['prev', MACHINES[0]], ['next', MACHINES[MACHINES.length - 1]]]) $(id).disabled = busy || game.playing || game.machine() === off;
   scene.setSpent(game.spentHere(), game.machine().ceiling);
 }
 
 function showTime() {
-  const s = game.playing ? Math.ceil(game.timeLeft) : 30;
+  const s = game.playing ? Math.ceil(game.timeLeft) : PLAY_SECONDS;
   if ($('time').textContent !== String(s)) $('time').textContent = s;
   $('time').classList.toggle('low', game.playing && s <= 5);
 }
@@ -210,7 +220,39 @@ function setView(next) {
   scene.setView(next);
   $('front').setAttribute('aria-pressed', String(next === 'front'));
   $('side').setAttribute('aria-pressed', String(next === 'side'));
+  showZoom();
   sendStick();
+}
+
+function showZoom() {
+  const z = scene.getZoom();
+  $('zoom').textContent = `${Number(z.toFixed(1))}x`;
+  $('zoom').setAttribute('aria-label', `Zoom ${Number(z.toFixed(1))} times. Back to full view`);
+  $('zoom').classList.toggle('on', z > 1);
+  $('zoom-out').disabled = z <= 1;
+  $('zoom-in').disabled = z >= scene.maxZoom - 0.001;
+}
+$('zoom-in').addEventListener('click', () => { scene.stepZoom(1); showZoom(); });
+$('zoom-out').addEventListener('click', () => { scene.stepZoom(-1); showZoom(); });
+$('zoom').addEventListener('click', () => { scene.setZoom(1); showZoom(); });
+$('canvas').addEventListener('wheel', (e) => { e.preventDefault(); scene.setZoom(scene.getZoom() * Math.exp(-e.deltaY * 0.002)); showZoom(); }, { passive: false });
+
+// Two fingers on the machine
+const fingers = new Map();
+let pinch = null;
+const spread = () => { const [a, b] = [...fingers.values()]; return Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)); };
+$('canvas').addEventListener('pointerdown', (e) => {
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  $('canvas').setPointerCapture(e.pointerId);
+  pinch = fingers.size === 2 ? { from: spread(), zoom: scene.getZoom() } : null;
+});
+$('canvas').addEventListener('pointermove', (e) => {
+  if (!fingers.has(e.pointerId)) return;
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch) { scene.setZoom((pinch.zoom * spread()) / pinch.from); showZoom(); }
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  $('canvas').addEventListener(type, (e) => { fingers.delete(e.pointerId); pinch = null; });
 }
 
 // --- joystick --------------------------------------------------------------
@@ -232,8 +274,8 @@ function setStick(x, z) {
   const n = Math.hypot(x, z);
   const f = n > 1 ? 1 / n : 1;
   stick = n < 0.14 ? { x: 0, z: 0 } : { x: x * f, z: z * f };
-  $('ball').style.transform = `translate(${stick.x * 34}%, ${stick.z * 34}%)`;
-  if (stick.x || stick.z) pay();
+  $('ball').style.transform = `translate(${stick.x * 70}%, ${stick.z * 70}%)`;
+  if (stick.x || stick.z) start();
   sendStick();
 }
 
@@ -242,7 +284,7 @@ function releaseStick() { keys.clear(); stickPointer = null; setStick(0, 0); }
 let stickPointer = null;
 function dragStick(e) {
   const r = $('stick').getBoundingClientRect();
-  const reach = r.width * 0.34;
+  const reach = r.width * 0.3; // full tilt well inside the rim, so a small rocking is enough
   setStick((e.clientX - r.left - r.width / 2) / reach, (e.clientY - r.top - r.height / 2) / reach);
 }
 
@@ -269,17 +311,20 @@ window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (sheetOpen()) { if (e.code === 'Escape') for (const id of ['help', 'menu', 'win']) closeSheet(id); return; }
   if (ARROWS[e.code]) { e.preventDefault(); if (!e.repeat) { keys.add(e.code); keyStick(); } }
-  else if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) press(); }
+  else if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) drop(); }
+  else if (e.code === 'KeyC' && !e.repeat) insertCoin();
   else if (e.code === 'KeyV' && !e.repeat) setView(view === 'front' ? 'side' : 'front');
 });
 window.addEventListener('keyup', (e) => { if (keys.delete(e.code)) keyStick(); });
 window.addEventListener('blur', releaseStick);
 
-function press() { if (game.playing) drop(); else pay(); }
+$('coin').addEventListener('click', insertCoin);
+$('coin').setAttribute('aria-label', `Insert ${money(PLAY_COST * COIN_PLAYS)} for ${COIN_PLAYS} plays`);
+$('coin-text').textContent = money(PLAY_COST * COIN_PLAYS);
 
 // The drop answers to the touch itself, not to its release: timing is the game
-$('drop').addEventListener('pointerdown', (e) => { e.preventDefault(); if (!$('drop').disabled) press(); });
-$('drop').addEventListener('click', (e) => { if (e.detail === 0) press(); }); // keyboard and screen readers
+$('drop').addEventListener('pointerdown', (e) => { e.preventDefault(); drop(); });
+$('drop').addEventListener('click', (e) => { if (e.detail === 0) drop(); }); // keyboard and screen readers
 
 $('front').addEventListener('click', () => setView('front'));
 $('side').addEventListener('click', () => setView('side'));
@@ -301,8 +346,8 @@ $('win-stay').addEventListener('click', () => { closeSheet('win'); if (physics.g
 // --- frame -----------------------------------------------------------------
 
 function layout() {
-  const side = window.matchMedia('(orientation: landscape) and (max-height: 560px)').matches;
-  scene.setInsets({ top: $('top').getBoundingClientRect().bottom, bottom: side ? 0 : $('deck').getBoundingClientRect().height });
+  const wide = window.matchMedia('(orientation: landscape) and (max-height: 560px)').matches;
+  scene.setInsets({ top: 0, bottom: wide ? 0 : $('deck').getBoundingClientRect().height });
   scene.resize();
 }
 window.addEventListener('resize', layout);
@@ -336,7 +381,7 @@ function frame(now) {
 }
 
 window.__TAIWAN__ = {
-  game, scene, press, setStick, useMachine,
+  game, scene, drop, insertCoin, setStick, useMachine,
   get physics() { return physics; },
   get ready() { return ready && !filling; },
   get soundOn() { return audio.isRunning(); },

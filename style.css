@@ -1029,6 +1029,36 @@ body[data-zoomed="true"] .side-inset {
   grid-column: 1 / -1;
 }
 
+.mode-pill {
+  position: fixed;
+  z-index: 8;
+  top: calc(8px + var(--safe-t));
+  left: calc(8px + var(--safe-l));
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 18px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--display);
+  color: var(--display-text);
+  font-size: var(--t2);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.mode-pill::before {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+
+/* The monitor needs that corner while the second axis is aimed */
+.side-inset:not([hidden]) ~ .mode-pill,
+body[data-replay="true"] .mode-pill {
+  visibility: hidden;
+}
+
 .mode-link {
   display: flex;
   align-items: center;

@@ -151,7 +151,7 @@ export function createTaiwanScene(canvas) {
   function place(target, turn) {
     const h = cabinet.height, a = ease(turn) * Math.PI / 2;
     const dist = 2.75;
-    target.position.set(Math.sin(a) * dist, h + 0.3 - 0.02 * turn, Math.cos(a) * dist);
+    target.position.set(Math.sin(a) * dist, h + 0.45 - 0.17 * turn, Math.cos(a) * dist);
     target.lookAt(0, h * 0.42, 0);
     target.updateMatrixWorld();
   }
@@ -175,7 +175,7 @@ export function createTaiwanScene(canvas) {
     const tall = s * (hi - lo), withSign = Math.min(free, s * (more - lo));
     const spare = free - withSign;
     const cy = bottom - spare * 0.45 + s * lo;
-    return { s, cx: W / 2 - (s * (l + r)) / 2, cy, tall };
+    return { s, cx: W / 2 - (s * (l + r)) / 2, cy, tall, l, r, lo, hi };
   }
 
   function solve() {
@@ -184,9 +184,9 @@ export function createTaiwanScene(canvas) {
     const box = (z, y) => [[-w, y, z], [w, y, z]];
     place(probe, 0);
     probe.updateMatrixWorld();
-    cam.frames.front = fit([...box(d, h + 0.02), ...box(d, 0), ...box(d + 0.2, -0.13)], box(d + 0.04, cabinet.top + 0.02));
+    cam.frames.front = fit([...box(d, machine.railY - 0.05), ...box(d, -0.02)], box(d + 0.04, cabinet.top + 0.02));
     place(probe, 1);
-    cam.frames.side = fit([[w, h + 0.02, -d], [w, h + 0.02, d], [w, -0.1, -d], [w, -0.1, d + 0.05], [0.13, -0.12, d + 0.2]], [[w, cabinet.top + 0.02, d], [w, cabinet.top + 0.02, -d]]);
+    cam.frames.side = fit([[w, machine.railY - 0.03, -d], [w, machine.railY - 0.03, d], [w, -0.03, -d], [w, -0.03, d + 0.02]], [[w, cabinet.top + 0.02, d], [w, cabinet.top + 0.02, -d]]);
   }
 
   function clawPoints() {
@@ -197,6 +197,27 @@ export function createTaiwanScene(canvas) {
     }
     for (const x of [chute.minX - 0.02, chute.maxX + 0.02]) for (const z of [chute.minZ - 0.02, chute.maxZ + 0.02]) out.push([x, 0, z], [x, machine.wall, z]);
     return out;
+  }
+
+  // Zoom enlarges the same picture and keeps the claw and the pile under it in the free area
+  const MAX_ZOOM = 2.4, ZOOM_STEP = 1.35;
+  const zoom = { front: 1, side: 1 };
+  function setZoom(level) {
+    const z = clamp(Number(level) || 1, 1, MAX_ZOOM);
+    zoom[view] = z < 1.05 ? 1 : z;
+    return zoom[view];
+  }
+  function zoomed(base, edge) {
+    const s = base.s * zoom[view], p = lastClaw.head.position;
+    place(probe, cam.turn);
+    v.set(p.x, (p.y - 0.12 + 0.08) / 2, p.z).applyMatrix4(probe.matrixWorldInverse);
+    const top = insets.top, bottom = H - insets.bottom;
+    const inside = (want, lo, hi) => (lo > hi ? (lo + hi) / 2 : clamp(want, lo, hi));
+    return {
+      s,
+      cx: inside(W / 2 + (s * v.x) / v.z, W - s * edge.r - 6, 6 - s * edge.l),
+      cy: inside((top + bottom) / 2 - (s * v.y) / v.z, bottom + s * edge.lo - 6, top + s * edge.hi + 6),
+    };
   }
 
   function frameCamera(dt) {
@@ -211,7 +232,8 @@ export function createTaiwanScene(canvas) {
     front.position.copy(camera.position).applyAxisAngle(camera.up, 0.3);
     const settled = cam.turn === goal;
     let want = base;
-    if (closeUp && settled && lastClaw) {
+    if (zoom[view] > 1 && lastClaw) want = zoomed(base, view === 'side' ? s : f);
+    else if (closeUp && settled && lastClaw) {
       place(probe, cam.turn);
       const near = fit(clawPoints(), [], base.s * 1.2);
       if (near.s > base.s) want = near;
@@ -418,6 +440,10 @@ export function createTaiwanScene(canvas) {
     setSpent(spent, ceiling = machine.ceiling) { money = [spent, ceiling]; cabinet.setSpent(spent, ceiling); },
     setView(next) { view = next === 'side' ? 'side' : 'front'; },
     getView: () => view,
+    setZoom,
+    getZoom: () => zoom[view],
+    stepZoom: (by) => setZoom(zoom[view] * ZOOM_STEP ** by),
+    maxZoom: MAX_ZOOM,
     setCloseUp(on) { closeUp = !!on; },
     setInsets({ top = insets.top, bottom = insets.bottom } = {}) {
       if (top === insets.top && bottom === insets.bottom) return;
