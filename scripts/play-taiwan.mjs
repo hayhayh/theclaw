@@ -20,7 +20,7 @@ const started = Date.now();
 let until = started + seconds * 1000;
 const out = { id, style, seed: +seed, plays: 0, wins: 0, moves: {} };
 if (style === 'swing' || style === 'practised') {
-  finish(brain.learn(12)); // a practised player knows each beat from many goes
+  finish(brain.practise()); // someone who has learned which beats win here
   until += Date.now() - started;
 }
 while (Date.now() < until) {

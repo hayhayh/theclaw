@@ -103,6 +103,8 @@ export function createBrain({ machine, rng = Math.random }) {
       .sort((a, b) => gap(a) - 0.5 * a.y - (gap(b) - 0.5 * b.y)).slice(0, most);
   }
 
+  let habit = null; // how often each beat won in practice
+  const nameOf = ({ kind, way, beat }) => `${kind}${way}${beat}`;
   function moves(poses, style, beats = 5) {
     const list = [];
     for (const t of targets(poses, 3)) {
@@ -117,9 +119,9 @@ export function createBrain({ machine, rng = Math.random }) {
       for (const { kind, beat, way, path } of learned) {
         const at = path.find((p) => p.y < t.y + bite) ?? path.at(-1);
         const out = at.lean, x = t.x - at.x, z = t.z - at.z;
-        if (out > 0.7 * machine.catch && x > reach.minX + 0.02 && x < reach.maxX - 0.02 && z > reach.minZ + 0.02 && z < reach.maxZ - 0.02) swung.push({ kind, t, beat, way, x, z, sure: (out - machine.catch) / (Math.sqrt(at.spread) + 0.01) });
+        if (out > (habit || beats > BEATS ? 0.3 : 0.7) * machine.catch && x > reach.minX + 0.02 && x < reach.maxX - 0.02 && z > reach.minZ + 0.02 && z < reach.maxZ - 0.02) swung.push({ kind, t, beat, way, x, z, sure: (out - machine.catch) / (Math.sqrt(at.spread) + 0.01) });
       }
-      list.push(...swung.sort((a, b) => b.sure - a.sure).slice(0, beats)); // the ones that most surely come in at a wide enough angle
+      list.push(...swung.sort((a, b) => (habit ? (habit.get(nameOf(b)) ?? 0) - (habit.get(nameOf(a)) ?? 0) : 0) || b.sure - a.sure).slice(0, beats)); // the ones that most surely come in at a wide enough angle
     }
     return list;
   }
@@ -133,6 +135,22 @@ export function createBrain({ machine, rng = Math.random }) {
     copy.stock(poses);
     yield* play(copy, move, r, { quick });
     return { won, worth: won || promise(copy.exportPrizes()) - promise(poses) };
+  }
+
+  // Learning by playing: every beat is tried on fresh piles, and the ones that win are used from then on
+  function* practise(rounds = 8) {
+    yield* learn(12);
+    const tally = new Map();
+    for (let n = 0; n < rounds; n++) {
+      const pile = createTaiwanPhysics({ machine, rng });
+      pile.stock();
+      const poses = pile.exportPrizes(), swung = moves(poses, 'swing', 3 * BEATS).filter((m) => m.beat !== undefined);
+      for (const move of swung.filter((m) => m.t === swung[0].t)) {
+        const t = tally.get(nameOf(move)) ?? [0, 0];
+        tally.set(nameOf(move), [t[0] + ((yield* attempt(poses, move)).won ? 1 : 0), t[1] + 1]);
+      }
+    }
+    habit = new Map([...tally].map(([name, [won, tries]]) => [name, won / (tries + 2)]));
   }
 
   // The best move for a pile, with how often it won when tried with a person's error
@@ -170,5 +188,5 @@ export function createBrain({ machine, rng = Math.random }) {
     return spare;
   }
 
-  return { turn, lesson, clean, learn, moves, targets, play, attempt, choose, get learned() { return learned; } };
+  return { turn, lesson, clean, learn, practise, moves, targets, play, attempt, choose, get learned() { return learned; } };
 }
