@@ -139,9 +139,14 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
     for (let i = 0; i < 4 / STEP && (i < 1 / STEP || prizes.some((p) => p.body.sleepState !== CANNON.Body.SLEEPING)); i++) world.step(STEP);
     // Whatever tumbled into the chute, or was squeezed out past the glass, goes back on the pile
     const lost = ({ x, y, z }) => y < 0.02 || y > machine.railY - 0.1 || Math.abs(x) > halfW || Math.abs(z) > halfD;
-    for (let guard = 0; guard < 10; guard++) {
-      const fallen = prizes.filter((p) => lost(p.body.position) || overEdge(p.body.position));
-      if (!fallen.length && prizes.every((p) => p.body.sleepState === CANNON.Body.SLEEPING)) break; // one still creeping could roll in and count as won
+    // The pile counts as settled once nothing falls or creeps for two rounds running, all of it awake:
+    // one still creeping, or only just balanced, could roll in later and count as won
+    const restless = ({ velocity: v, angularVelocity: w }) => v.length() > 0.04 || w.length() > 0.5;
+    for (let guard = 0, calm = 0; guard < 12; guard++) {
+      const fallen = prizes.filter((p) => lost(p.body.position) || overEdge(p.body.position) || (guard > 2 && restless(p.body)));
+      calm = fallen.length || prizes.some((p) => restless(p.body)) ? 0 : calm + 1;
+      if (calm > 1) break;
+      for (const p of prizes) p.body.wakeUp();
       for (const p of fallen) {
         p.body.position.set(chute.maxX + 0.18 + rng() * 0.14, 0.42 * tall, -0.2 + rng() * (tall > 1 ? 0.2 : 0.4));
         p.body.velocity.setZero(); p.body.angularVelocity.setZero(); p.body.wakeUp();
