@@ -367,7 +367,7 @@ test('the move a hint shows plays out just as it did when it was tried', () => {
   assert.ok(found.won, 'a full pile has a winning move');
   const [a, b] = [0, 1].map(() => {
     let won = 0;
-    const { r, seed } = brain.clean(), ph = createTaiwanPhysics({ machine, rng: seed, onWin: () => won++ });
+    const { r, seed } = brain.take(found.n), ph = createTaiwanPhysics({ machine, rng: seed, onWin: () => won++ });
     ph.stock(poses);
     finish(brain.play(ph, found.move, r));
     return { won, pile: JSON.stringify(ph.exportPrizes()) };

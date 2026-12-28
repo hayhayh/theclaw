@@ -305,8 +305,8 @@ function* thinkHint(poses) {
   return found && { brain, ...found };
 }
 
-function showHint({ brain, move, won }) {
-  const { r, seed } = brain.clean(), real = physics.getPrizes().filter((p) => !p.won);
+function showHint({ brain, move, n, won }) {
+  const { r, seed } = brain.take(n), real = physics.getPrizes().filter((p) => !p.won);
   const copy = createTaiwanPhysics({ machine: game.machine(), rng: seed, onEvent, onWin: () => { hint.won = true; audio.playChuteThud(); } });
   copy.stock(hint.poses);
   copy.getPrizes().forEach((p, i) => { p.id = real[i].id; }); // so every plush keeps its looks

@@ -172,21 +172,28 @@ export function createBrain({ machine, rng = Math.random }) {
     return top;
   }
 
-  // A move worth showing the player: swung ones first, because the swing is what there is to learn. It has to win when done
-  // cleanly, and at least once in two tries with a person's error. The clean run plays out the same, step for step, when shown.
-  const clean = () => ({ r: steady, seed: seeded(5), quick: false });
+  // A move worth showing the player: swung ones first, because the swing is what there is to learn. First each is done cleanly,
+  // and one that also wins with a person's error is taken at once. If none wins cleanly, the likeliest are done again a little
+  // differently each time, as a person would, until one does. A take plays out the same, step for step, when it is shown.
+  const take = (n) => ({ r: n ? seeded(n * 977) : steady, seed: seeded(5), quick: false });
   function* lesson(poses, onProgress = () => {}) {
     if (!learned) yield* learn();
-    const all = moves(poses, 'swing', 8), list = [...all.filter((m) => m.beat !== undefined), ...all.filter((m) => m.beat === undefined)];
-    let spare = null; // the best of the rest
-    for (const [i, move] of list.entries()) {
-      onProgress(i / list.length);
-      const { won, worth } = yield* attempt(poses, move, clean());
-      if (won) for (let k = 0; k < 2; k++) if ((yield* attempt(poses, move)).won) return { move, won: true };
-      if (!spare || worth > spare.worth) spare = { move, won: won > 0, worth };
+    const all = moves(poses, 'swing', 3 * BEATS), swung = all.filter((m) => m.beat !== undefined).sort((a, b) => b.sure - a.sure);
+    const list = [...swung.slice(0, 10), ...all.filter((m) => m.beat === undefined)], most = big ? 90 : 36;
+    let spare = null, tried = 0; // the best of the rest
+    for (let n = 0; tried < most && list.length; n++) {
+      for (const move of n && swung.length ? swung.slice(0, 5) : list) {
+        onProgress(tried++ / most);
+        const { won, worth } = yield* attempt(poses, move, take(n));
+        const found = { move, n, won: won > 0, worth };
+        if (won && n) return found;
+        if (won) for (let k = 0; k < 2; k++) if ((yield* attempt(poses, move)).won) return found;
+        if (!spare || worth > spare.worth) spare = found;
+      }
+      if (spare.won) break;
     }
     return spare;
   }
 
-  return { turn, lesson, clean, learn, practise, moves, targets, play, attempt, choose, get learned() { return learned; } };
+  return { turn, lesson, take, learn, practise, moves, targets, play, attempt, choose, get learned() { return learned; } };
 }
