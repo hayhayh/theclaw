@@ -31,6 +31,17 @@ export const SKINS = {
     foil: '#cfe3da', foilTint: '#eafff6', foilGain: 0.14, foilWarm: 0, strip: ['#ffffff', '#ffb347'], knob: '#e8372c', button: '#e8372c', bulb: '#fff0b8',
     wall: '#eef2f3', wallLow: '#7fb6d8', floor: '#eef0ee', grout: '#c9cecd', sky: '#f4fbff', tube: '#ffffff', lift: 1,
   },
+  cone: {
+    look: 'market', rays: ['#ffb24d', '#f2651f', '#ffd9a0', '#d94a12'], ink: ['#3a2438', '#5a3a58'],
+    frame: '#4a3f73', frameDark: '#352c57', accent: '#f2651f', plate: '#ffe0b8', felt: '#5b5285', pit: '#6a4a3a',
+    foil: '#dcdcea', foilTint: '#f0ecff', foilGain: 0.22, foilWarm: 0, strip: ['#ffd84a', '#ff8a3a'], knob: '#ffd21f', button: '#f2651f', bulb: '#ffe9a8',
+    wall: '#e9e6f0', wallLow: '#8f86b8', floor: '#eae9ef', grout: '#c6c3d2', sky: '#f8f5ff', tube: '#ffffff', lift: 1,
+  },
+  puppy: {
+    look: 'cloud', frame: '#e58a7a', frameDark: '#c56656', accent: '#b9503f', plate: '#fde6dc', felt: '#7fa98a', pit: '#8a6248',
+    foil: '#efe9e2', foilTint: '#fff4ea', foilGain: 0.2, foilWarm: 0.1, strip: ['#ffffff', '#ffc7b8'], knob: '#ffd21f', button: '#d8402a', bulb: '#fff0c8',
+    wall: '#f3ede4', wallLow: '#dba797', floor: '#f1eee9', grout: '#d0c8bf', sky: '#fffaf4', tube: '#ffffff', lift: 1,
+  },
   shark: {
     look: 'king', frame: '#a8141c', frameDark: '#7c0c13', accent: '#a8141c', plate: '#d9a23a', felt: '#a82428', pit: '#8f3a1a',
     foil: '#f0cd80', foilTint: '#ffdf98', foilGain: 0.2, foilWarm: 0.75, strip: ['#ffce5a', '#ffce5a'], knob: '#f2c14e', button: '#e8b23a', bulb: '#ffd98a',

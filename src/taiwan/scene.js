@@ -92,8 +92,6 @@ export function createTaiwanScene(canvas) {
   // --- plush --------------------------------------------------------------------
   const toys = new Map();
   let frameNo = 0;
-  // some of them come in a clear bag, most of the giants do; decided by id so it never changes while playing
-  const bagged = (id, of4) => { let h = 7; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) % 997; return h % 4 < of4; };
 
   // The pile throws its shadow from coarse copies, one draw per species, instead of from the fine meshes
   const ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthFunc: THREE.NeverDepth });
@@ -122,7 +120,7 @@ export function createTaiwanScene(canvas) {
       const key = `${prize.id}|${prize.spec.key}`;
       let toy = toys.get(key);
       if (!toy) {
-        toy = { mesh: makePlush(prize.spec, { bag: bagged(prize.id, prize.spec.scale ? 3 : 1) }), seen: 0 };
+        toy = { mesh: makePlush(prize.spec), seen: 0 };
         toys.set(key, toy);
         scene.add(toy.mesh);
       }

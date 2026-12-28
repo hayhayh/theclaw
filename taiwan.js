@@ -256,8 +256,8 @@ byId('btn-replay-view').addEventListener('click', () => { setView(view === 'fron
 
 const LESSON = {
   full: ['Stop right over it.', 'Now straight down.'],
-  thin: ['Stop over its edge, not its middle.', 'Now straight down. It slips out before the claw throws it back.'],
-  tip: ['Stop just on its chute side.', 'Now straight down. One finger lands on top and the claw tips over it.'],
+  thin: ['Stop over its edge, not its middle.', 'Straight down. It slips out before the throw.'],
+  tip: ['Stop just on its chute side.', 'Straight down, so one finger tips it over.'],
   push: ['Stop on its far side.', 'Now straight down, to push it over the wall.'],
   circle: ['Stop on its chute side, not over it.', 'Now! The claw swings out over it and pulls it back.'],
   rock: ['Stop on its chute side, not over it.', 'Now! The claw swings out over it and pulls it back.'],

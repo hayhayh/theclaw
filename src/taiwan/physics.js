@@ -146,13 +146,17 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
     const keys = Object.entries(machine.stock).flatMap(([k, n]) => Array(n).fill(k));
     for (let i = keys.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [keys[i], keys[j]] = [keys[j], keys[i]]; }
     if (machine.seats) {
-      const q = new CANNON.Quaternion();
-      machine.seats.forEach(([x, z, turn], i) => {
-        q.setFromAxisAngle(UP, turn + (rng() - 0.5) * 0.04);
+      const q = new CANNON.Quaternion(), lean = new CANNON.Quaternion(), wide = new CANNON.Quaternion();
+      machine.seats.forEach(([x, z, turn, on = 0, toFront = 0, toLeft = 0], i) => {
+        q.setFromAxisAngle(UP, turn + (rng() - 0.5) * (on ? 0.3 : 0.04));
+        lean.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), toFront).mult(wide.setFromAxisAngle(new CANNON.Vec3(0, 0, 1), toLeft), lean);
+        lean.mult(q, q);
         const spec = PRIZES[keys[i]], foot = Math.min(...spec.spheres.map(({ r, p }) => p[1] - r)) - spec.com[1];
-        addPrize(keys[i], x, 0.004 - foot * spec.size, z, [q.x, q.y, q.z, q.w]);
+        const p = addPrize(keys[i], x, 0.004 - foot * spec.size, z, [q.x, q.y, q.z, q.w]);
+        if (on) put(p, x, on, z); // one of the upper layer, let down onto the others
       });
       for (let i = 0; i < 4 / STEP && (i < 0.5 / STEP || prizes.some((p) => p.body.sleepState !== CANNON.Body.SLEEPING)); i++) world.step(STEP);
+      settle(prizes);
       return;
     }
     const edge = chute.maxX + 0.06, h = machine.step?.h ?? 0;
@@ -180,7 +184,7 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
       const stuck = tangled();
       const fallen = prizes.filter((p) => !p.won && (astray(p, guard) || stuck.includes(p)));
       calm = fallen.length || prizes.some((p) => restless(p.body)) ? 0 : calm + 1;
-      if (calm > 1) break;
+      if (calm > (machine.seats ? 2 : 1)) break; // the big ones balance on each other, so they are watched longer
       for (const p of fresh) p.body.wakeUp();
       for (const p of fallen) put(p, chute.maxX + 0.18 + rng() * 0.14, 0.42, -0.2 + rng() * 0.4);
       for (let i = 0; i < 1.5 / STEP; i++) world.step(STEP);
@@ -313,6 +317,7 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
   let twist = 0;
   let phase = PHASE.AIM;
   let phaseTime = 0;
+  let thrownAt = 0; // when the arms let go in this throw
   let entry = 0; // m, how far out beyond its carriage, seen from the chute, the claw came down on the pile
   let throwWay = THROW_WAY; // which way the plate knocks the claw this time
   let stick = { x: 0, z: 0 };
@@ -347,6 +352,7 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
   }
   const hung = (p) => !p.won && p.body.position.y > machine.wall + 0.1 && p.body.position.y < head.position.y && Math.abs(p.body.velocity.y) < 0.3
     && Math.hypot(p.body.position.x - head.position.x, p.body.position.z - head.position.z) < 0.16 && inChute(p.body.position);
+  const caught = ({ won, body: { position: p } }) => !won && p.y > head.position.y - 0.42 && Math.hypot(p.x - head.position.x, p.z - head.position.z) < 0.24;
   function setPhase(p) { shakes = 0; phase = p; phaseTime = 0; onEvent('phase', p); }
 
   const attach = new CANNON.Vec3();
@@ -404,7 +410,7 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
     head.torque.y -= (CORD.turn * twist + CORD.drag * head.angularVelocity.y) * CLAW.cord;
     q.vmult(UP, axis);
     const lean = Math.acos(clamp(axis.y, -1, 1));
-    if (phase === PHASE.THROW && !fullGrip) {
+    if (phase === PHASE.THROW && !fullGrip && !(thrownAt && machine.seats && time - thrownAt > 0.2)) { // the long claw then hangs free, so it does not pin a big plush to the glass
       // pushing on past the point of release, so the claw is still speeding along when it lets go
       const lean = closing ? Math.min(1.35, machine.throwTilt + PLATE.beyond) : machine.throwTilt, tilt = Math.sin(lean);
       wantUp.set(-tilt * throwWay.x, Math.cos(lean), -tilt * throwWay.z);
@@ -457,15 +463,16 @@ export function createTaiwanPhysics({ machine, rng = Math.random, onWin = () => 
     } else if (phase === PHASE.RISE) {
       want = -machine.rise * (fullGrip ? 0.55 : 1); // a guaranteed prize is carried gently
       if (!fullGrip && phaseTime > 0.25) power = GRIP.rise;
-      if (cable <= CABLE.top + 0.002) { cable = CABLE.top; winch = 0; want = 0; topAt = time; throwWay = plateSide(); setPhase(PHASE.THROW); onEvent('top'); }
+      if (cable <= CABLE.top + 0.002) { cable = CABLE.top; winch = 0; want = 0; topAt = time; throwWay = plateSide(); thrownAt = 0; setPhase(PHASE.THROW); onEvent('top'); }
     } else if (phase === PHASE.THROW) {
       // The arms let go once the knock is well under way, so the prize leaves with its speed
       if (!fullGrip && closing) {
         power = PLATE.grip;
         head.quaternion.vmult(UP, axis);
-        if (-(axis.x * throwWay.x + axis.z * throwWay.z) > Math.sin(machine.throwTilt) * PLATE.release * CLAW.letgo || phaseTime > PLATE.longest) { closing = false; onEvent('letgo'); }
+        if (-(axis.x * throwWay.x + axis.z * throwWay.z) > Math.sin(machine.throwTilt) * PLATE.release * CLAW.letgo || phaseTime > PLATE.longest) { closing = false; thrownAt = time; onEvent('letgo'); }
       }
-      if (phaseTime > (fullGrip ? 0.35 : 0.8)) setPhase(PHASE.HOME);
+      // nor does it set off home with one still caught in its arms, to be given away over the chute
+      if (phaseTime > (fullGrip ? 0.35 : 0.8) && (fullGrip || !machine.seats || phaseTime > 2.2 || !prizes.some(caught))) setPhase(PHASE.HOME);
     } else if (phase === PHASE.HOME) {
       if (Math.hypot(cart.x - ROOM.home.x, cart.z - ROOM.home.z) < 0.004 && phaseTime > 0.2) setPhase(PHASE.OPEN);
     } else if (phase === PHASE.OPEN) {

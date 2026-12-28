@@ -114,7 +114,7 @@ test('machines get harder in ways the player can see, never by a different grip'
 });
 
 test('six machines of one small plush each, then the big ones', () => {
-  assert.equal(MACHINES.length, 7);
+  assert.equal(MACHINES.length, 9);
   const small = MACHINES.slice(0, 6).map((m) => Object.keys(m.stock));
   assert.ok(small.every((keys) => keys.length === 1));
   assert.equal(new Set(small.flat()).size, 6);
@@ -122,17 +122,23 @@ test('six machines of one small plush each, then the big ones', () => {
   assert.equal(getMachine('nightmarket').id, 'bao', 'a save from the mixed machine opens the first one');
 });
 
-test('big plush sit upright in rows, in one layer, each in its own seat', () => {
-  const machine = getMachine('big');
-  const ph = createTaiwanPhysics({ machine, rng: seeded(5) });
-  ph.stock();
-  const up = new CANNON.Vec3();
-  assert.equal(ph.getPrizes().length, machine.seats.length);
-  ph.getPrizes().forEach(({ body }) => {
-    body.quaternion.vmult(new CANNON.Vec3(0, 1, 0), up);
-    assert.ok(up.y > 0.9 && body.position.y < 0.24, `up ${up.y} at ${body.position.y}`);
-    assert.ok(machine.seats.some(([x, z]) => Math.hypot(body.position.x - x, body.position.z - z) < 0.06));
-  });
+test('large plush lean in a heap that reaches over the chute wall, all of them in and clear of the claw', () => {
+  for (const machine of MACHINES.filter((m) => m.seats)) {
+    const { chute } = roomOf(machine);
+    let over = 0;
+    for (const seed of [1, 2, 3, 4]) {
+      const ph = createTaiwanPhysics({ machine, rng: seeded(seed * 77) });
+      ph.stock();
+      assert.ok(ph.getPrizes().length >= machine.seats.length - 1, machine.id);
+      for (const { body } of ph.getPrizes()) {
+        const at = body.position;
+        assert.ok(!(at.x < chute.maxX && at.z > chute.minZ), `${machine.id}: one starts in the chute`);
+        assert.ok(at.y < 0.62, `${machine.id}: one is ${at.y.toFixed(2)} up`);
+      }
+      over += Math.max(...ph.getPrizes().map(({ body }) => body.position.y)) > machine.wall;
+    }
+    assert.ok(over >= 2, `${machine.id}: the heap stays below the wall`);
+  }
 });
 
 // Read off a filmed Taiwanese machine: the claw rocks about its own cap in roughly 0.6 s, leans 35-45 degrees when the

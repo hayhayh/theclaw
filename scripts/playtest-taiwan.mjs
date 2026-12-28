@@ -54,7 +54,7 @@ async function run(name, base, browser) {
   await page.getByTestId('tw-zoom-in').click(); await adv(1.5);
   check(`${name} zoom in and back`, await size() > 1.3 && await text('tw-zoom') === '1.4x');
   await shot('zoom');
-  await page.getByTestId('tw-zoom').click(); await adv(1);
+  if (await page.getByTestId('tw-zoom').isVisible()) await page.getByTestId('tw-zoom').click(); else await page.getByTestId('tw-zoom-out').click(); await adv(1);
 
   // Push the real joystick with the real pointer
   const box = await page.getByTestId('tw-stick').boundingBox();
@@ -111,12 +111,12 @@ async function run(name, base, browser) {
   check(`${name} then plays a move`, await page.evaluate(() => window.__TAIWAN__.hint?.stage === 'show') && /^[123]\. /.test(await text('tw-lesson-text')), await text('tw-lesson-text'));
   await shot('hint-move');
   const clear = await page.evaluate(() => {
-    const box = (id) => document.getElementById(id).getBoundingClientRect(), panel = box('tw-lesson'), stop = box('tw-lesson-stop');
-    const over = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-    return document.elementFromPoint(stop.left + stop.width / 2, stop.top + stop.height / 2)?.id === 'tw-lesson-stop' && !over(panel, box('tw-inset'))
-      && [...document.querySelectorAll('.key, .belt, .stick, .till, .drop')].filter((e) => e.offsetParent).every((e) => !over(panel, e.getBoundingClientRect()) && !over(box('tw-inset'), e.getBoundingClientRect()));
+    const box = (id) => document.getElementById(id).getBoundingClientRect(), panel = box('tw-lesson'), stop = box('tw-lesson-stop'), words = document.getElementById('tw-lesson-text');
+    const wide = innerWidth > innerHeight && innerHeight <= 560;
+    return document.elementFromPoint(stop.left + stop.width / 2, stop.top + stop.height / 2)?.id === 'tw-lesson-stop'
+      && (wide ? panel.left > innerWidth * 0.68 : panel.top >= box('tw-deck').top - 1) && words.offsetHeight <= panel.height && box('tw-inset').bottom <= (wide ? innerHeight : panel.top);
   });
-  check(`${name} nothing covers the hint or the side window`, clear);
+  check(`${name} the hint text is off the picture and can be read`, clear);
   for (let i = 0; i < 30 && await page.evaluate(() => Boolean(window.__TAIWAN__.hint)); i++) await adv(1);
   check(`${name} and everything is back as it was`, await now() === before && !await page.getByTestId('tw-lesson').isVisible());
 
@@ -151,7 +151,7 @@ async function run(name, base, browser) {
   await page.getByTestId('tw-win-next').click(); await settled(); await adv(0.5);
   check(`${name} the win card leads to the next machine`, await text('tw-name') === 'Bubble Tea Bar', await text('tw-name'));
   await page.evaluate(() => window.__TAIWAN__.useMachine('big')); await settled(); await adv(0.5);
-  check(`${name} the machine bar says how rare it is`, await text('tw-rarity') === '7/7 Ultra Rare', await text('tw-rarity'));
+  check(`${name} the machine bar says how rare it is`, await text('tw-rarity') === '9/9 Ultra Rare', await text('tw-rarity'));
   await shot('big');
   await page.evaluate(() => { const T = window.__TAIWAN__; T.insertCoin(); T.setStick(1, -0.3); }); await adv(0.6);
   await page.evaluate(() => window.__TAIWAN__.setStick(-1, 0)); await adv(0.3);
@@ -166,7 +166,7 @@ async function run(name, base, browser) {
   await page.getByTestId('tw-menu-close').click();
   // The list of machines
   await page.getByTestId('tw-pick').click();
-  check(`${name} the machine list has all seven, this one marked`, await page.locator('#tw-list .pick').count() === 7 && await page.locator('#tw-list [aria-current="true"]').count() === 1);
+  check(`${name} the machine list has all nine, this one marked`, await page.locator('#tw-list .pick').count() === 9 && await page.locator('#tw-list [aria-current="true"]').count() === 1);
   await shot('machines');
   await page.getByTestId('tw-pick-seal').click(); await settled();
   check(`${name} picking one goes to it`, (await text('tw-name')) === 'Seal Bay' && !await page.getByTestId('tw-machines').isVisible(), await text('tw-name'));

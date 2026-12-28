@@ -35,7 +35,7 @@ const makeClaw = ({ k, mass, armMass, attachY, headRadius, headHalf, pinRadius, 
 });
 export const CLAWS = {
   short: makeClaw({ k: 0.86, mass: 1, armMass: 0.05, attachY: 0.055, headRadius: 0.032, headHalf: 0.035, pinRadius: 0.028, pinY: -0.028, force: 1 }),
-  long: makeClaw({ k: 1.83, mass: 1.7, armMass: 0.1, attachY: 0.107, headRadius: 0.0445, headHalf: 0.081, pinRadius: 0.042, pinY: -0.073, force: 5.5, cord: 40, knock: 2, letgo: 0.3, steady: 4, open: 0.2 }),
+  long: makeClaw({ k: 1.83, mass: 1.7, armMass: 0.1, attachY: 0.107, headRadius: 0.0445, headHalf: 0.081, pinRadius: 0.042, pinY: -0.073, force: 5.5, cord: 40, knock: 2, letgo: 0.3, steady: 4 }),
 };
 export const clawOf = (machine) => CLAWS[machine.claw] ?? CLAWS.short;
 export const roomOf = (machine) => ({ ...ROOM, ...machine.room });
@@ -67,6 +67,13 @@ export const PRIZES = {
   bear: { id: 'tw-bear', name: 'Formosan Black Bear', zh: '台灣黑熊', rarity: 'Super Rare', size: 0.088, mass: 0.14, com: [0, 0.2, 0.05],
     spheres: [s(0.84, 0, -0.1), s(0.74, 0, 1.05, 0.05), s(0.22, -0.56, 1.62), s(0.22, 0.56, 1.62), s(0.26, -0.72, 0.08, 0.42), s(0.26, 0.72, 0.08, 0.42), s(0.34, -0.5, -0.65, 0.7), s(0.34, 0.5, -0.65, 0.7)] },
 };
+// A soft road cone with a face and a floppy square foot, and a puppy lying flat out: after clips of real jumbo machines
+PRIZES.cone = { id: 'tw-cone', name: 'Traffic Cone', zh: '三角錐', rarity: 'Super Rare', size: 0.086, mass: 0.13, com: [0, 0.05, 0],
+  spheres: [s(0.64, 0, -0.42), s(0.56, 0, 0.12), s(0.46, 0, 0.66), s(0.37, 0, 1.14), s(0.28, 0, 1.58),
+    ...[[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]].map(([x, z]) => s(0.17, 0.8 * x, -0.95, 0.8 * z))] };
+PRIZES.puppy = { id: 'tw-puppy', name: 'Floppy Puppy', zh: '趴趴狗', rarity: 'Super Rare', size: 0.084, mass: 0.13, com: [0.1, 0, 0],
+  spheres: [s(0.68, 0.85, 0.22), s(0.36, 1.42, 0.02), s(0.56, 0.05, -0.04), s(0.56, -0.6, -0.04), s(0.46, -1.1, -0.06), s(0.17, -1.62, 0.22),
+    s(0.22, 0.8, -0.42, 0.62), s(0.22, 0.8, -0.42, -0.62), s(0.24, -1.2, -0.36, 0.56), s(0.24, -1.2, -0.36, -0.56)] };
 PRIZES.teddy = { ...PRIZES.bear, id: 'tw-teddy', name: 'Teddy Bear', zh: '泰迪熊', rarity: 'Rare' };
 // The big ones are the same characters, sewn larger. `of` says whose pattern they use, `scale` how much larger.
 const big = (of, scale, mass, name, zh, rarity) => ({ ...PRIZES[of], id: `tw-big-${of}`, name, zh, rarity, mass, of, scale, size: PRIZES[of].size * scale });
@@ -75,6 +82,8 @@ Object.assign(PRIZES, {
   bigBao: big('bao', 1.4, 0.28, 'Giant Dumpling', '巨無霸小籠包', 'Rare'),
   bigBoba: big('boba', 1.7, 0.33, 'Giant Bubble Tea', '巨無霸珍奶', 'Rare'),
   bigSeal: big('seal', 1.45, 0.36, 'Giant Seal', '巨無霸海豹', 'Super Rare'),
+  bigCone: big('cone', 1.7, 0.25, 'Giant Traffic Cone', '巨無霸三角錐', 'Super Rare'),
+  bigPuppy: big('puppy', 1.55, 0.26, 'Giant Floppy Puppy', '巨無霸趴趴狗', 'Super Rare'),
   bigBear: big('bear', 1.7, 0.27, 'Giant Black Bear', '巨無霸黑熊', 'Ultra Rare'),
 });
 for (const [key, p] of Object.entries(PRIZES)) p.key = key;
@@ -89,11 +98,16 @@ for (const [key, p] of Object.entries(PRIZES)) p.key = key;
 //   catch      m, how far beyond its carriage, seen from the chute, the claw must land to be thrown toward the chute instead
 //   wall       height of the clear panels round the chute: tall, because they also hold back a deep pile
 //   step       the bed is raised by h behind z, so the pile climbs toward the back wall
-//   seats      where each toy sits when the machine is filled in rows instead of poured
+//   seats      how each toy is put in when the machine is filled by hand: [x, z, turn, height, lean to the front, lean to the left]
 //   claw       which claw it has, room: what differs in its cabinet, restock: refilled when fewer than this are left
 //   ceiling    NT$ after which the machine gives full grip until something is won
 // One small plush each, on the same frame, claw and rhythm
 const small = (id, name, zh, hard, stock) => ({ id, name, zh, railY: 0.8, carriage: 0.2, drop: 0.64, rise: 0.6, maxSwing: 0.95, step: { h: 0.1, z: -0.12 }, ...hard, stock });
+
+// Large plush: a wider chute, a long claw and more height. A few toys, leaning on each other and over the edge of the chute
+const large = (id, name, zh, hard, seats, stock) => ({ id, name, zh, claw: 'long',
+  room: { chute: { minX: -0.39, maxX: -0.03, minZ: -0.02, maxZ: 0.36, wall: 0.012, pit: 0.42 }, home: { x: -0.2, z: 0.175 }, reach: { minX: -0.2, maxX: 0.24, minZ: -0.21, maxZ: 0.21 } },
+  railY: 1.18, carriage: 0.2, drop: 0.55, rise: 1.1, maxSwing: 0.95, restock: 3, ...hard, seats, stock });
 
 export const MACHINES = [
   small('bao', 'Dumpling House', '小籠包專賣', { throwTilt: 0.5, catch: 0.013, wall: 0.17, ceiling: 120 }, { bao: 26 }),
@@ -102,12 +116,15 @@ export const MACHINES = [
   small('seal', 'Seal Bay', '海豹樂園', { throwTilt: 0.6, catch: 0.029, wall: 0.185, ceiling: 230 }, { seal: 26 }),
   small('shark', 'Shark King', '鯊魚王', { throwTilt: 0.63, catch: 0.033, wall: 0.2, ceiling: 260 }, { shark: 26 }),
   small('pineapple', 'Lucky Pineapple', '旺旺鳳梨王', { throwTilt: 0.66, catch: 0.027, wall: 0.21, ceiling: 290 }, { pineapple: 32 }),
-  { id: 'big', name: 'Big Plush', zh: '大型娃娃台',
-    claw: 'long', room: { chute: { minX: -0.39, maxX: -0.03, minZ: -0.02, maxZ: 0.36, wall: 0.012, pit: 0.42 }, home: { x: -0.2, z: 0.175 }, reach: { minX: -0.2, maxX: 0.24, minZ: -0.21, maxZ: 0.21 } },
-    railY: 1.18, carriage: 0.2, drop: 0.55, rise: 1.1, maxSwing: 0.95, throwTilt: 0.7, catch: 0.042, wall: 0.42, ceiling: 390, restock: 3,
-    // seated packed in one layer: [x, z] of each seat, the back row of three first. Five are all that fit at this size
-    seats: [[-0.266, -0.18, 0.18], [0, -0.239, -0.25], [0.267, -0.235, -0.25], [0.159, -0.009, 0.25], [0.246, 0.219, 0]],
-    stock: { bigTeddy: 3, bigBear: 2 } },
+  large('cone', 'Giant Cones', '巨無霸三角錐', { throwTilt: 0.68, catch: 0.03, wall: 0.26, ceiling: 330 }, [
+    [-0.23, -0.18, 0.2, 0.2, 0.55, 0], [0.03, -0.22, -0.3, 0.2, 0.1, -0.1], [0.26, -0.21, 0.4, 0.2, -0.1, 0.15],
+    [0.12, 0.02, 0.2, 0.2, 0, 0.6], [0.25, 0.22, -0.2, 0.2, 0, 0.4], [0.2, -0.1, 0.3, 0.42, 0.9, 0.5]], { bigCone: 6 }),
+  large('puppy', 'Lazy Puppies', '趴趴狗樂園', { throwTilt: 0.69, catch: 0.045, wall: 0.3, ceiling: 360 }, [
+    [-0.2, -0.2, 0.1, 0.12, 0, 0], [0.22, -0.23, 0.2, 0.12, 0, 0], [0.24, 0.02, 0.1, 0.12, 0, 0], [0.23, 0.24, -0.1, 0.12, 0, 0],
+    [0.12, 0.1, -0.1, 0.32, 0, -0.3], [-0.06, -0.17, 1.2, 0.34, 0.3, 0], [0.26, -0.14, 0.4, 0.34, 0, 0]], { bigPuppy: 7 }),
+  large('big', 'Big Plush', '大型娃娃台', { throwTilt: 0.7, catch: 0.045, wall: 0.32, ceiling: 390 }, [
+    [-0.25, -0.19, 0.2, 0.2, 0.25, 0], [0.02, -0.24, -0.2, 0.2, 0.1, 0], [0.27, -0.22, -0.3, 0.2, 0, 0.1],
+    [0.15, 0.02, 0.3, 0.2, 0, 0.3], [0.26, 0.23, -0.2, 0.2, 0, 0.15]], { bigTeddy: 3, bigBear: 2 }),
 ];
 
 /** Toys that can be won from the machines on the floor. */

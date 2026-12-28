@@ -92,7 +92,6 @@ const BUILD = {
         for (const t of [0.32, 0.72]) T.torus(at(t), [0.28, 0.96, 0], 0.104, 0.035, 'felt', '#fff4f0', { seg: 10 });
         T.ball(at(1), [0.28, 0.96, 0], 0.1, 0.1, 0.03, 'felt', '#c7405f');
       },
-      bag: { top: [0, 1.62, 0] },
     };
   },
 
@@ -111,7 +110,6 @@ const BUILD = {
         face(P, towards(f, [0, -0.12, 0], [0, 0.02, 1], [1, 0, 0]), { gap: 0.33, lift: 0.1, eye: 0.115, cheek: 0.18 });
       },
       sew() {},
-      bag: { top: [0, 1.15, 0] },
     };
   },
 
@@ -140,7 +138,6 @@ const BUILD = {
         for (const s of [-1, 1]) T.ball([s * 0.2, 0.78, 0.55], [s * 0.4, 0.3, 1], 0.2, 0.13, 0.08, 'satin', '#e0263a', { spin: s * 0.35 });
         T.ball([0, 0.74, 0.62], [0, 0.2, 1], 0.12, 0.12, 0.11, 'metal', '#ffd257');
       },
-      bag: null,
     };
   },
 
@@ -167,7 +164,6 @@ const BUILD = {
         }
       },
       sew() {},
-      bag: { top: [0.1, 0.92, 0] },
     };
   },
 
@@ -201,7 +197,6 @@ const BUILD = {
           T.cone(add(h.p, h.n, -0.01), norm(add([0, -1, 0], h.n, 0.25)), 0.075, 0.15, 'felt', '#ffffff', 4);
         }
       },
-      bag: null,
     };
   },
 
@@ -230,7 +225,6 @@ const BUILD = {
         P.oval(hit(0, 0.06), 0.06, 0.042, '#e8637a');
       },
       sew() {},
-      bag: { top: [0, 0.68, 0] },
     };
   },
 
@@ -267,7 +261,6 @@ const BUILD = {
           T.ball([0.24, -0.79, s * 0.24], [0.2, -1, 0], 0.13, 0.17, 0.07, 'felt', '#ee3b2c', { up: [1, 0, 0], w: 8, h: 5 });
         }
       },
-      bag: null,
     };
   },
 
@@ -300,9 +293,56 @@ const BUILD = {
         P.oval(hit(0, -0.14), 0.105, 0.075, INK);
       },
       sew() {},
-      bag: null,
     };
   },
+};
+
+// A road cone: two white bands, a square foot with turned-up corners, and big eyes looking sideways
+BUILD.cone = () => {
+  const foot = [ellipsoid([0, -0.95, 0], [1.02, 0.17, 1.02], 0.12)], turn = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  turn.forEach(([x, z], i) => { const [u, w] = turn[(i + 1) % 4]; foot.push(cone([x * 0.84, -0.94, z * 0.84], [u * 0.84, -0.94, w * 0.84], 0.13, 0.13, 0.12)); });
+  return {
+    base: '#f2651f', prims: [cone([0, -0.5, 0], [0, 1.58, 0], 0.7, 0.3, 0), ...foot], free: 0.32,
+    paint(P, f) {
+      const hit = towards(f, [0, 0.2, 0], [0, 0, 1], [1, 0, 0]);
+      for (const y of [-0.32, 1.0]) P.patch([0, y, 0], [2, 0.21, 2], '#fdf8ee');
+      for (const s of [-1, 1]) {
+        const e = hit(s * 0.2, 0.14);
+        P.oval(e, 0.17, 0.2, '#ffffff');
+        const [u, v] = frame(e.n);
+        P.oval({ p: add(add(e.p, u, 0.05), v, -0.02), n: e.n }, 0.105, 0.125, INK);
+        P.glint({ p: add(add(e.p, u, 0.085), v, 0.035), n: e.n }, 0.036);
+        P.blush(hit(s * 0.4, -0.12), 0.1, 0.07, '#ff9a6a');
+      }
+      P.arc(hit(0, -0.1), 0.09, 0.028, 1.2);
+    },
+    sew() {},
+  };
+};
+
+// A cream puppy flat on its tummy: big head, caramel ears hanging to the floor, red collar
+BUILD.puppy = () => {
+  const prims = [ellipsoid([0.85, 0.24, 0], [0.72, 0.68, 0.74], 0), ellipsoid([1.38, 0.04, 0], [0.42, 0.34, 0.44], 0.14),
+    cone([0.2, -0.05, 0], [-1.05, -0.06, 0], 0.6, 0.52, 0.2), cone([-1.4, 0.05, 0], [-1.66, 0.28, 0], 0.17, 0.13, 0.12)];
+  for (const s of [-1, 1]) prims.push(cone([0.35, -0.38, s * 0.5], [0.95, -0.44, s * 0.64], 0.23, 0.24, 0.1), cone([-1, -0.3, s * 0.45], [-1.32, -0.38, s * 0.6], 0.28, 0.25, 0.1));
+  const ears = [-1, 1].map((s) => ellipsoid([0.72, 0.16, s * 0.76], [0.26, 0.5, 0.13], 0, [s * 0.16, 0, 0.12]));
+  return {
+    base: '#f8ecd6', prims, free: 0.14, rough: 0.96,
+    parts: [{ prims: ears, color: '#b9743c', cell: 0.12, kind: 6 }],
+    paint(P, f) {
+      const hit = towards(f, [0.85, 0.24, 0], [1, 0, 0], [0, 0, -1]);
+      P.patch([-0.5, 0.55, 0.12], [0.42, 0.3, 0.4], '#d99a5c', { soft: 0.12 });
+      P.patch([-1.68, 0.3, 0], [0.22, 0.26, 0.26], '#d99a5c');
+      for (const s of [-1, 1]) {
+        P.arc(hit(s * 0.36, 0.2), 0.12, 0.034, 1.25); // asleep
+        P.blush(hit(s * 0.56, -0.06), 0.15, 0.1);
+        P.arc(hit(s * 0.08, -0.36), 0.075, 0.026, 1.3);
+        P.oval(surface(f, [1.2, -0.44, s * 0.64], [1, 0.1, 0], 0.5), 0.1, 0.09, '#f3c9b0');
+      }
+      P.oval(hit(0, -0.14), 0.13, 0.095, '#4a2a1c');
+    },
+    sew(T) { T.torus([0.3, 0.02, 0], [1, 0.1, 0], 0.6, 0.07, 'satin', '#d8402a', { seg: 20 }); },
+  };
 };
 
 // A tan teddy on the bear's pattern: cream muzzle and paws, stitched nose, big ribbon
@@ -436,88 +476,6 @@ function materialFor(spec, d, f) {
   return mat;
 }
 
-// --- the loose plastic bag ---------------------------------------------------
-
-const bagMaterial = new THREE.ShaderMaterial({
-  transparent: true, depthWrite: false, side: THREE.DoubleSide, premultipliedAlpha: true,
-  blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-  uniforms: { uUnit: { value: 12 } },
-  vertexShader: `
-    varying vec3 vP; varying vec3 vN; varying vec3 vV; varying vec3 vW;
-    void main() {
-      vP = position;
-      vN = normalMatrix * normal;
-      vW = mat3(modelMatrix) * normal;
-      vec4 mv = modelViewMatrix * vec4(position, 1.0);
-      vV = -mv.xyz;
-      gl_Position = projectionMatrix * mv;
-    }`,
-  fragmentShader: `
-    varying vec3 vP; varying vec3 vN; varying vec3 vV; varying vec3 vW;
-    float h(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-    float n3(vec3 x) {
-      vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
-      return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y),
-                 mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z);
-    }
-    void main() {
-      vec3 p = vP * 42.0;
-      // long creases, like film pulled tight here and there
-      float c1 = n3(vec3(p.x * 1.6 + p.y * 0.7, p.y * 0.55, p.z * 1.3));
-      float c2 = n3(p * 2.3 + 9.0);
-      vec3 bump = vec3(c1 - 0.5, c2 - 0.5, n3(p * 1.7 + 4.0) - 0.5);
-      vec3 N = normalize(normalize(vW) + bump * 0.95);
-      vec3 V = normalize(vV);
-      float facing = abs(dot(normalize(vN), V));
-      float rim = pow(1.0 - facing, 2.0);
-      // two shop tubes mirrored in the film
-      float s1 = smoothstep(0.93, 0.99, dot(N, normalize(vec3(0.25, 0.8, 0.55))));
-      float s2 = smoothstep(0.95, 0.995, dot(N, normalize(vec3(-0.6, 0.45, 0.65))));
-      float crease = smoothstep(0.045, 0.0, abs(c1 - 0.52)) * 0.34;
-      float glow = s1 * 0.6 + s2 * 0.4 + crease * (0.35 + rim);
-      float a = 0.07 + rim * 0.26;
-      vec3 col = vec3(0.95, 0.98, 1.0) * (a * 0.95 + glow * 0.7);
-      gl_FragColor = vec4(col, min(1.0, a + glow * 0.6));
-    }`,
-});
-
-function buildBag(spec, d, f) {
-  if (!d.bag) return null;
-  const k = spec.size;
-  const loose = (x, y, z) => f(x, y, z) - 0.09 - 0.035 * Math.sin(x * 5 + y * 3) * Math.sin(z * 5.5 - y * 2);
-  const wide = d.prims.map((p) => ({ lo: p.lo.map((v) => v - 0.15), hi: p.hi.map((v) => v + 0.15) }));
-  const sack = polygonise(loose, wide, 0.2);
-  const pos = [...sack.attributes.position.array], nor = [...sack.attributes.normal.array], idx = [...sack.index.array];
-  sack.dispose();
-  // gathered neck: a frill of film fanning out above the tie
-  const [tx, ty, tz] = d.bag.top;
-  const around = 20;
-  const rows = [[-0.2, 0.3], [0, 0.07], [0.12, 0.1], [0.42, 0.34]];
-  const base = pos.length / 3;
-  rows.forEach(([y, r], j) => {
-    for (let i = 0; i <= around; i++) {
-      const a = (i / around) * Math.PI * 2;
-      const ruffle = 1 + (i % 2 ? 0.28 : -0.22) * (j === 1 ? 0.4 : 1);
-      const x = Math.cos(a) * r * ruffle, z = Math.sin(a) * r * ruffle * 0.75;
-      pos.push(tx + x, ty + y + (j === 3 ? 0.05 * Math.sin(i * 2.3) : 0), tz + z);
-      const n = norm([Math.cos(a + (i % 2 ? 0.8 : -0.8)), 0.2, Math.sin(a + (i % 2 ? 0.8 : -0.8))]);
-      nor.push(...n);
-    }
-  });
-  for (let j = 0; j + 1 < rows.length; j++) {
-    for (let i = 0; i < around; i++) {
-      const a = base + j * (around + 1) + i, b = a + around + 1;
-      idx.push(a, b, a + 1, a + 1, b, b + 1);
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos.map((v, i) => (v - spec.com[i % 3]) * k), 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  geo.setIndex(idx);
-  geo.computeBoundingSphere();
-  return geo;
-}
-
 const enlarge = (geo, k) => {
   const g = geo.clone();
   g.setAttribute('position', geo.attributes.position.clone());
@@ -531,12 +489,12 @@ export function plushAssets(spec) {
   if (!a && spec.of) {
     // same pattern sewn larger: the shape grows, the material is shared
     const base = plushAssets(PRIZES[spec.of]);
-    a = { geo: enlarge(base.geo, spec.scale), d: base.d, f: base.f, mat: base.mat, bag: undefined, far: undefined };
+    a = { geo: enlarge(base.geo, spec.scale), d: base.d, f: base.f, mat: base.mat, far: undefined };
     assets.set(spec.key, a);
   }
   if (!a) {
     const { geo, d, f } = build(spec, CELL, false);
-    a = { geo, d, f, mat: materialFor(spec, d, f), bag: undefined, far: undefined };
+    a = { geo, d, f, mat: materialFor(spec, d, f), far: undefined };
     assets.set(spec.key, a);
   }
   return a;
@@ -548,34 +506,22 @@ export function farPlush(spec) {
   return { geometry: a.far, material: a.mat };
 }
 
-function bagGeometry(spec) {
-  const a = plushAssets(spec);
-  if (a.bag === undefined) a.bag = buildBag(spec, a.d, a.f);
-  return a.bag;
-}
-
-/** One toy, origin at its centre of mass. `bag` wraps it in clear film if the species comes in one. */
-export function makePlush(spec, { bag = false } = {}) {
+/** One toy, origin at its centre of mass. */
+export function makePlush(spec) {
   const { geo, mat } = plushAssets(spec);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
-  const film = bag ? bagGeometry(spec) : null;
-  if (film) {
-    const wrap = new THREE.Mesh(film, bagMaterial);
-    wrap.renderOrder = 2;
-    mesh.add(wrap);
-  }
   return mesh;
 }
 
 // which way each toy looks, so portraits can turn it to the camera
-export const FACING = { boba: 0, bao: 0, pineapple: 0, bear: 0, teddy: 0, seal: -0.95, shark: -0.85, cat: -0.95, magpie: -0.75 };
+export const FACING = { boba: 0, bao: 0, pineapple: 0, bear: 0, teddy: 0, cone: 0.15, puppy: -0.85, seal: -0.95, shark: -0.85, cat: -0.95, magpie: -0.75 };
 
 /** Meshing in small steps, for spreading over frames. */
 export function plushSteps() {
-  return ON_FLOOR.flatMap((spec) => [() => plushAssets(spec), () => { bagGeometry(spec); farPlush(spec); }]);
+  return ON_FLOOR.flatMap((spec) => [() => plushAssets(spec), () => farPlush(spec)]);
 }
 
 export function disposePlushGpu() {
-  for (const a of assets.values()) { a.geo.dispose(); a.far?.dispose(); a.bag?.dispose?.(); a.mat.dispose(); }
+  for (const a of assets.values()) { a.geo.dispose(); a.far?.dispose(); a.mat.dispose(); }
 }

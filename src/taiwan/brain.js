@@ -134,7 +134,7 @@ export function createBrain({ machine, rng = Math.random }) {
     const copy = createTaiwanPhysics({ machine, rng: seed, onWin: () => won++ });
     copy.stock(poses);
     yield* play(copy, move, r, { quick });
-    return { won, worth: won || promise(copy.exportPrizes()) - promise(poses) };
+    return { won, toward: copy.getClaw().entry > machine.catch, worth: won || promise(copy.exportPrizes()) - promise(poses) };
   }
 
   // Learning by playing: every beat is tried on fresh piles, and the ones that win are used from then on
@@ -146,8 +146,9 @@ export function createBrain({ machine, rng = Math.random }) {
       pile.stock();
       const poses = pile.exportPrizes(), swung = moves(poses, 'swing', 3 * BEATS).filter((m) => m.beat !== undefined);
       for (const move of swung.filter((m) => m.t === swung[0].t)) {
-        const t = tally.get(nameOf(move)) ?? [0, 0];
-        tally.set(nameOf(move), [t[0] + ((yield* attempt(poses, move)).won ? 1 : 0), t[1] + 1]);
+        // which way it was thrown shows on every try, a win only now and then, so both count
+        const t = tally.get(nameOf(move)) ?? [0, 0], { won, toward } = yield* attempt(poses, move);
+        tally.set(nameOf(move), [t[0] + (won ? 1 : 0) + (toward ? 0.5 : 0), t[1] + 1]);
       }
     }
     habit = new Map([...tally].map(([name, [won, tries]]) => [name, won / (tries + 2)]));

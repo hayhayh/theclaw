@@ -8,6 +8,8 @@
 [data-machine='boba'] { --steel: #dcb887; --steel-lo: #ab8152; --ink: #33201a; --paper: #fff8ec; --red: #b9502a; --red-lo: #7f3218; --led: #ffa35c; }
 [data-machine='seal'] { --steel: #8fc4e6; --steel-lo: #5b97bf; --ink: #16293a; --paper: #f4fafd; --red: #d8402a; --red-lo: #9c2616; --led: #ff6a48; }
 [data-machine='pineapple'] { --steel: #8cc46a; --steel-lo: #5b9440; --ink: #17301f; --paper: #f7fcec; --red: #d8402a; --red-lo: #9c2616; --led: #ffd23a; }
+[data-machine='cone'] { --steel: #a89ed0; --steel-lo: #776ba8; --ink: #2b2140; --paper: #faf7ff; --red: #d9500f; --red-lo: #96350a; --led: #ff9a4a; }
+[data-machine='puppy'] { --steel: #f0a899; --steel-lo: #c97766; --ink: #3d211a; --paper: #fff8f4; --red: #c8402e; --red-lo: #8a2618; --led: #ffb09a; }
 [data-machine='big'] { --steel: #ffdf6b; --steel-lo: #d9a92a; --ink: #4a2a16; --paper: #fffaf0; --red: #d8402a; --red-lo: #9c2616; --led: #ff8a5a; }
 [data-machine='shark'] { --steel: #a92a22; --steel-lo: #751712; --ink: #2b1410; --paper: #fbeecb; --red: #d9a02c; --red-lo: #94681a; --led: #ffc04a; }
 *, *::before, *::after { box-sizing: border-box; }
@@ -27,18 +29,18 @@ h2, p, ol { margin: 0; }
 .mode-pill { position: absolute; top: calc(8px + var(--safe-t)); left: calc(8px + var(--safe-l)); height: 36px; padding: 0 12px; border-radius: 18px; display: flex; align-items: center; gap: 6px; background: var(--ink); color: var(--paper); font-weight: 700; font-size: 14px; text-decoration: none; }
 .mode-pill::before { content: ''; position: absolute; inset: -8px; }
 
-.hint-key { left: calc(76px + var(--safe-l)); }
-.hint-key:disabled { opacity: 0.4; cursor: default; }
 /* The other view, live, while aiming: the picture is drawn on the canvas behind this frame */
 .inset { position: absolute; top: calc(8px + var(--safe-t)); right: calc(8px + var(--safe-r)); width: 104px; height: 132px; border: 3px solid var(--ink); border-radius: 8px; pointer-events: none; }
 .inset span { position: absolute; left: 0; bottom: 0; padding: 1px 7px; background: var(--ink); color: var(--paper); font-size: 12px; font-weight: 700; border-top-right-radius: 6px; }
-.lesson { position: absolute; left: calc(8px + var(--safe-l)); top: calc(52px + var(--safe-t)); width: min(250px, calc(100% - 134px)); padding: 8px 12px; border-radius: 8px; background: var(--ink); color: var(--paper); font-size: 15px; font-weight: 700; line-height: 1.3; }
-.lesson { --accent-hi: var(--red); }
-.lesson .hint-claw { float: left; margin-right: 10px; }
+.lesson { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; gap: 10px; padding: 0 6px 0 12px; border-radius: inherit; background: var(--ink); color: var(--paper); font-size: 14px; font-weight: 700; line-height: 1.25; text-align: left; --accent-hi: var(--red); }
+.lesson[hidden] { display: none; }
+.lesson p { flex: 1; min-width: 0; }
+.lesson .hint-claw { width: 30px; height: 34px; }
 .lesson:not(.is-thinking) .hint-claw { display: none; }
-.lesson i { clear: both; display: block; height: 5px; margin-top: 7px; border-radius: 3px; background: rgb(255 255 255 / 0.2); overflow: hidden; }
+.lesson i { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgb(255 255 255 / 0.2); }
+.lesson i[hidden] { display: none; }
 .lesson em { display: block; height: 100%; width: 0; background: var(--led); }
-.lesson button { height: 40px; margin: 2px 0 -6px; text-decoration: underline; text-underline-offset: 3px; }
+.lesson button { flex: none; min-width: 48px; height: 40px; text-decoration: underline; text-underline-offset: 3px; }
 body[data-lesson] .controls { pointer-events: none; }
 body[data-lesson] .drop.pressed { filter: none; transform: translateY(5px); box-shadow: 0 1px 0 var(--red-lo), 0 0 0 9px var(--ink); }
 
@@ -47,7 +49,7 @@ body[data-lesson] .drop.pressed { filter: none; transform: translateY(5px); box-
 /* The same order as the Japanese machines: belt with the machine, view and zoom, then the controls.
    Not quite opaque: Chrome otherwise hides as much of the top of the canvas as a solid panel covers at the bottom */
 .deck { --base: 152px; --cap: 100px; opacity: 0.999; position: absolute; inset: auto 0 0; padding-bottom: calc(10px + var(--safe-b)); background: var(--steel); }
-.belt { display: flex; height: 48px; background: var(--ink); color: var(--paper); }
+.belt { position: relative; display: flex; height: 48px; background: var(--ink); color: var(--paper); }
 .step { width: 52px; flex: none; display: grid; place-items: center; }
 .step:disabled { opacity: 0.28; }
 .title { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 2px; line-height: 1.2; }
@@ -59,12 +61,16 @@ body[data-lesson] .drop.pressed { filter: none; transform: translateY(5px); box-
 .meter i { width: 40px; height: 5px; border-radius: 3px; background: rgb(255 255 255 / 0.2); overflow: hidden; }
 .meter em { display: block; height: 100%; width: 0; background: var(--led); }
 .bar, .controls { max-width: 480px; margin: 0 auto; padding-left: calc(12px + var(--safe-l)); padding-right: calc(12px + var(--safe-r)); display: flex; }
-.bar { gap: 10px; padding-top: 8px; }
+.bar { gap: 6px; padding-top: 8px; }
 .keys { display: flex; flex: 3 1 0; gap: 1px; border-radius: 9px; overflow: hidden; background: var(--steel-lo); }
 .keys:first-child { flex-grow: 2.6; }
-.keys.menu-key { flex: 0 0 48px; }
+.keys.menu-key { flex: 0 0 44px; }
+.keys.hint-keys { flex: 0 0 58px; }
 .key { flex: 1 1 0; min-width: 0; height: 42px; display: grid; place-items: center; background: var(--paper); font-weight: 700; font-size: 14px; font-variant-numeric: tabular-nums; }
 .key[aria-pressed='true'], .key.on { background: var(--ink); color: var(--paper); }
+.key.hint-key { background: var(--red); color: #fff; }
+body[data-machine='shark'] .key.hint-key { color: var(--ink); }
+.key.hint-key:disabled { background: var(--paper); color: color-mix(in srgb, var(--ink) 35%, var(--paper)); }
 .key:disabled { color: color-mix(in srgb, var(--ink) 35%, var(--paper)); cursor: default; }
 .controls { align-items: center; justify-content: space-between; gap: 10px; padding-top: 8px; }
 
@@ -114,7 +120,7 @@ body[data-machine='shark'] .big { color: var(--ink); }
 .replay-progress-track { flex: 1; height: 5px; border-radius: 3px; background: rgb(255 255 255 / 0.2); overflow: hidden; }
 .replay-progress-fill { display: block; height: 100%; width: 0; background: var(--led); }
 .replay-bar:not(.is-video) > .video-only, .replay-bar.is-video > :not(.video-only) { display: none; }
-body[data-replay] .hint-key, body[data-replay] .deck .controls, body[data-replay] .deck .bar, body[data-replay] .belt { visibility: hidden; }
+body[data-replay] .deck .controls, body[data-replay] .deck .bar, body[data-replay] .belt { visibility: hidden; }
 .stage { position: relative; aspect-ratio: 780 / 275; border-radius: 8px; overflow: hidden; background: #ece4d6; margin: 0 -6px; }
 .stage canvas { width: 100%; height: 100%; display: block; }
 .stage span { position: absolute; left: 8px; bottom: 5px; font-size: 12px; font-weight: 700; }
@@ -138,12 +144,12 @@ body[data-replay] .hint-key, body[data-replay] .deck .controls, body[data-replay
 .loading em { display: block; height: 100%; width: 0; background: var(--led); }
 
 @media (max-height: 600px) and (orientation: portrait) { .deck { --base: 138px; --cap: 94px; } .belt { height: 44px; } .key { height: 40px; } }
-@media (max-width: 350px) { .deck { --base: 122px; --cap: 80px; } .bar, .controls { padding-left: 8px; padding-right: 8px; } .controls { gap: 6px; } .drop b { font-size: 21px; } }
+@media (max-width: 350px) { #tw-zoom { display: none; } .keys.hint-keys { flex-basis: 50px; } .deck { --base: 122px; --cap: 80px; } .bar, .controls { padding-left: 8px; padding-right: 8px; } .controls { gap: 6px; } .drop b { font-size: 21px; } }
 /* Phone on its side: the controls stand left and right of the machine */
 @media (orientation: landscape) and (max-height: 560px) {
   .deck { --base: 150px; background: none; pointer-events: none; opacity: 1; }
   .belt, .keys, .stick, .till, .drop { pointer-events: auto; }
-  .belt { position: fixed; top: calc(8px + var(--safe-t)); right: calc(8px + var(--safe-r)); width: 250px; border-radius: 9px; }
+  .belt { position: fixed; z-index: 3; top: calc(8px + var(--safe-t)); right: calc(8px + var(--safe-r)); width: 250px; border-radius: 9px; }
   .step { width: 40px; }
   #tw-machines .card { width: min(640px, 100%); }
   .list { grid-template-columns: 1fr 1fr; }
@@ -152,10 +158,10 @@ body[data-replay] .hint-key, body[data-replay] .deck .controls, body[data-replay
   .keys.menu-key { position: fixed; left: calc(128px + var(--safe-l)); top: calc(8px + var(--safe-t)); width: 48px; }
   .menu-key .key { height: 36px; }
   .controls { max-width: none; align-items: flex-end; }
-  .hint-key { left: calc(184px + var(--safe-l)); }
+  .keys.hint-keys { position: fixed; left: calc(182px + var(--safe-l)); top: calc(8px + var(--safe-t)); width: 58px; }
+  .hint-keys .key { height: 36px; }
   .inset { top: calc(134px + var(--safe-t)); width: 104px; height: 118px; }
-  .lesson { left: calc(250px + var(--safe-l)); top: calc(8px + var(--safe-t)); width: min(300px, calc(100% - 516px - var(--safe-l) - var(--safe-r))); z-index: 2; }
-  .lesson button { height: 36px; }
+  .lesson { bottom: auto; height: 117px; } /* over the coin box as well: neither is needed while it runs */
   .replay-bar { grid-template-columns: 1fr 1.6fr 1.2fr; padding-top: 8px; padding-bottom: calc(8px + var(--safe-b)); }
   .replay-bar.is-video { grid-template-columns: 1fr; }
   .replay-bar > * { width: 100%; }
