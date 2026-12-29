@@ -915,7 +915,7 @@ function prawn(spec, shape, r) {
   const head = row[1].p;
   eyes(P, f, head, [0, 0.42, 0.9], [1, 0, 0], 0.42, 0, 0.085 * r, 0.11 * r);
   catMouth(P, surface(f, head, [0, 0.2, 0.97]), r, INK, 1);
-  for (const s of [-1, 1]) P.blush(surface(f, head, [s * 0.66, 0.2, 0.9]), 0.13 * r, 0.085 * r, '#ff7a5c');
+  for (const s of [-1, 1]) P.blush(surface(f, head, [s * 0.55 - 0.02, 0.17, 0.9]), 0.12 * r, 0.085 * r, '#ff7a5c');
   // loose crumbs, but not on the face or the tail
   const dress = (T) => {
     for (let i = 0; i < 90; i++) {
