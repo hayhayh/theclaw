@@ -46,6 +46,18 @@ const LEGS = Array.from({ length: 6 }, (_, i) => {
   };
 });
 
+// Headband round the daruma, a little higher at the front
+const HEADBAND = Array.from({ length: 24 }, (_, i) => {
+  const a = (i / 24) * 2 * Math.PI;
+  return { r: 0.16, p: [Math.cos(a) * 0.79, 0.61 + 0.06 * Math.sin(a), Math.sin(a) * 0.79] };
+});
+
+// Band round the fried prawn, just behind its face
+const BELT = Array.from({ length: 20 }, (_, i) => {
+  const a = (i / 20) * 2 * Math.PI;
+  return { r: 0.13, p: [-0.12, 0.02 + Math.sin(a) * 0.62, Math.cos(a) * 0.62] };
+});
+
 // Beads along a square of half width `half`, `n` to a side
 const square = (half, n, r, y) => Array.from({ length: 4 * n }, (_, i) => {
   const t = ((i % n) * 2) / n - 1;
@@ -135,14 +147,19 @@ const VARIANTS = {
       spheres: [{ r: 0.2, p: [s * 0.24, 0.12, 0] }, { r: 0.18, p: [s * 0.52, 0.38, 0] }],
     })),
   },
-  // Good-luck daruma: a ball with all its weight in the seat, so it rocks back up when it is tipped
+  // Good-luck daruma: a ball with all its weight in the seat, so it rocks back up when it is tipped. The rolled festival headband
+  // is the one ridge a claw finger can get under
   daruma: {
     com: [0, -0.4, 0],
     core: [
       { r: 1.0, p: [0, 0, 0] },
       { r: 0.92, p: [0, 0.14, 0] },
     ],
-    support: [{ r: 0.84, p: [0, -0.18, 0] }],
+    support: [
+      { r: 0.84, p: [0, -0.18, 0] },
+      ...HEADBAND,
+      { r: 0.17, p: [0.58, 0.83, 0.58] },
+    ],
     parts: [],
   },
   // Fried prawn lying across the bed: a heavy crumbed body at -X and a light tail that curls up at +X, clear of the bed
@@ -161,6 +178,8 @@ const VARIANTS = {
       { r: 0.24, p: [1.38, 0.94, 0.54] },
       { r: 0.24, p: [1.38, 0.94, -0.54] },
     ],
+    // rolled band round the middle: it stops a claw finger sliding off along the body
+    support: [...BELT, { r: 0.13, p: [-0.12, 0.78, 0.2] }],
     parts: [],
   },
   // Cat asleep under a heated table: the quilt spreads out past the table top, so there is little to get under; the head at the front, a mandarin on top

@@ -854,6 +854,17 @@ function onigiri(spec, shape, r) {
   return { ...PLAIN, prims, lump, marks: P.marks, parts, base: spec.color, furLen: 0.012 * r, tag: surface(f, mid, [-0.5, 0.2, -1]) };
 }
 
+// Twisted festival headband: white strands with a coloured one, following a ring of beads, and a knot with two ends
+function twist(T, band, knot, r, out, thick, color) {
+  const k = thick / 0.16;
+  band.forEach((c, i) => {
+    const side = out((i / band.length) * 2 * Math.PI);
+    T.ball(c.p, side, 0.17 * k * r, 0.1 * k * r, 0.16 * k * r, 'felt', i % 3 ? '#fbf6ea' : color, { spin: 0.75, w: 12, h: 8 });
+  });
+  T.ball(knot, [0.6, 0.3, 0.7], 0.13 * k * r, 0.12 * k * r, 0.12 * k * r, 'felt', '#fbf6ea', { w: 12, h: 8 });
+  for (const s of [-1, 1]) T.ball(add(knot, [s * 0.13 * k * r, 0.13 * k * r, -s * 0.06 * k * r]), [0.5, 0.2, 0.8], 0.16 * k * r, 0.07 * k * r, 0.06 * k * r, 'felt', color, { spin: s * 0.8, w: 12, h: 8 });
+}
+
 // Daruma: red ball with a cream face, bristling brows and beard, gold swirls, and one eye still to be filled in
 function daruma(spec, shape, r) {
   const [body, top] = shape.core;
@@ -880,7 +891,12 @@ function daruma(spec, shape, r) {
   }
   catMouth(P, hit(0, -0.22), r, INK, 1);
   P.star(surface(f, [0, 0, 0], [0, -0.62, 1], 2), 0.15 * r, '#f2c14e');
-  return { ...PLAIN, prims, lump, marks: P.marks, base: spec.color, furLen: 0.012 * r, tag: surface(f, body.p, [-0.8, -0.1, -0.6]) };
+  // twisted white and blue festival headband, knotted over one eye
+  const band = shape.support.slice(1, 25), knot = shape.support[25].p;
+  const dress = (T) => {
+    twist(T, band, knot, r, (a) => [Math.cos(a), 0, Math.sin(a)], 0.16, '#3f6fb0');
+  };
+  return { ...PLAIN, prims, lump, marks: P.marks, dress, base: spec.color, furLen: 0.012 * r, tag: surface(f, body.p, [-0.8, -0.1, -0.6]) };
 }
 
 // Fried prawn: a crumbed roll with a sleepy face on its side and a red tail
@@ -908,6 +924,7 @@ function prawn(spec, shape, r) {
       const q = surface(f, add(c.p, [((i * 0.37) % 1 - 0.5) * 0.5 * r, 0, 0]), [i % 6 ? 0 : -0.7 * ((i >> 2) % 2), up, out], 2);
       T.ball(q.p, q.n, 0.06 * r, 0.045 * r, 0.035 * r, 'felt', ['#f0bd6c', '#c98436', '#e8ae5a'][i % 3], { spin: a, w: 6, h: 4 });
     }
+    twist(T, shape.support.slice(0, -1), shape.support.at(-1).p, r, (a) => [0, Math.sin(a), Math.cos(a)], 0.13, '#d8453c');
   };
   return { ...PLAIN, prims, lump, marks: P.marks, dress, base: spec.color, furLen: 0.012 * r, tag: surface(f, row[3].p, [0, -0.1, -1]) };
 }

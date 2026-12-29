@@ -429,7 +429,7 @@ test('every preset grabs and lifts with the same strong power, then holding powe
 });
 
 test('the grip never rises from an easier machine to a harder one, on any difficulty', () => {
-  const ladder = ['kaeru', 'shiba', 'donut', 'kinoko', 'mix', 'tsuki', 'onigiri', 'kotatsu', 'usagi', 'ei', 'maimai', 'kuma', 'kirin', 'tako', 'ebi', 'daruma', 'penguin', 'unagi', 'neko'].map(getMachine);
+  const ladder = ['kaeru', 'shiba', 'donut', 'kinoko', 'mix', 'tsuki', 'onigiri', 'kotatsu', 'usagi', 'ei', 'maimai', 'kuma', 'kirin', 'tako', 'ebi', 'penguin', 'daruma', 'unagi', 'neko'].map(getMachine);
   assert.equal(ladder.length, MACHINES.length);
   for (const { gripStrength } of Object.values(TUNING_PRESETS)) {
     for (const value of [(m) => m.grip, (m) => machineHoldTorque(gripStrength, m.hold), (m) => machineHoldTime(gripStrength, m.holdTime)]) {
@@ -490,11 +490,11 @@ test('every big prize starts fully inside its own area: clear of the chute panel
 
 test('a payout boost carries the prize home on a decent aim, on every featured machine and with no welding', () => {
   // The slim eel, the moon, the giraffe, the fried prawn and the daruma may need several strong plays: the boost stays on until the win
-  const tries = { unagi: 8, tsuki: 3, kirin: 3, ebi: 5, daruma: 3 };
+  const tries = { unagi: 8, tsuki: 3, kirin: 3, ebi: 3, daruma: 3 };
   // These are too wide to be held by the middle, or carry their weight at the far end, so a decent aim there is the far side
   const decent = (id, prize) => {
     // the moon's weight lies in its thick side, so its middle is not where the body's origin is
-    const kind = { ei: 'far', kinoko: 'far', tako: 'far', kirin: 'far', ebi: 'near', tsuki: 'middle' }[id];
+    const kind = { ei: 'far', kinoko: 'far', tako: 'far', kirin: 'far', ebi: 'middle', tsuki: 'middle' }[id];
     if (!kind) return { x: 0, z: 0 };
     const spot = hintMoves(prize).moves.find((m) => m.kind === kind);
     return { x: spot.x - prize.body.position.x, z: spot.z - prize.body.position.z };
@@ -982,7 +982,7 @@ test('the chute panels follow the lipHeight of the machine', () => {
   sim.loadMachine(MACHINES[0]);
   assert.equal(sim.world.bodies.length, count, 'old panels must go');
   // The wall shows how hard a machine is: every step up the ladder stands higher
-  const walls = ['kaeru', 'shiba', 'donut', 'kinoko', 'mix', 'tsuki', 'onigiri', 'kotatsu', 'usagi', 'ei', 'maimai', 'kuma', 'kirin', 'tako', 'ebi', 'daruma', 'penguin', 'unagi', 'neko'].map((id) => getMachine(id).lipHeight);
+  const walls = ['kaeru', 'shiba', 'donut', 'kinoko', 'mix', 'tsuki', 'onigiri', 'kotatsu', 'usagi', 'ei', 'maimai', 'kuma', 'kirin', 'tako', 'ebi', 'penguin', 'daruma', 'unagi', 'neko'].map((id) => getMachine(id).lipHeight);
   assert.ok(walls.every((h, i) => i === 0 || h > walls[i - 1]), `walls must rise: ${walls}`);
 });
 
