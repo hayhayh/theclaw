@@ -829,8 +829,12 @@ function mushroom(spec, shape, r) {
 
 // Rice ball: a white rounded triangle in a sheet of seaweed whose loose ends stick out like small arms
 function onigiri(spec, shape, r) {
-  const prims = web(shape.core, 1.3 * r, 0.2 * r);
-  const lump = { amp: 0.008 * r, size: 0.9 * r };
+  // drawn close to the colliders: the blends between so many of them add up, and the claw would sink into the rice
+  const [middle, ...rest] = shape.core;
+  const slim = (c, o) => cone(c.p, o.p, c.r * 0.98, o.r * 0.98, 0.09 * r);
+  const sides = [0, 6].flatMap((n) => { const [left, right, , top] = rest.slice(n); return [slim(left, right), slim(left, top), slim(right, top)]; });
+  const prims = [...sides, sphere(middle.p, middle.r * 0.97, 0.2 * r)];
+  const lump = { amp: 0.006 * r, size: 0.9 * r };
   const f = createField(prims, [], lump, shape.limit);
   const P = painter(r);
   P.patch([0, -1.05 * r, 0], [4 * r, 0.76 * r, 4 * r], spec.accent, false, [0, 0, 1]);

@@ -3,6 +3,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { launchBrowser, startStaticServer } from './playtest.mjs';
+import { MACHINES } from '../src/taiwan/config.js';
 
 const SHOTS = process.env.SHOTS_DIR || 'playtest-shots';
 const SIZES = {
@@ -163,7 +164,7 @@ async function run(name, base, browser) {
   await page.getByTestId('tw-win-next').click(); await settled(); await adv(0.5);
   check(`${name} the win card leads to the next machine`, await text('tw-name') === 'Bubble Tea Bar', await text('tw-name'));
   await page.evaluate(() => window.__TAIWAN__.useMachine('big')); await settled(); await adv(0.5);
-  check(`${name} the machine bar says how rare it is`, await text('tw-rarity') === '9/9 Ultra Rare', await text('tw-rarity'));
+  check(`${name} the machine bar says how rare it is`, await text('tw-rarity') === `${MACHINES.length}/${MACHINES.length} Ultra Rare`, await text('tw-rarity'));
   await shot('big');
   await page.evaluate(() => { const T = window.__TAIWAN__; T.insertCoin(); T.setStick(1, -0.3); }); await adv(0.6);
   await page.evaluate(() => window.__TAIWAN__.setStick(-1, 0)); await adv(0.3);
@@ -178,7 +179,7 @@ async function run(name, base, browser) {
   await page.getByTestId('tw-menu-close').click();
   // The list of machines
   await page.getByTestId('tw-pick').click();
-  check(`${name} the machine list has all nine, this one marked`, await page.locator('#tw-list .pick').count() === 9 && await page.locator('#tw-list [aria-current="true"]').count() === 1);
+  check(`${name} the machine list has them all, this one marked`, await page.locator('#tw-list .pick').count() === MACHINES.length && await page.locator('#tw-list [aria-current="true"]').count() === 1);
   await shot('machines');
   await page.getByTestId('tw-pick-seal').click(); await settled();
   check(`${name} picking one goes to it`, (await text('tw-name')) === 'Seal Bay' && !await page.getByTestId('tw-machines').isVisible(), await text('tw-name'));
