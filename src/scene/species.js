@@ -827,6 +827,29 @@ function mushroom(spec, shape, r) {
   return { ...PLAIN, prims, lump, marks: P.marks, base: spec.color, furLen: 0.012 * r, tag: surface(f, row[row.length - 1].p, [-0.6, 0.1, -1]) };
 }
 
+// Rice ball: a white rounded triangle in a sheet of seaweed whose loose ends stick out like small arms
+function onigiri(spec, shape, r) {
+  const prims = web(shape.core, 1.3 * r, 0.2 * r);
+  const lump = { amp: 0.008 * r, size: 0.9 * r };
+  const f = createField(prims, [], lump, shape.limit);
+  const P = painter(r);
+  P.patch([0, -1.05 * r, 0], [4 * r, 0.76 * r, 4 * r], spec.accent, false, [0, 0, 1]);
+  // grains of rice, stitched here and there
+  for (const [x, y, z, spin] of [[-0.35, 1, 0.5, 0.6], [0.3, 1.15, 0.6, -0.5], [-0.75, 0.35, 0.8, 0.2], [0.8, 0.42, 0.75, -0.8], [0.1, 0.9, -0.9, 0.4], [-0.5, 0.4, -1, -0.6], [0.55, 0.3, -1, 0.7], [0, 0.1, -1, 0]]) {
+    P.oval(surface(f, [0, 0.1 * r, 0], [x, y, z], 2), 0.085 * r, 0.042 * r, '#e6dfcf', { spin });
+  }
+  const mid = [0, 0.2 * r, 0];
+  eyes(P, f, mid, [0, 0.08, 1], [1, 0, 0], 0.4, 0, 0.09 * r, 0.115 * r);
+  catMouth(P, surface(f, mid, [0, -0.1, 1]), r, INK, 0.95);
+  for (const s of [-1, 1]) P.blush(surface(f, mid, [s * 0.62, -0.1, 1]), 0.14 * r, 0.09 * r, '#ff9a90');
+  const parts = shape.parts.map((part) => {
+    const [a, b] = part.spheres.map((c) => ({ r: c.r, p: add(part.pivot, c.p) }));
+    P.patch([Math.sign(b.p[0]) * 1.8 * r, -0.3 * r, 0], [0.8 * r, 0.66 * r, 0.75 * r], spec.accent, false, [0, 0, 1]);
+    return { key: part.key, prims: [cone(part.pivot, a.p, a.r, a.r, 0), cone(a.p, b.p, a.r, b.r, 0.05 * r)] };
+  });
+  return { ...PLAIN, prims, lump, marks: P.marks, parts, base: spec.color, furLen: 0.012 * r, tag: surface(f, mid, [-0.5, 0.2, -1]) };
+}
+
 // Octopus: a squashed head with a big face and six soft legs
 function octopus(spec, shape, r) {
   const prims = web(shape.core, 1.0 * r, 0.14 * r);
@@ -933,7 +956,7 @@ function giraffe(spec, shape, r) {
   return { ...PLAIN, prims, lump, marks: P.marks, parts, base: spec.color, furLen: 0.012 * r, tag: surface(f, row[1].p, [1, 0.2, -0.6]) };
 }
 
-const BUILDERS = { snail, giraffe, mushroom, octopus, crescent: moon, ring: donut, eel, ray, pillow: shiba, mochi: frog, 'tall-ears': bunny, 'pear-wings': penguin, 'seated-arms': bear };
+const BUILDERS = { snail, giraffe, mushroom, onigiri, octopus, crescent: moon, ring: donut, eel, ray, pillow: shiba, mochi: frog, 'tall-ears': bunny, 'pear-wings': penguin, 'seated-arms': bear };
 
 export function designPlush(spec, shape, r) {
   const gold = spec.type === 'golden';

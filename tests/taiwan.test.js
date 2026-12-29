@@ -113,12 +113,12 @@ test('machines get harder in ways the player can see, never by a different grip'
   for (const m of MACHINES) { assert.ok(!('grip' in m) && !('friction' in m)); for (const k of Object.keys(m.stock)) assert.ok(PRIZES[k]); }
 });
 
-test('six machines of one small plush each, then the big ones', () => {
-  assert.equal(MACHINES.length, 9);
-  const small = MACHINES.slice(0, 6).map((m) => Object.keys(m.stock));
+test('nine machines of one small plush each, then the big ones', () => {
+  assert.equal(MACHINES.length, 12);
+  const small = MACHINES.slice(0, 9).map((m) => Object.keys(m.stock));
   assert.ok(small.every((keys) => keys.length === 1));
-  assert.equal(new Set(small.flat()).size, 6);
-  for (const k of Object.keys(MACHINES[6].stock)) assert.ok(small.flat().every((s) => PRIZES[k].size > PRIZES[s].size), k);
+  assert.equal(new Set(small.flat()).size, 9);
+  for (const k of Object.keys(MACHINES[9].stock)) assert.ok(small.flat().every((s) => PRIZES[k].size > PRIZES[s].size), k);
   assert.equal(getMachine('nightmarket').id, 'bao', 'a save from the mixed machine opens the first one');
 });
 

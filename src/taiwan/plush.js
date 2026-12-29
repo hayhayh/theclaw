@@ -345,6 +345,94 @@ BUILD.puppy = () => {
   };
 };
 
+// A grumpy concrete block with stubby legs, moss at its feet and a small crab sitting on top
+BUILD.wave = () => {
+  const legs = [[0, 1, 0], [0.816, -0.333, 0.471], [-0.816, -0.333, 0.471], [0, -0.333, -0.943]];
+  return {
+    base: '#b9bdc0', prims: [sphere([0, 0, 0], 0.56, 0), ...legs.map((d) => cone(mul(d, 0.3), mul(d, 1.14), 0.52, 0.4, 0.2))], free: 0.08, rough: 0.98,
+    paint(P, f) {
+      const hit = towards(f, [0, 0.16, 0], [0, 0.05, 1], [1, 0, 0]);
+      legs.slice(1).forEach((d) => P.patch(mul(d, 1.62), [0.52, 0.3, 0.52], '#7fa36a', { soft: 0.25 }));
+      for (const [x, y, r] of [[0.75, 0.75, 0.05], [-0.6, 1.2, 0.06], [-1, 0.5, 0.04], [0.5, 1.6, 0.045], [0.9, -0.1, 0.05], [-0.7, -0.5, 0.05]]) P.oval(surface(f, [0, 0.1, 0], [x, y, 0.8], 2), r, r, '#8f9498');
+      for (const s of [-1, 1]) {
+        P.oval(hit(s * 0.27, 0.06), 0.115, 0.13, INK);
+        P.glint({ p: add(hit(s * 0.27, 0.06).p, [0.03, 0.045, 0]), n: hit(s * 0.27, 0.06).n }, 0.034);
+        P.line(hit(s * 0.27, 0.27), 0.13, 0.034, INK, { spin: s * 0.42 }); // cross eyebrows
+        P.blush(hit(s * 0.44, -0.13), 0.13, 0.085);
+      }
+      P.arc(hit(0, -0.27), 0.1, 0.028, 1.1, INK, { spin: Math.PI }); // pouting
+    },
+    sew(T) {
+      const red = '#e2502f';
+      T.ball([0, 1.56, 0.02], [0, 0.2, 1], 0.2, 0.13, 0.16, 'felt', red);
+      for (const s of [-1, 1]) {
+        T.ball([s * 0.07, 1.71, 0.09], [0, 0, 1], 0.045, 0.045, 0.045, 'felt', '#2a1a1c', { w: 8, h: 6 });
+        T.ball([s * 0.27, 1.63, 0.1], [0, 0, 1], 0.085, 0.07, 0.06, 'felt', red, { spin: s * 0.6, w: 8, h: 6 });
+      }
+    },
+  };
+};
+
+// Four glazed haws on a bamboo stick, each in its own mood
+BUILD.haw = () => {
+  const ys = [1.41, 0.47, -0.47, -1.41];
+  return {
+    base: '#d3202b', prims: ys.map((y) => ellipsoid([0, y, 0], [0.57, 0.53, 0.57], 0)), rough: 0.3,
+    paint(P, f) {
+      ys.forEach((y, i) => {
+        const hit = towards(f, [0, y, 0], [0, 0, 1], [1, 0, 0]);
+        for (const [a, w, h] of [[0.55, 0.13, 0.07], [3.7, 0.12, 0.07]]) P.oval(surface(f, [0, y, 0], [Math.sin(a), 0.75, Math.cos(a)], 1), w, h, '#ff9d94'); // light on the sugar
+        for (const s of [-1, 1]) {
+          const at = hit(s * 0.24, 0.1);
+          if (i === 1 || (i === 3 && s > 0)) P.arc(at, 0.1, 0.03, 1.25); // asleep, or winking
+          else { P.oval(at, 0.09, 0.108, INK); P.glint({ p: add(at.p, [0.025, 0.04, 0]), n: at.n }, 0.032); }
+          P.blush(hit(s * 0.39, -0.1), 0.095, 0.06, '#ff9a8a');
+        }
+        if (i === 2) P.oval(hit(0, -0.16), 0.055, 0.07, INK); // surprised
+        else P.arc(hit(0, -0.12), 0.08, 0.028, 1.3);
+      });
+    },
+    sew(T, f) {
+      // a simpler face on the back of each, so some always look out of the pile
+      for (const y of ys) {
+        const hit = towards(f, [0, y, 0], [0, 0, -1], [-1, 0, 0]);
+        for (const s of [-1, 1]) {
+          const e = hit(s * 0.24, 0.1), c = hit(s * 0.39, -0.1);
+          T.ball(e.p, e.n, 0.085, 0.105, 0.025, 'satin', INK, { w: 10, h: 6 });
+          T.ball(c.p, c.n, 0.095, 0.06, 0.014, 'felt', '#ff9a8a', { w: 10, h: 5 });
+        }
+        T.tube([-0.09, -0.045, 0, 0.045, 0.09].map((x) => { const m = hit(x, -0.18 + 7 * x * x); return add(m.p, m.n, 0.008); }), 0.018, 'felt', INK);
+      }
+      T.tube([[0, -2.55, 0], [0, 0, 0], [0, 2.1, 0]], 0.085, 'felt', '#e3bd7c');
+      T.ball([0, 2.12, 0], [0, 1, 0], 0.085, 0.085, 0.07, 'felt', '#e3bd7c', { w: 8, h: 6 });
+      T.torus([0, -2.1, 0], [0, 1, 0], 0.1, 0.05, 'satin', '#fff1d8', { seg: 12 });
+    },
+  };
+};
+
+// A fat clay teapot: plum blossom on its belly, a tea leaf on the lid
+BUILD.teapot = () => ({
+  base: '#c0663f', free: 0.09, rough: 0.9,
+  prims: [ellipsoid([0, -0.05, 0], [0.98, 0.68, 0.98], 0), ellipsoid([0, 0.5, 0], [0.56, 0.27, 0.56], 0.05),
+    cone([0.82, -0.14, 0], [1.3, 0.2, 0], 0.3, 0.19, 0.12), cone([1.3, 0.2, 0], [1.52, 0.56, 0], 0.19, 0.17, 0.08)],
+  parts: [{ color: '#7d3a22', cell: 0.075, kind: 6, prims: [[-0.84, 0.32], [-1.28, 0.42], [-1.52, 0.24], [-1.58, -0.04], [-1.42, -0.28], [-0.88, -0.44]].map(([x, y], i, all) => i && cone([...all[i - 1], 0], [x, y, 0], 0.125, 0.125, 0.04)).filter(Boolean) }],
+  paint(P, f) {
+    const hit = towards(f, [0, 0, 0], [0, 0, 1], [1, 0, 0]);
+    P.patch([0, 0.42, 0], [0.75, 0.04, 0.75], '#7d3a22', { soft: 0.2 }); // the edge of the lid
+    P.patch([1.6, 0.72, 0], [0.24, 0.1, 0.24], '#7d3a22', { soft: 0.2 });
+    for (const a of [1.15, -1.15, 2.7, -2.7]) {
+      const c = surface(f, [0, -0.05, 0], [Math.sin(a), 0.02, Math.cos(a)], 2), [u, v] = frame(c.n);
+      for (let i = 0; i < 5; i++) { const t = i * 1.2566 + 0.3; P.oval({ p: add(add(c.p, u, 0.1 * Math.cos(t)), v, 0.1 * Math.sin(t)), n: c.n }, 0.07, 0.07, '#fbe6d4'); }
+      P.oval(c, 0.045, 0.045, '#e8a03a');
+    }
+    face(P, hit, { gap: 0.32, lift: 0.04, eye: 0.115, cheek: 0.16, mouth: 0.09, ink: '#23110f' });
+  },
+  sew(T) {
+    T.ball([0, 0.92, 0], [0, 0, 1], 0.17, 0.17, 0.17, 'felt', '#7d3a22');
+    for (const s of [-1, 1]) T.ball([s * 0.15, 1.13, 0], [0, 0.3, 1], 0.17, 0.075, 0.035, 'felt', '#5fa24a', { spin: s * 0.55, w: 10, h: 6 });
+  },
+});
+
 // A tan teddy on the bear's pattern: cream muzzle and paws, stitched nose, big ribbon
 BUILD.teddy = () => ({
   ...BUILD.bear(), base: '#d79a55',
@@ -515,7 +603,7 @@ export function makePlush(spec) {
 }
 
 // which way each toy looks, so portraits can turn it to the camera
-export const FACING = { boba: 0, bao: 0, pineapple: 0, bear: 0, teddy: 0, cone: 0.15, puppy: -0.85, seal: -0.95, shark: -0.85, cat: -0.95, magpie: -0.75 };
+export const FACING = { boba: 0, bao: 0, pineapple: 0, bear: 0, teddy: 0, cone: 0.15, puppy: -0.85, wave: 0.2, haw: 0.15, teapot: 0.2, seal: -0.95, shark: -0.85, cat: -0.95, magpie: -0.75 };
 
 /** Meshing in small steps, for spreading over frames. */
 export function plushSteps() {

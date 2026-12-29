@@ -106,6 +106,26 @@ const VARIANTS = {
     ],
     parts: [],
   },
+  // Rice ball standing on its flat side: a rounded triangle, too slippery to lift by its slopes.
+  // The two loose ends of the seaweed stick out at the sides, for an arm to get under
+  onigiri: {
+    com: [0, -0.08, 0],
+    core: [
+      { r: 0.74, p: [0, 0, 0] },
+      ...[-0.17, 0.17].flatMap((z) => [
+        { r: 0.56, p: [-0.88, -0.44, z] },
+        { r: 0.56, p: [0.88, -0.44, z] },
+        { r: 0.57, p: [0, -0.45, z] },
+        { r: 0.56, p: [0, 0.86, z] },
+        { r: 0.58, p: [-0.43, 0.26, z] },
+        { r: 0.58, p: [0.43, 0.26, z] },
+      ]),
+    ],
+    parts: [-1, 1].map((s) => ({
+      key: s < 0 ? 'noriL' : 'noriR', pivot: [s * 1.28, -0.42, 0], massFrac: 0.03, maxAngle: 0.8,
+      spheres: [{ r: 0.2, p: [s * 0.24, 0.12, 0] }, { r: 0.18, p: [s * 0.52, 0.38, 0] }],
+    })),
+  },
   octopus: {
     com: [0, 0.05, 0],
     core: [{ r: 0.8, p: [0, 0.3, 0] }, ...DOME],

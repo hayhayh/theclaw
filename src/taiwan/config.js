@@ -75,6 +75,17 @@ PRIZES.cone = { id: 'tw-cone', name: 'Traffic Cone', zh: '三角錐', rarity: 'S
 PRIZES.puppy = { id: 'tw-puppy', name: 'Floppy Puppy', zh: '趴趴狗', rarity: 'Super Rare', size: 0.084, mass: 0.13, com: [0.1, 0, 0],
   spheres: [s(0.68, 0.85, 0.22), s(0.36, 1.42, 0.02), s(0.56, 0.05, -0.04), s(0.56, -0.6, -0.04), s(0.46, -1.1, -0.06), s(0.17, -1.62, 0.22),
     s(0.22, 0.8, -0.42, 0.62), s(0.22, 0.8, -0.42, -0.62), s(0.24, -1.2, -0.36, 0.56), s(0.24, -1.2, -0.36, -0.56)] };
+// Local things with faces. A concrete wave-breaker whose four legs hook into each other, a skewer of candied haws with gaps
+// between the fruits for the fingers, and a round clay teapot whose handle is a real loop the claw can hook
+PRIZES.wave = { id: 'tw-wave', name: 'Wave-breaker Block', zh: '消波塊', rarity: 'Super Rare', size: 0.064, mass: 0.13, com: [0, 0.05, 0],
+  spheres: [s(0.6, 0, 0), ...[[0, 1, 0], [0.816, -0.333, 0.471], [-0.816, -0.333, 0.471], [0, -0.333, -0.943]].flatMap((d) =>
+    [[0.5, 0.62], [0.42, 1.12]].map(([r, t]) => s(r, ...d.map((v) => v * t))))] };
+PRIZES.haw = { id: 'tw-haw', name: 'Candied Haws', zh: '糖葫蘆', rarity: 'Rare', size: 0.07, mass: 0.12, com: [0, 0.1, 0],
+  spheres: [...[-1.41, -0.47, 0.47, 1.41].map((y) => s(0.55, 0, y)), ...[-2.05, -2.25, -2.45].map((y) => s(0.12, 0, y)), s(0.1, 0, 2.05)] };
+PRIZES.teapot = { id: 'tw-teapot', name: 'Little Teapot', zh: '小茶壺', rarity: 'Rare', size: 0.083, mass: 0.12, com: [0, -0.05, 0],
+  spheres: [...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([x, z]) => s(0.64, 0.25 * x, -0.05, 0.25 * z)), s(0.42, 0, 0.42), s(0.17, 0, 0.98),
+    s(0.27, 1.05, -0.06), s(0.19, 1.42, 0.36), // spout
+    s(0.14, -1.05, 0.38), s(0.14, -1.42, 0.36), s(0.14, -1.58, 0.06), s(0.14, -1.46, -0.24), s(0.14, -1.14, -0.4)] }; // handle
 PRIZES.teddy = { ...PRIZES.bear, id: 'tw-teddy', name: 'Teddy Bear', zh: '泰迪熊', rarity: 'Rare' };
 // The big ones are the same characters, sewn larger. `of` says whose pattern they use, `scale` how much larger.
 const big = (of, scale, mass, name, zh, rarity) => ({ ...PRIZES[of], id: `tw-big-${of}`, name, zh, rarity, mass, of, scale, size: PRIZES[of].size * scale });
@@ -115,7 +126,10 @@ export const MACHINES = [
   small('boba', 'Bubble Tea Bar', '珍奶夾夾樂', { throwTilt: 0.51, catch: 0.013, wall: 0.172, ceiling: 150 }, { boba: 34 }),
   small('cat', 'Long Cat Alley', '長條貓巷', { throwTilt: 0.56, catch: 0.031, wall: 0.178, ceiling: 190 }, { cat: 26 }),
   small('seal', 'Seal Bay', '海豹樂園', { throwTilt: 0.6, catch: 0.036, wall: 0.185, ceiling: 230 }, { seal: 26 }),
+  small('teapot', 'Teapot House', '茶壺小館', { throwTilt: 0.61, catch: 0.031, wall: 0.19, ceiling: 240 }, { teapot: 21 }),
+  small('haw', 'Candied Haw Stall', '糖葫蘆攤', { throwTilt: 0.62, catch: 0.025, wall: 0.195, ceiling: 250 }, { haw: 26 }),
   small('shark', 'Shark King', '鯊魚王', { throwTilt: 0.63, catch: 0.038, wall: 0.2, ceiling: 260 }, { shark: 26 }),
+  small('wave', 'Breakwater Bay', '消波塊海岸', { throwTilt: 0.645, catch: 0.019, wall: 0.205, ceiling: 275 }, { wave: 28 }),
   small('pineapple', 'Lucky Pineapple', '旺旺鳳梨王', { throwTilt: 0.66, catch: 0.023, wall: 0.21, ceiling: 290 }, { pineapple: 32 }),
   large('cone', 'Giant Cones', '巨無霸三角錐', { throwTilt: 0.68, catch: 0.043, wall: 0.26, ceiling: 330 }, [
     [-0.23, -0.18, 0.2, 0.2, 0.55, 0], [0.03, -0.22, -0.3, 0.2, 0.1, -0.1], [0.26, -0.21, 0.4, 0.2, -0.1, 0.15],

@@ -44,6 +44,7 @@ export const MACHINES = [
     catalog: ['plush-bear', 'box-mecha', 'box-sakura', 'capsule-cyan', 'capsule-pink'].map(byId)
   },
   featured(1, 'tsuki', 'plush-moon', { accent: '#b3b45c', ballColors: ['#ecebb8', '#fbf8f1', '#cfd3ee'], backdrop: '#f4f4e6' }, 0.235, [6, 10], { grip: 3.8, hold: 0.41, holdTime: 0.45 }, { spawn: [0.5, 0.15, 0.0], spawnYaw: -1.3 }),
+  featured(1, 'onigiri', 'plush-onigiri', { accent: '#8fb06a', ballColors: ['#d3e3bd', '#fbf8f1', '#f3c9b4'], backdrop: '#f0f4e8' }, 0.2375, [6, 10], { grip: 3.8, hold: 0.41, holdTime: 0.45 }, { spawn: [0.5, 0.26, 0.0], spawnYaw: 0.3 }),
   featured(2, 'usagi', 'plush-bunny', { accent: '#b08dcf', ballColors: ['#e4d3f5', '#fbf8f1', '#ecbad0'], backdrop: '#f3eef8' }, 0.24, [9, 14], { grip: 3.8, hold: 0.41, holdTime: 0.45 }, { spawn: [0.57, 0.3, -0.07], spawnTiltX: -0.6, spawnTiltZ: 1.55, spawnYaw: 1.3, spawnTurn: 0.2 }),
   featured(2, 'ei', 'plush-ray', { accent: '#62b0bd', ballColors: ['#bfe3e8', '#fbf8f1', '#e6dcc0'], backdrop: '#e8f3f5' }, 0.245, [9, 14], { grip: 3.8, hold: 0.41, holdTime: 0.45 }, { spawn: [0.54, 0.14, 0.05], spawnYaw: 0.3 }),
   featured(2, 'maimai', 'plush-snail', { accent: '#a99bd8', ballColors: ['#dcd5f3', '#fbf8f1', '#d5e3b8'], backdrop: '#f1eff9' }, 0.2475, [9, 14], { grip: 3.8, hold: 0.41, holdTime: 0.45 }, { spawn: [0.5, 0.265, 0.0], spawnYaw: 0 }),

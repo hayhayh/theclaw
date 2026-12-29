@@ -360,6 +360,23 @@ export const PRIZE_CATALOG = [
     spawnYaw: 0.4,
   },
   {
+    id: 'plush-onigiri',
+    name: 'BIG Mochi Onigiri',
+    jpName: 'もちもちおにぎり BIG',
+    type: 'plushie',
+    species: 'onigiri',
+    shapeVariant: 'onigiri', // Slippery slopes: get an arm under a loose end of the seaweed, or tip it over a corner
+    rarity: 'Common',
+    color: '#fbf8f0',
+    accent: '#2f4a3c',
+    mass: 0.85,
+    friction: 0.88,
+    restitution: 0.04,
+    radius: 0.25,
+    spawn: [0.5, 0.26, 0.0],
+    spawnYaw: 0.3,
+  },
+  {
     id: 'plush-octopus',
     name: 'BIG Yura Tako',
     jpName: 'ゆらタコ BIG',

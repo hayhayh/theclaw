@@ -42,6 +42,23 @@ export const SKINS = {
     foil: '#efe9e2', foilTint: '#fff4ea', foilGain: 0.2, foilWarm: 0.1, strip: ['#ffffff', '#ffc7b8'], knob: '#ffd21f', button: '#d8402a', bulb: '#fff0c8',
     wall: '#f3ede4', wallLow: '#dba797', floor: '#f1eee9', grout: '#d0c8bf', sky: '#fffaf4', tube: '#ffffff', lift: 1,
   },
+  wave: {
+    look: 'cloud', frame: '#5f9ea0', frameDark: '#41787b', accent: '#2f6468', plate: '#dcebe8', felt: '#4f7f86', pit: '#40606a',
+    foil: '#e2eaea', foilTint: '#e8f8f6', foilGain: 0.26, foilWarm: 0, strip: ['#ffffff', '#ff9a6a'], knob: '#ffd21f', button: '#e2502f', bulb: '#fff0c8',
+    wall: '#eaf0ee', wallLow: '#8fb8b4', floor: '#ecefed', grout: '#c4ccc9', sky: '#f4fdfb', tube: '#ffffff', lift: 1,
+  },
+  haw: {
+    look: 'market', rays: ['#fbe3df', '#e98d86', '#f7d0ca', '#d95f58'], ink: ['#7a1420', '#c8202c'],
+    frame: '#f3ece6', frameDark: '#d6c8be', accent: '#c8202c', plate: '#fbe6df', felt: '#e6dcd2', pit: '#8d4a3a',
+    foil: '#eae8ea', foilTint: '#fff4f2', foilGain: 0.26, foilWarm: 0.1, strip: ['#ff4a3c', '#ffffff'], knob: '#d3202b', button: '#d3202b', bulb: '#ffe0b8',
+    wall: '#f2ece6', wallLow: '#d98f86', floor: '#f1ede9', grout: '#cfc6bf', sky: '#fffaf6', tube: '#ffffff', lift: 1,
+  },
+  teapot: {
+    look: 'market', rays: ['#dfe9d2', '#a9c39a', '#cddcba', '#85a87a'], ink: ['#4a2416', '#8a4526'],
+    frame: '#8a4f35', frameDark: '#683a26', accent: '#8a4526', plate: '#e6ecd6', felt: '#8fae84', pit: '#5f4530',
+    foil: '#e8e8dc', foilTint: '#fbfbe8', foilGain: 0.2, foilWarm: 0.2, strip: ['#fff0c8', '#a8d08a'], knob: '#c0663f', button: '#c0502f', bulb: '#ffeac0',
+    wall: '#efeee2', wallLow: '#a9bd98', floor: '#efeee6', grout: '#cac8b8', sky: '#fdfdf2', tube: '#fff8e6', lift: 1,
+  },
   shark: {
     look: 'king', frame: '#a8141c', frameDark: '#7c0c13', accent: '#a8141c', plate: '#d9a23a', felt: '#a82428', pit: '#8f3a1a',
     foil: '#f0cd80', foilTint: '#ffdf98', foilGain: 0.2, foilWarm: 0.75, strip: ['#ffce5a', '#ffce5a'], knob: '#f2c14e', button: '#e8b23a', bulb: '#ffd98a',
