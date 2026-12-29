@@ -854,6 +854,98 @@ function onigiri(spec, shape, r) {
   return { ...PLAIN, prims, lump, marks: P.marks, parts, base: spec.color, furLen: 0.012 * r, tag: surface(f, mid, [-0.5, 0.2, -1]) };
 }
 
+// Daruma: red ball with a cream face, bristling brows and beard, gold swirls, and one eye still to be filled in
+function daruma(spec, shape, r) {
+  const [body, top] = shape.core;
+  const prims = [ellipsoid(body.p, [body.r, body.r * 0.99, body.r], 0), sphere(top.p, top.r, 0.08 * r), sphere(shape.support[0].p, shape.support[0].r, 0.08 * r)];
+  const lump = { amp: 0.006 * r, size: 1.2 * r };
+  const f = createField(prims, [], lump, shape.limit);
+  const P = painter(r);
+  const mid = [0, 0.16 * r, 0];
+  const hit = (x, y) => surface(f, mid, [x, y, 1], 2);
+  P.patch([0, 0.2 * r, 0.95 * r], [0.76 * r, 0.6 * r, 0.7 * r], spec.accent, true);
+  for (const s of [-1, 1]) {
+    const eye = hit(s * 0.3, 0.02);
+    P.oval(eye, 0.17 * r, 0.18 * r, INK);
+    P.oval(eye, 0.14 * r, 0.15 * r, '#ffffff');
+    if (s < 0) { P.oval(eye, 0.105 * r, 0.115 * r, INK); P.glint({ p: add(eye.p, [0.035 * r, 0.045 * r, 0]), n: eye.n }, 0.036 * r); }
+    const brow = hit(s * 0.35, 0.16);
+    P.arc(brow.p, brow.n, 0.25 * r, 0.06 * r, 0.85, INK, { spin: Math.PI - s * 0.2 });
+    const whisker = hit(s * 0.5, -0.27);
+    P.line(whisker, 0.12 * r, 0.03 * r, INK, { spin: -s * 0.35 });
+    P.blush(hit(s * 0.58, -0.12), 0.11 * r, 0.075 * r, '#ff8f7c');
+    // gold waves on its robe
+    const wave = surface(f, [0, 0, 0], [s * 0.62, -0.62, 0.8], 2);
+    for (const k of [0.1, 0.19, 0.28]) P.arc(wave.p, wave.n, k * r, 0.026 * r, 1.25, '#f2c14e', { spin: Math.PI });
+  }
+  catMouth(P, hit(0, -0.22), r, INK, 1);
+  P.star(surface(f, [0, 0, 0], [0, -0.62, 1], 2), 0.15 * r, '#f2c14e');
+  return { ...PLAIN, prims, lump, marks: P.marks, base: spec.color, furLen: 0.012 * r, tag: surface(f, body.p, [-0.8, -0.1, -0.6]) };
+}
+
+// Fried prawn: a crumbed roll with a sleepy face on its side and a red tail
+function prawn(spec, shape, r) {
+  const row = shape.core.slice(0, 7), fins = shape.core.slice(7);
+  const prims = row.slice(1).map((c, i) => cone(row[i].p, c.p, row[i].r, c.r, i ? 0.06 * r : 0));
+  for (const i of [0, 1]) prims.push(cone(row[6].p, fins[i].p, 0.2 * r, fins[i].r, 0.05 * r), cone(fins[i].p, fins[i + 2].p, fins[i].r, fins[i + 2].r, 0.04 * r));
+  const lump = { amp: 0.03 * r, size: 0.42 * r }; // crunchy
+  const f = createField(prims, [], lump, shape.limit);
+  const P = painter(r);
+  P.patch([1.42 * r, 0.95 * r, 0], [0.6 * r, 0.62 * r, 0.8 * r], spec.accent, false, [0, 0, 1], { soft: 0.05 });
+  for (const s of [-1, 1]) {
+    const q = add(fins[2 + (s < 0)].p, [0, 0, 0]);
+    P.patch(add(q, [0.1 * r, 0.16 * r, 0]), [0.16 * r, 0.13 * r, 0.2 * r], '#ff9c80', false, [0, 0, 1], { soft: 0.3 });
+  }
+  const head = row[1].p;
+  eyes(P, f, head, [0, 0.42, 0.9], [1, 0, 0], 0.42, 0, 0.085 * r, 0.11 * r);
+  catMouth(P, surface(f, head, [0, 0.2, 0.97]), r, INK, 1);
+  for (const s of [-1, 1]) P.blush(surface(f, head, [s * 0.66, 0.2, 0.9]), 0.13 * r, 0.085 * r, '#ff7a5c');
+  // loose crumbs, but not on the face or the tail
+  const dress = (T) => {
+    for (let i = 0; i < 90; i++) {
+      const c = row[i % 6], a = i * 2.39996, up = Math.sin(a), out = Math.cos(a);
+      if (i % 6 < 3 && out > 0.45 && up > -0.35) continue;
+      const q = surface(f, add(c.p, [((i * 0.37) % 1 - 0.5) * 0.5 * r, 0, 0]), [i % 6 ? 0 : -0.7 * ((i >> 2) % 2), up, out], 2);
+      T.ball(q.p, q.n, 0.06 * r, 0.045 * r, 0.035 * r, 'felt', ['#f0bd6c', '#c98436', '#e8ae5a'][i % 3], { spin: a, w: 6, h: 4 });
+    }
+  };
+  return { ...PLAIN, prims, lump, marks: P.marks, dress, base: spec.color, furLen: 0.012 * r, tag: surface(f, row[3].p, [0, -0.1, -1]) };
+}
+
+// Kotatsu: wooden table top on a dotted quilt, a cream cat asleep with its head out at the front, a mandarin on top
+function kotatsu(spec, shape, r) {
+  const corners = (from) => [0, 8, 16, 24].map((i) => shape.core[from + i]);
+  const rim = corners(0), quilt = corners(41), upper = shape.core.slice(73, 85), [middle, head] = shape.core.slice(85);
+  const ears = shape.support.slice(0, 2), fruit = shape.support[2];
+  const ring = (list, k, blend) => list.map((c, i) => { const o = list[(i + 1) % list.length]; return cone(c.p, o.p, c.r * k, o.r * k, blend); });
+  const board = [...ring(rim, 0.9, 0), ellipsoid([0, 0.5 * r, 0], [1.35 * r, 0.25 * r, 1.35 * r], 0.03 * r)];
+  const prims = [...board, ...ring(quilt, 0.98, 0.04 * r), ...ring(upper, 0.95, 0.12 * r), sphere(middle.p, middle.r * 0.9, 0.05 * r),
+    ellipsoid(head.p, [head.r * 1.08, head.r * 0.94, head.r * 0.98], 0.05 * r),
+    ...ears.map((c) => cone(add(c.p, [0, -0.2 * r, -0.04 * r]), add(c.p, [Math.sign(c.p[0]) * 0.04 * r, 0.06 * r, 0]), 0.17 * r, 0.05 * r, 0.03 * r, [1, 1, 1.4]))];
+  const lump = { amp: 0.006 * r, size: 1.1 * r };
+  const f = createField(prims, [], lump, shape.limit);
+  const P = painter(r);
+  const dots = '#f4ead6', cream = '#fbf3e4';
+  P.patch([0, 0.93 * r, 0], [4 * r, 0.6 * r, 4 * r], spec.color, false, [0, 0, 1]);
+  P.patch(add(head.p, [0, 0.04 * r, 0.26 * r]), [0.78 * r, 0.66 * r, 0.5 * r], cream, false, [0, 0, 1]);
+  for (let i = 0; i < 11; i++) {
+    const a = (i / 11) * 2 * Math.PI + 0.9;
+    if (Math.sin(a) > 0.6) continue;
+    P.oval(surface(f, [0, -0.1 * r, 0], [Math.cos(a), i % 2 ? -0.22 : 0.02, Math.sin(a)], 2), 0.09 * r, 0.09 * r, dots);
+  }
+  const look = (x, y) => surface(f, head.p, [x, y, 1], 2);
+  P.patch(add(head.p, [0.3 * r, 0.42 * r, 0.1 * r]), [0.3 * r, 0.3 * r, 0.4 * r], '#e6a25c', false, [0, 0, 1], { soft: 0.1 });
+  sleepyEyes(P, [-1, 1].map((s) => look(s * 0.42, 0.12)), 0.1 * r, 0.03 * r);
+  P.oval(look(0, -0.03), 0.04 * r, 0.03 * r, '#e8637a');
+  catMouth(P, look(0, -0.17), r, INK, 0.75);
+  for (const s of [-1, 1]) P.blush(look(s * 0.68, -0.14), 0.1 * r, 0.07 * r, '#ff9a90');
+  const dress = (T) => {
+    T.ball(add(fruit.p, [0, -0.03 * r, 0]), [0, 0, 1], 0.23 * r, 0.19 * r, 0.23 * r, 'felt', '#f39a2e', { w: 14, h: 10 });
+    T.ball(add(fruit.p, [0.03 * r, 0.16 * r, 0.02 * r]), [0, 1, 0.2], 0.09 * r, 0.05 * r, 0.014 * r, 'felt', '#5a9a48', { w: 8, h: 5 });
+  };
+  return { ...PLAIN, prims, lump, marks: P.marks, dress, base: spec.accent, furLen: 0.012 * r, tag: surface(f, shape.core[53].p, [1, 0, -0.2]) };
+}
+
 // Octopus: a squashed head with a big face and six soft legs
 function octopus(spec, shape, r) {
   const prims = web(shape.core, 1.0 * r, 0.14 * r);
@@ -960,7 +1052,7 @@ function giraffe(spec, shape, r) {
   return { ...PLAIN, prims, lump, marks: P.marks, parts, base: spec.color, furLen: 0.012 * r, tag: surface(f, row[1].p, [1, 0.2, -0.6]) };
 }
 
-const BUILDERS = { snail, giraffe, mushroom, onigiri, octopus, crescent: moon, ring: donut, eel, ray, pillow: shiba, mochi: frog, 'tall-ears': bunny, 'pear-wings': penguin, 'seated-arms': bear };
+const BUILDERS = { snail, giraffe, mushroom, onigiri, daruma, prawn, kotatsu, octopus, crescent: moon, ring: donut, eel, ray, pillow: shiba, mochi: frog, 'tall-ears': bunny, 'pear-wings': penguin, 'seated-arms': bear };
 
 export function designPlush(spec, shape, r) {
   const gold = spec.type === 'golden';

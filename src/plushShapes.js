@@ -46,6 +46,15 @@ const LEGS = Array.from({ length: 6 }, (_, i) => {
   };
 });
 
+// Beads along a square of half width `half`, `n` to a side
+const square = (half, n, r, y) => Array.from({ length: 4 * n }, (_, i) => {
+  const t = ((i % n) * 2) / n - 1;
+  const [x, z] = [[t, -1], [1, t], [-t, 1], [-1, -t]][Math.floor(i / n)];
+  return { r, p: [x * half, y, z * half] };
+});
+// Top of the heated table. The edges are smooth: with the beads further apart a claw finger locks into the dip between two of them
+const TABLE = [...square(0.88, 8, 0.26, 0.52), ...square(0.44, 2, 0.28, 0.5), { r: 0.28, p: [0, 0.5, 0] }];
+
 const VARIANTS = {
   // A tall round shell on a long low foot, head at the +X end
   snail: {
@@ -125,6 +134,51 @@ const VARIANTS = {
       key: s < 0 ? 'noriL' : 'noriR', pivot: [s * 1.28, -0.42, 0], massFrac: 0.03, maxAngle: 0.8,
       spheres: [{ r: 0.2, p: [s * 0.24, 0.12, 0] }, { r: 0.18, p: [s * 0.52, 0.38, 0] }],
     })),
+  },
+  // Good-luck daruma: a ball with all its weight in the seat, so it rocks back up when it is tipped
+  daruma: {
+    com: [0, -0.4, 0],
+    core: [
+      { r: 1.0, p: [0, 0, 0] },
+      { r: 0.92, p: [0, 0.14, 0] },
+    ],
+    support: [{ r: 0.84, p: [0, -0.18, 0] }],
+    parts: [],
+  },
+  // Fried prawn lying across the bed: a heavy crumbed body at -X and a light tail that curls up at +X, clear of the bed
+  prawn: {
+    com: [-0.45, -0.02, 0],
+    core: [
+      { r: 0.62, p: [-1.12, 0, 0] },
+      { r: 0.67, p: [-0.76, 0.02, 0] },
+      { r: 0.64, p: [-0.34, 0.02, 0] },
+      { r: 0.57, p: [0.08, 0.03, 0] },
+      { r: 0.48, p: [0.46, 0.1, 0] },
+      { r: 0.33, p: [0.78, 0.25, 0] },
+      { r: 0.2, p: [1.04, 0.46, 0] },
+      { r: 0.24, p: [1.24, 0.72, 0.26] },
+      { r: 0.24, p: [1.24, 0.72, -0.26] },
+      { r: 0.24, p: [1.38, 0.94, 0.54] },
+      { r: 0.24, p: [1.38, 0.94, -0.54] },
+    ],
+    parts: [],
+  },
+  // Cat asleep under a heated table: the quilt spreads out past the table top, so there is little to get under; the head at the front, a mandarin on top
+  kotatsu: {
+    com: [0, 0.02, 0.1],
+    core: [
+      ...TABLE,
+      ...square(1.12, 8, 0.36, -0.26),
+      ...square(0.8, 3, 0.4, 0.06),
+      { r: 0.7, p: [0, -0.02, 0] },
+      { r: 0.5, p: [0, -0.1, 1.72] },
+    ],
+    support: [
+      { r: 0.13, p: [-0.3, 0.34, 1.76] },
+      { r: 0.13, p: [0.3, 0.34, 1.76] },
+      { r: 0.22, p: [0.1, 0.9, 0] },
+    ],
+    parts: [],
   },
   octopus: {
     com: [0, 0.05, 0],
