@@ -191,9 +191,8 @@ function bear(spec, shape, r) {
     prims.push(cone(at(B, s * 0.36, -0.42, 0.28), at(ft.p, 0, 0, -0.14), 0.42 * r, 0.33 * r, 0.14 * r));
     prims.push(ellipsoid(ft.p, [ft.r * 1.02, ft.r * 1.06, ft.r * 1.05], 0.08 * r));
   }
-  const grooves = [{ n: [1, 0, 0], o: B[0], w: 0.045 * r, depth: 0.028 * r }];
   const lump = { amp: 0.014 * r, size: 0.95 * r };
-  const f = createField(prims, grooves, lump, shape.limit);
+  const f = createField(prims, [], lump, shape.limit);
 
   const P = painter(r);
   const fur = '#c98a55', cream = '#fff0d8', pad = '#f2a296', nose = '#4a2418';
@@ -242,7 +241,7 @@ function bear(spec, shape, r) {
   }
 
   return {
-    prims, grooves, lump, marks: P.marks, seams: [{ n: [1, 0, 0], o: B[0] }], parts, dress,
+    prims, grooves: [], lump, marks: P.marks, seams: [], parts, dress,
     base: fur, furLen: 0.042 * r, density: 235, frost: 0.1, grain: 0.7, maxFur: 6,
     tag: surface(f, B, [-0.9, -0.35, 0.3]),
   };
@@ -281,9 +280,8 @@ function bunny(spec, shape, r) {
   }
   // as thick at the neck as the collider that fills it
   for (const c of shape.support) prims.push(sphere(c.p, c.r * 0.94, 0.14 * r));
-  const grooves = [{ n: [1, 0, 0], o: B[0], w: 0.045 * r, depth: 0.025 * r }];
   const lump = { amp: 0.012 * r, size: 0.9 * r };
-  const f = createField(prims, grooves, lump, shape.limit);
+  const f = createField(prims, [], lump, shape.limit);
 
   const P = painter(r);
   const white = '#fdeef2', satin = '#9d7ae4', satinDark = '#825cd0', rose = '#e2618c';
@@ -356,7 +354,7 @@ function bunny(spec, shape, r) {
   P.star({ p: flower, n: [0, 0, 1] }, 0.11 * r, GOLD, { metal: true, spin: Math.PI / 4 });
 
   return {
-    prims, grooves, lump, marks: P.marks, seams: [{ n: [1, 0, 0], o: B[0] }], parts, dress,
+    prims, grooves: [], lump, marks: P.marks, seams: [], parts, dress,
     base: '#f298b6', furLen: 0.084 * r, density: 215, silk: 1, frost: 0.1, grain: 0.35, sparkle: 0.45, maxFur: 6, cellScale: 1.08,
     tag: surface(f, B, [-0.9, -0.35, 0.3]),
   };
@@ -382,9 +380,8 @@ function penguin(spec, shape, r) {
   }
   // the flattened seat it rests on
   for (const c of shape.support) if (c.r > 0.3 * r) prims.push(sphere(c.p, c.r, 0.12 * r));
-  const grooves = [{ n: [1, 0, 0], o: B[0], w: 0.045 * r, depth: 0.018 * r }];
   const lump = { amp: 0.012 * r, size: 1.0 * r };
-  const f = createField(prims, grooves, lump, shape.limit);
+  const f = createField(prims, [], lump, shape.limit);
 
   const P = painter(r);
   const white = '#fdf6ec', orange = '#ffb53c', knit = '#ef5d7c', cream = '#fff0da', silver = '#aad4ff';
@@ -424,7 +421,7 @@ function penguin(spec, shape, r) {
 
   const parts = shape.parts.map((p) => armPart(p, r, { base: 0.62, mid: 0.9, end: 0.34, reach: 0.72, flat: [1, 1, 1.5] }));
   return {
-    prims, grooves, lump, marks: P.marks, seams: [{ n: [1, 0, 0], o: B[0] }], parts, dress,
+    prims, grooves: [], lump, marks: P.marks, seams: [], parts, dress,
     base: '#74b4e8', furLen: 0.028 * r, density: 250, frost: 0.08, grain: 0.55, maxFur: 6,
     tag: surface(f, B, [-0.8, -0.4, -0.1]),
   };
@@ -463,9 +460,8 @@ function frog(spec, shape, r) {
       prims.push(cone(foot, tip, 0.11 * r, 0.1 * r, 0.03 * r));
     }
   }
-  const grooves = [];
   const lump = { amp: 0.012 * r, size: 1.1 * r };
-  const f = createField(prims, grooves, lump, shape.limit);
+  const f = createField(prims, [], lump, shape.limit);
 
   const P = painter(r);
   const cream = '#fff5d6', ink = '#173a22';
@@ -496,7 +492,7 @@ function frog(spec, shape, r) {
   const dress = (T) => daisy(T, add(crownHit.p, mul(crownHit.n, 0.02 * r)), crownHit.n, 0.15 * r, '#fffdf4', '#ffd34f');
 
   return {
-    prims, grooves, lump, marks: P.marks, seams: [{ n: [1, 0, 0], o: mid[0] }], dress,
+    prims, grooves: [], lump, marks: P.marks, seams: [], dress,
     base: '#76c98e', furLen: 0.018 * r, density: 250, frost: 0.08, grain: 0.5, maxFur: 3,
     tag: surface(f, mid, [-1, -0.25, -0.2], 0.9),
   };
@@ -550,9 +546,8 @@ function shiba(spec, shape, r) {
     const p = at(root, -Math.sin(a) * 0.29 - 0.02, -Math.cos(a) * 0.29 + 0.27, 0.06);
     prims.push(sphere(p, (0.23 - i * 0.012) * r, 0.04 * r));
   }
-  const grooves = [{ n: [0, 0, 1], o: 0, w: 0.045 * r, depth: 0.02 * r }];
   const lump = { amp: 0.014 * r, size: 1.0 * r };
-  const f = createField(prims, grooves, lump, shape.limit);
+  const f = createField(prims, [], lump, shape.limit);
 
   const P = painter(r);
   const cream = '#fff3de', dark = '#3a2015';
@@ -602,7 +597,7 @@ function shiba(spec, shape, r) {
   };
 
   return {
-    prims, grooves, lump, marks: P.marks, seams: [], dress,
+    prims, grooves: [], lump, marks: P.marks, seams: [], dress,
     base: '#e99c50', furLen: 0.022 * r, density: 245, frost: 0.08, grain: 0.55, maxFur: 3,
     tag: surface(f, spine[0].p, [-0.5, -0.15, 1]),
   };
@@ -702,7 +697,7 @@ function neko(spec, shape, r) {
   };
 
   return {
-    prims, grooves: [], marks: P.marks, seams: [{ n: [1, 0, 0], o: 0 }], dress,
+    prims, grooves: [], marks: P.marks, seams: [], dress,
     base: '#e9a93f', rough: 0.9, velvet: 1, grain: 0.45, sparkle: 1, maxFur: 0, cellScale: 1.2,
     tag: surface(f, body, [-1, -0.2, 0.1], 0.6),
   };
