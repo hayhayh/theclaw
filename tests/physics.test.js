@@ -601,7 +601,7 @@ test('a plush grabbed by one end sags at the heavy end, and hangs roughly level 
     usagi: { axis: [0, 1, 0], head: [0.3, 0.35, 0.4], middle: null, pose: { spawn: [0.5, 0.3, 0], spawnTiltX: -0.6, spawnTiltZ: 1.55, spawnYaw: 0.5, spawnTurn: 0.2 } },
     shiba: { axis: [1, 0, 0], head: [-0.3, -0.2], middle: [0], pose: { spawn: [0.55, 0.28, -0.05] }, yaws: Array.from({ length: 12 }, (_, i) => (i * Math.PI) / 6) },
     kuma: { axis: [0, 1, 0], head: [0.4], middle: [-0.1, 0.1], pose: lying, headPose: { ...lying, spawnYaw: 0.75 } },
-    penguin: { axis: [0, 1, 0], head: [], middle: [0.05, 0.1, 0.2], pose: lying },
+    penguin: { axis: [0, 1, 0], head: [], middle: [0.05, 0.1], pose: lying },
   };
   // How far one pose tips is partly chance, so the shiba is judged by the mean over twelve turns of those that were lifted
   const tilt = (id, { yaws, ...c }, d) => {

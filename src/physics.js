@@ -223,7 +223,7 @@ export function createPhysicsWorld(options = {}) {
   // Claw to prize. Friction is set from the Claw Friction slider in applyFrictionTuning().
   const clawContactMaterials = {
     box: addCM(clawMat, boxMat, 0.65, 0.04),
-    plushie: addCM(clawMat, plushMat, 0.42, 0.01, { stiffness: 20000, relaxation: 3, frictionRelaxation: 0.4 }),
+    plushie: addCM(clawMat, plushMat, 0.42, 0.01, { stiffness: 28000, relaxation: 3, frictionRelaxation: 0.4 }),
     capsule: addCM(clawMat, capsuleMat, 0.24, 0.08),
     golden: addCM(clawMat, goldenMat, 0.62, 0.04),
   };
