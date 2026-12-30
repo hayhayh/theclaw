@@ -1,4 +1,4 @@
-// Writes the import maps of index.html and taiwan.html from the files under src. Usage: node scripts/maps.mjs 2.0.38
+// Writes the version and the import maps of index.html and taiwan.html from the files under src. Usage: node scripts/maps.mjs 2.0.38
 import fs from 'node:fs';
 
 const version = process.argv[2];
@@ -12,5 +12,6 @@ for (const page of ['index.html', 'taiwan.html']) {
   const json = JSON.stringify({ imports }, null, 2).replace(/^/gm, '      ');
   fs.writeFileSync(url, fs.readFileSync(url, 'utf8')
     .replace(/(<script type="importmap">\n)[\s\S]*?(\n\s*<\/script>)/, (_, a, b) => a + json + b)
-    .replace(/\?v=[\d.]+/g, `?v=${version}`));
+    .replace(/\?v=[\d.]+/g, `?v=${version}`)
+    .replace(/(class="version(?:-text)?"[^>]*>v)[\d.]+/g, `$1${version}`));
 }

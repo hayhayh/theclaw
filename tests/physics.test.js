@@ -870,6 +870,31 @@ test('plush bodies sit on their centre of mass with inertia taken from their rea
   assert.ok(Math.min(eel.x, eel.z) < eel.y * 0.7, 'A long plush must roll about its length more easily than it turns end over end');
 });
 
+test('held by the head end, the back of the shiba hangs down', () => {
+  let hung = 0;
+  const seen = [];
+  for (const along of [0.32, 0.35, 0.38]) {
+    const sim = createPhysicsWorld({ machine: getMachine('shiba'), rng: steadyPower });
+    stepMany(sim, 240);
+    const prize = sim.getPrizes()[0];
+    const rear = prize.parts.find((x) => x.key === 'rear').body;
+    const toHead = (b) => b.quaternion.vmult(new CANNON.Vec3(1, 0, 0));
+    const a = toHead(prize.body);
+    const y0 = prize.body.position.y;
+    let slope = null;
+    playOnce(sim, prize, {
+      dx: a.x * along,
+      dz: a.z * along,
+      onStep: () => {
+        if (sim.getGripPhase() === 'LIFT') slope = prize.body.position.y - y0 > 0.3 ? (Math.asin(toHead(rear).y) * 180) / Math.PI : null;
+      },
+    });
+    seen.push(slope?.toFixed(0) ?? 'dropped');
+    if (slope > 25) hung++;
+  }
+  assert.ok(hung >= 2, `The back end hangs by ${seen.join(', ')} degrees`);
+});
+
 test('the jointed shiba lies straight, sags in the claw without coming apart, and is saved bent', () => {
   const sim = createPhysicsWorld({ machine: getMachine('shiba'), rng: steadyPower });
   const prize = sim.getPrizes()[0];

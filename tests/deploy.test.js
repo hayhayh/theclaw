@@ -34,6 +34,10 @@ test('modules, main.js and style.css carry one version', () => {
   for (const [from, to] of local) assert.equal(to, `${from}?v=${mainVersion}`);
 });
 
+test('both name strips show the version', () => {
+  for (const page of [html, read('taiwan.html')]) assert.equal(page.match(/data-testid="machine-version"[^>]*>v([^<]+)</)?.[1], mainVersion);
+});
+
 test('paths stay relative, so the site works under a subpath', () => {
   for (const [, url] of html.matchAll(/(?:src|href)="([^"#]+)"/g)) {
     assert.ok(url.startsWith('./') || url.startsWith('data:'), url);

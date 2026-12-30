@@ -53,7 +53,7 @@ export function machineHoldTime(gripStrength, holdTime = 0.4) {
 const LIMB = Object.freeze({
   springRate: 10,    // rad/s, how fast a limb swings back to rest
   damping: 0.45,     // fraction of critical
-  waistRate: 14,     // rad/s, the same for a heavy piece of a jointed body: holds its pose lying down, sags in the claw
+  waistRate: 7,      // rad/s, the same for a heavy piece of a jointed body: holds its pose lying down, sags in the claw
   waistDamping: 0.6,
   resetDistance: 0.35, // m of joint separation that only a teleport can cause
 });
