@@ -103,8 +103,8 @@ export const ECONOMY_DEFAULTS = {
 // Operator tuning defaults — calibrated to authentic Japanese arcade voltage-drop grip!
 export const TUNING_DEFAULTS = {
   gripStrength: 0.12,   // holding power after the top of the lift: 0.02 (almost none) -> 1.0 (never lets go)
-  clawFriction: 0.14,   // friction coefficient of the tips: 0.05 (very slippery) -> 1.5 (sticky rubber). Low enough for a plush held off centre to turn
-  liftGrip: 3.8,        // squeeze per arm while lifting, in Nm: 1.5 (most prizes fall) -> 6.0 (clamped tight). The same on every machine
+  clawFriction: 0.05,   // friction coefficient of the tips: 0.05 (very slippery) -> 1.5 (sticky rubber). Set by feel with liftGrip, so a plush slips and turns
+  liftGrip: 2.6,        // squeeze per arm while lifting, in Nm: 1.5 (most prizes fall) -> 6.0 (clamped tight). The same on every machine
   dropDepth: 0.95,      // 0.0 (shallow) -> 1.0 (full floor sweep)
   prongCount: 3,        // 3 (3-prong default) or 2 (classic 2-prong)
 };

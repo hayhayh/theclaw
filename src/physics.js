@@ -20,7 +20,7 @@ export { CLAW_GEOM };
 // slips out, one that is held badly drops at once. The holding power itself flutters like the voltage on a real machine.
 export const GRIP = Object.freeze({
   carryTorque: 3.5,   // once the prize is off the bed: enough to lift it, loose enough for the heavy end to sag
-  boostTorque: 5.5,   // the same with the payout boost, kept all the way home
+  boostTorque: 8,     // the same with the payout boost, kept all the way home. Slippery tips need this much
   boostMass: 0.85,    // kg, the boost grows with the weight of prizes heavier than this
   linkSpring: 10,     // N*m per rad, see armTorque()
   carryEase: 0.8,     // s, from grabbing to carrying power at the start of the lift
