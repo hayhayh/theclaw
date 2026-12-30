@@ -13,5 +13,5 @@ for (const page of ['index.html', 'taiwan.html']) {
   fs.writeFileSync(url, fs.readFileSync(url, 'utf8')
     .replace(/(<script type="importmap">\n)[\s\S]*?(\n\s*<\/script>)/, (_, a, b) => a + json + b)
     .replace(/\?v=[\d.]+/g, `?v=${version}`)
-    .replace(/(class="version(?:-text)?"[^>]*>v)[\d.]+/g, `$1${version}`));
+    .replace(/(class="version-text"[^>]*>v)[\d.]+/g, `$1${version}`));
 }

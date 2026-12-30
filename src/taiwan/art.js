@@ -1,6 +1,7 @@
 // Everything printed on the machines: header signs, body artwork, stickers and the LED counter. All drawn here, no image files.
 import * as THREE from 'three';
 import { rng } from '../scene/util.js';
+import { VERSION } from '../version.js';
 
 export const FONT = '"PingFang TC","Heiti TC","Noto Sans TC","Microsoft JhengHei",sans-serif';
 
@@ -123,7 +124,7 @@ function badge(c, text, x, y, size, bg, fg, line) {
   c.fillText(text, x, y + size * 0.04);
 }
 
-const SMALL = '選物販賣機';
+const SMALL = `選物販賣機 ${VERSION}`.trim();
 
 // Colours of the night-market look unless a skin brings its own: rays, and the dark and bright of the lettering
 const MARKET = { rays: ['#ffd21c', '#ff9a0a', '#ffc414', '#f4720b'], ink: ['#8d0f14', '#e3222a'] };
@@ -173,7 +174,7 @@ export const signArt = {
     [[232, 56, 26, '#e5533d'], [300, 278, 20, '#3f9fd8'], [792, 52, 22, '#4fae5a'], [724, 284, 24, '#e5533d'], [512, 40, 14, '#3f9fd8'], [26, 40, 20, '#4fae5a'], [998, 34, 22, '#3f9fd8']].forEach((b) => bubble(c, ...b));
     sticker(c, pics.bigTeddy, 124, 164, 250, -0.08); sticker(c, pics.bigTeddy, 900, 168, 236, 0.1);
     lettering(c, machine.zh, w / 2, 146, 118, { fill: ['#ffffff', '#fff3dc'], rings: [['#8a2413', 0.32], ['#ffffff', 0.2], ['#e0523a', 0.15]], drop: { x: 0.03, y: 0.08, color: '#6b1a0d' }, tilt: 0.03, hop: 5, gap: 1.02 });
-    badge(c, '超大隻', w / 2, 266, 38, '#8a4a1c', '#ffffff', '#ffffff');
+    badge(c, `超大隻 ${VERSION}`.trim(), w / 2, 266, 38, '#8a4a1c', '#ffffff', '#ffffff');
   }),
 
   cloud: (machine, pics) => paper(1024, 320, (c, w, h) => {

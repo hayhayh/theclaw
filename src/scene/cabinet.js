@@ -1,6 +1,7 @@
 // Our cabinet: off-white moulded shell, ink and metal neutrals, one accent from the machine theme.
 import * as THREE from 'three';
 import { CABINET } from '../config.js';
+import { VERSION } from '../version.js';
 import { canvasTexture, createBatch, merge } from './util.js';
 import { displayPlush, isPlush } from './plush.js';
 
@@ -62,7 +63,7 @@ function marqueeTexture(machine) {
     c.font = '900 66px system-ui, sans-serif';
     c.fillText('ぬいキャッチャー', w / 2, 55, w - 80);
     c.font = '700 25px system-ui, sans-serif';
-    c.fillText(`PLUSH CATCHER DX  ・  ${machine.jpName}`, w / 2, 105, w - 80);
+    c.fillText(`PLUSH CATCHER DX ${VERSION}  ・  ${machine.jpName}`, w / 2, 105, w - 80);
   });
 }
 

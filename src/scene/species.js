@@ -598,7 +598,7 @@ function shiba(spec, shape, r) {
   };
 
   return {
-    prims, grooves, lump, marks: P.marks, seams: [{ n: [0, 0, 1], o: 0 }], dress,
+    prims, grooves, lump, marks: P.marks, seams: [], dress,
     base: '#e99c50', furLen: 0.022 * r, density: 245, frost: 0.08, grain: 0.55, maxFur: 3,
     tag: surface(f, spine[0].p, [-0.5, -0.15, 1]),
   };
