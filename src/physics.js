@@ -53,6 +53,8 @@ export function machineHoldTime(gripStrength, holdTime = 0.4) {
 const LIMB = Object.freeze({
   springRate: 10,    // rad/s, how fast a limb swings back to rest
   damping: 0.45,     // fraction of critical
+  waistRate: 14,     // rad/s, the same for a heavy piece of a jointed body: holds its pose lying down, sags in the claw
+  waistDamping: 0.6,
   resetDistance: 0.35, // m of joint separation that only a teleport can cause
 });
 
@@ -99,13 +101,37 @@ class BendLimitEquation extends CANNON.Equation {
   }
 }
 
-// Ball joint for a floppy limb: pivot rows plus the bend limit. The soft spring is applied as a plain torque.
+// One axis of the spring in a jointed body. The pieces are heavy next to each other, so a plain torque would shake
+// them; as a soft row it is solved together with the contacts and cannot add energy.
+class WaistSpringEquation extends CANNON.Equation {
+  constructor(torso, piece, axis, limit, stiffness, damping) {
+    super(torso, piece);
+    this.limit = limit;
+    this.jacobianElementB.rotational.copy(axis);
+    axis.negate(this.jacobianElementA.rotational);
+    // SPOOK's relaxation is the damping over the stiffness, counted in steps
+    this.setSpookParams(stiffness, (damping / stiffness) * 120, 1 / 120);
+  }
+
+  computeB(h) {
+    const g = this.limit.angle * this.limit.axis.dot(this.jacobianElementB.rotational);
+    return -g * this.a - this.computeGW() * this.b - h * this.computeGiMf();
+  }
+}
+
+// Ball joint for a floppy limb: pivot rows plus the bend limit. A light limb's soft spring is applied as a plain torque.
 class LimbJoint extends CANNON.PointToPointConstraint {
-  constructor(torso, pivot, limb, maxAngle) {
-    super(torso, pivot, limb, new CANNON.Vec3(0, 0, 0));
+  constructor(torso, pivot, limb, limbPivot, maxAngle) {
+    super(torso, pivot, limb, limbPivot);
     this.collideConnected = false;
     this.limit = new BendLimitEquation(torso, limb, maxAngle);
     this.equations.push(this.limit);
+  }
+
+  addSpring(stiffness, damping) {
+    for (const axis of [CANNON.Vec3.UNIT_X, CANNON.Vec3.UNIT_Y, CANNON.Vec3.UNIT_Z]) {
+      this.equations.push(new WaistSpringEquation(this.bodyA, this.bodyB, axis, this.limit, stiffness, damping));
+    }
   }
 
   update() {
@@ -692,13 +718,14 @@ export function createPhysicsWorld(options = {}) {
   }
 
   // A limb is a light body whose origin is the shoulder, so gravity on its stuffing is added as a torque.
+  // A solid piece of a jointed body has its origin at its centre of mass, so for that the torque is zero.
   function buildLimb(prize, shape, part, pose) {
     const mass = prize.spec.mass * part.massFrac;
     const body = new CANNON.Body({
       mass,
       material: plushMat,
       linearDamping: 0.12,
-      angularDamping: 0.3,
+      angularDamping: part.solid ? prize.body.angularDamping : 0.3,
       collisionFilterGroup: COLLISION_GROUPS.PRIZE,
       collisionFilterMask: prize.body.collisionFilterMask,
     });
@@ -712,28 +739,37 @@ export function createPhysicsWorld(options = {}) {
     com.scale(1 / vol, com);
     setInertia(body, sphereInertia(part.spheres, mass));
     const pivot = new CANNON.Vec3(...part.pivot.map((v, k) => v - shape.com[k]));
-    const I = Math.max(body.inertia.x, body.inertia.y, body.inertia.z);
+    const limbPivot = new CANNON.Vec3(...part.pivot.map((v, k) => v - part.origin[k]));
+    // about the joint
+    const I = Math.max(body.inertia.x, body.inertia.y, body.inertia.z) + mass * limbPivot.lengthSquared();
+    const rate = part.solid ? LIMB.waistRate : LIMB.springRate;
+    const damping = part.solid ? LIMB.waistDamping : LIMB.damping;
     const limb = {
       key: part.key,
       body,
       pivot,
+      limbPivot,
       com,
-      stiffness: I * LIMB.springRate ** 2,
-      damping: 2 * LIMB.damping * I * LIMB.springRate,
-      joint: new LimbJoint(prize.body, pivot, body, part.maxAngle),
+      stiffness: I * rate ** 2,
+      damping: 2 * damping * I * rate,
+      joint: new LimbJoint(prize.body, pivot, body, limbPivot, part.maxAngle),
     };
-    placeLimbAtRest(prize, limb);
-    if (pose) body.quaternion.set(...pose);
+    if (part.solid) limb.joint.addSpring(limb.stiffness, limb.damping);
+    limb.solid = Boolean(part.solid);
+    placeLimbAtRest(prize, limb, pose);
     body.updateInertiaWorld(true);
     world.addBody(body);
     world.addConstraint(limb.joint);
     return limb;
   }
 
-  function placeLimbAtRest(prize, limb) {
+  // At rest against the torso, or turned as in `q`
+  function placeLimbAtRest(prize, limb, q = null) {
     const torso = prize.body;
+    if (q) limb.body.quaternion.set(...q);
+    else limb.body.quaternion.copy(torso.quaternion);
     torso.pointToWorldFrame(limb.pivot, limb.body.position);
-    limb.body.quaternion.copy(torso.quaternion);
+    limb.body.position.vsub(limb.body.quaternion.vmult(limb.limbPivot), limb.body.position);
     limb.body.velocity.copy(torso.velocity);
     limb.body.angularVelocity.copy(torso.angularVelocity);
   }
@@ -748,7 +784,9 @@ export function createPhysicsWorld(options = {}) {
       for (const limb of prize.parts) {
         const { body, joint } = limb;
         torso.pointToWorldFrame(limb.pivot, vPivot);
-        if (vPivot.distanceTo(body.position) > LIMB.resetDistance) placeLimbAtRest(prize, limb);
+        body.pointToWorldFrame(limb.limbPivot, vArm);
+        if (vPivot.distanceTo(vArm) > LIMB.resetDistance) placeLimbAtRest(prize, limb);
+        if (limb.solid) continue;
         // Soft spring back to the rest pose, equal and opposite on the torso
         joint.update();
         joint.limit.axis.scale(-limb.stiffness * joint.limit.angle, vTorque);
@@ -816,7 +854,10 @@ export function createPhysicsWorld(options = {}) {
     const saved = Object.entries(data.prizes);
     const valid = saved.length > 0 && saved.every(([id, pose]) => {
       if (!isObject(pose) || !numbers(pose.p, 3) || !inside(pose.p) || !unit(pose.q) || !isObject(pose.parts)) return false;
-      return catalog.some((spec) => spec.id === id) && Object.values(pose.parts).every(unit);
+      const spec = catalog.find((x) => x.id === id);
+      // saved before its body was cut into pieces: that pose would topple it
+      const pieces = getPlushShape(spec)?.parts.filter((part) => part.solid) ?? [];
+      return Boolean(spec) && pieces.every((part) => pose.parts[part.key]) && Object.values(pose.parts).every(unit);
     });
     if (!valid) return false;
     spawnAllPrizes(new Map(saved));
@@ -1076,7 +1117,7 @@ export function createPhysicsWorld(options = {}) {
       if (p.won) {
         // Already counted: it keeps falling and goes once it is out of sight below the bed
         p.wonAge += dt;
-        if (y < -p.body.boundingRadius || p.wonAge > 1.5) {
+        if ([p.body, ...p.parts.map((l) => l.body)].every((b) => b.position.y < -b.boundingRadius) || p.wonAge > 1.5) {
           onChuteThud(p.body.velocity.length(), p.spec);
           removePrizeBodies(p);
           prizes.splice(i, 1);

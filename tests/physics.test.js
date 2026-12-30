@@ -866,8 +866,47 @@ test('plush bodies sit on their centre of mass with inertia taken from their rea
       assert.ok(k > p.spec.radius * (['eel', 'prawn'].includes(p.spec.shapeVariant) ? 0.35 : 0.5) && k < p.spec.radius * 2, `${p.spec.id} gyration radius ${axis}=${k.toFixed(3)}`);
     }
   }
-  const shiba = sim.getPrizes().find((p) => p.spec.id === 'plush-shiba').body.inertia;
-  assert.ok(shiba.x < shiba.y * 0.7, 'A long pillow must roll about its length more easily than it turns end over end');
+  const eel = sim.getPrizes().find((p) => p.spec.id === 'plush-eel').body.inertia;
+  assert.ok(Math.min(eel.x, eel.z) < eel.y * 0.7, 'A long plush must roll about its length more easily than it turns end over end');
+});
+
+test('the jointed shiba lies straight, sags in the claw without coming apart, and is saved bent', () => {
+  const sim = createPhysicsWorld({ machine: getMachine('shiba'), rng: steadyPower });
+  const prize = sim.getPrizes()[0];
+  assert.deepEqual(prize.parts.map((x) => x.key), ['front', 'rear']);
+  const angle = (a, b) => (2 * Math.acos(Math.min(1, Math.abs(a.inverse().mult(b).w))) * 180) / Math.PI;
+  const bend = () => angle(prize.parts[0].body.quaternion, prize.parts[1].body.quaternion);
+  const gap = () => Math.max(...prize.parts.map((x) => prize.body.pointToWorldFrame(x.pivot).distanceTo(x.body.pointToWorldFrame(x.limbPivot))));
+  stepMany(sim, 480);
+  assert.ok(bend() < 4, `It must hold its shape on the bed, bent ${bend().toFixed(1)} degrees`);
+  let most = 0;
+  let worst = 0;
+  let spin = 0;
+  let bent = null;
+  playOnce(sim, prize, {
+    dx: 0,
+    dz: 0,
+    onStep: () => {
+      worst = Math.max(worst, gap());
+      if (sim.getGripPhase() !== 'LIFT') return;
+      if (bend() > most) bent = sim.exportPoses();
+      most = Math.max(most, bend());
+      spin = Math.max(spin, prize.body.angularVelocity.length());
+    },
+  });
+  assert.ok(most > 8 && most < 75, `It must sag when lifted, bent ${most.toFixed(0)} degrees`);
+  assert.ok(worst < 0.03, `The pieces came ${(worst * 100).toFixed(1)} cm apart`);
+  assert.ok(spin < 12, `The joints must not add energy, spun at ${spin.toFixed(1)} rad/s`);
+
+  const back = createPhysicsWorld({ machine: getMachine('shiba') });
+  const old = JSON.parse(JSON.stringify(bent));
+  old.prizes['plush-shiba'].parts = {};
+  assert.equal(back.importPoses(old), false, 'A pose saved by a version with a one-piece shiba is dropped');
+  assert.equal(back.importPoses(JSON.parse(JSON.stringify(bent))), true);
+  const copy = back.getPrizes()[0];
+  assert.ok(Math.abs(angle(copy.parts[0].body.quaternion, copy.parts[1].body.quaternion) - most) < 0.5, 'The bend must be restored');
+  const apart = copy.parts.map((x) => copy.body.pointToWorldFrame(x.pivot).distanceTo(x.body.pointToWorldFrame(x.limbPivot)));
+  assert.ok(Math.max(...apart) < 1e-6, 'Restored pieces must meet at their joints');
 });
 
 test('floppy limbs stay attached and in range, ignore their own torso, and settle without jitter', () => {
@@ -1033,7 +1072,10 @@ test('a randomly restocked prize still comes to rest within reach', () => {
       stepMany(sim, 720);
       assert.equal(won, 0, `${machine.id} must not give a prize away`);
       assert.ok(body.velocity.length() < 0.01, `${machine.id} prize is not at rest (${roll})`);
-      const { x, z } = body.position;
+      // the centre of mass, which in a jointed plush is not the middle piece's
+      const bodies = [body, ...sim.getPrizes()[0].parts.map((l) => l.body)];
+      const mass = bodies.reduce((sum, b) => sum + b.mass, 0);
+      const [x, z] = ['x', 'z'].map((k) => bodies.reduce((sum, b) => sum + b.position[k] * b.mass, 0) / mass);
       assert.ok(x > g.homeX && x < g.maxX && z > g.minZ && z < g.homeZ, `${machine.id} prize is out of reach (${roll})`);
     }
   }

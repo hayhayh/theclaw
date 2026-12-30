@@ -499,13 +499,15 @@ function frog(spec, shape, r) {
 
 // Mochi shiba, tier 1: soft fleece, a dotted kerchief and a tongue tip.
 function shiba(spec, shape, r) {
-  const big = shape.core.filter((s) => s.r > 0.6 * r);
+  // the body is cut into jointed pieces; the skin is one
+  const row = [...shape.core, ...shape.parts.flatMap((p) => p.spheres.map((s) => ({ r: s.r, p: add(p.origin, s.p) })))];
+  const big = row.filter((s) => s.r > 0.6 * r);
   const top = by(big, 1)[big.length - 1];
   // shorter and chubbier than the collider row: ends pulled in, girth up
   const plump = (s, kx, kr, lift = 0) => ({ r: s.r * kr, p: [s.p[0] * kx, s.p[1] + lift * r, s.p[2]] });
   const head = plump(top, 0.94, 1.03, 0.01);
   const spine = by(big.filter((s) => s !== top), 0).map((s) => plump(s, 0.81, 1.03, 0.03));
-  const ears = shape.core.filter((s) => s.r <= 0.6 * r).map((s) => plump(s, 0.92, 1.02, 0.02));
+  const ears = row.filter((s) => s.r <= 0.6 * r && s.r > 0.25 * r).map((s) => plump(s, 0.92, 1.02, 0.02));
   const tailEnd = spine[0], chest = spine[spine.length - 1];
   const H = head.p, Rh = head.r;
   const at = (c, x, y, z) => add(c, [x * r, y * r, z * r]);
@@ -1074,7 +1076,7 @@ const BUILDERS = { snail, giraffe, mushroom, onigiri, daruma, prawn, kotatsu, oc
 export function designPlush(spec, shape, r) {
   const gold = spec.type === 'golden';
   const build = gold ? neko : BUILDERS[spec.shapeVariant] ?? bear;
-  const at = (part) => part.spheres.map((c) => ({ r: c.r, p: c.p.map((v, i) => v + part.pivot[i]) }));
+  const at = (part) => part.spheres.map((c) => ({ r: c.r, p: c.p.map((v, i) => v + part.origin[i]) }));
   // the golden cat's colliders as physics.js builds them
   const core = gold
     ? [[0.95, 0, -0.04, 0], [0.76, 0, r * 1.05, 0], [0.26, -r * 0.52, r * 1.65, 0], [0.26, r * 0.52, r * 1.65, 0]].map(([k, ...p]) => ({ r: k * r, p }))

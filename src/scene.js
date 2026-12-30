@@ -836,7 +836,7 @@ export function createArcadeScene(canvas) {
   function prizeOptions(featured) {
     // shell fur is for the star of the machine; the mixed pile gets little or none
     const fur = featured ? (smallScreen ? 4 : 6) : smallScreen ? 0 : 2;
-    return { fur, squash: true, cell: skinCell(featured) };
+    return { fur, squash: true, bends: true, cell: skinCell(featured) };
   }
 
   // Mesh the other machines' plush while the player is idle, so switching does not hitch.
@@ -894,6 +894,7 @@ export function createArcadeScene(canvas) {
       const { position: pos, quaternion: q } = p.body;
       entry.root.position.set(pos.x, pos.y, pos.z);
       entry.root.quaternion.set(q.x, q.y, q.z, q.w);
+      entry.bend?.(p.parts);
       for (const part of entry.parts) {
         const live = p.parts?.find((x) => x.key === part.key)?.body;
         if (live) {
@@ -936,7 +937,7 @@ export function createArcadeScene(canvas) {
           const live = p.parts?.find((x) => x.key === part.key)?.body;
           for (const s of part.spheres) {
             if (live) pushSphere(live, s.p[0], s.p[1], s.p[2], s.r);
-            else pushSphere(p.body, part.pivot[0] - cx + s.p[0], part.pivot[1] - cy + s.p[1], part.pivot[2] - cz + s.p[2], s.r);
+            else pushSphere(p.body, part.origin[0] - cx + s.p[0], part.origin[1] - cy + s.p[1], part.origin[2] - cz + s.p[2], s.r);
           }
         }
       } else if (p.spec.type === 'box') {

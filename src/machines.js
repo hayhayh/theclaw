@@ -26,7 +26,7 @@ function featured(tier, id, prizeId, theme, lipHeight, payoutRange, { grip, hold
 // Accents share one lightness and chroma band (OKLCH L 0.70 to 0.79, C 0.09 to 0.13) and carry dark ink text at 5:1 or more.
 export const MACHINES = [
   featured(1, 'kaeru', 'plush-frog', { accent: '#75b683', ballColors: ['#c4e5ca', '#fbf8f1', '#c9d0a0'], backdrop: '#eaf3eb' }, 0.21, [6, 10], { grip: 3.8, hold: 0.6, holdTime: 0.45 }, { spawn: [0.575, 0.28, 0.0], mass: 1.0 }),
-  featured(1, 'shiba', 'plush-shiba', { accent: '#e79459', ballColors: ['#f6d3bc', '#fbf8f1', '#dec89a'], backdrop: '#f8eee7' }, 0.22, [6, 10], { grip: 3.8, hold: 0.6, holdTime: 0.45 }, { spawn: [0.58, 0.27, 0.0], spawnYaw: -2.0, spawnTurn: 0.15, mass: 0.85 }),
+  featured(1, 'shiba', 'plush-shiba', { accent: '#e79459', ballColors: ['#f6d3bc', '#fbf8f1', '#dec89a'], backdrop: '#f8eee7' }, 0.22, [6, 10], { grip: 3.8, hold: 0.6, holdTime: 0.45 }, { spawn: [0.617, 0.27, -0.081], spawnYaw: -2.0, spawnTurn: 0.15, mass: 0.85 }),
   featured(1, 'donut', 'plush-donut', { accent: '#e58aa8', ballColors: ['#f8d3de', '#fbf8f1', '#ead0b0'], backdrop: '#faecf0' }, 0.225, [6, 10], { grip: 3.8, hold: 0.6, holdTime: 0.45 }, { spawn: [0.5, 0.14, 0.0] }),
   featured(1, 'kinoko', 'plush-mushroom', { accent: '#e08b72', ballColors: ['#f6d2c6', '#fbf8f1', '#dfe0b8'], backdrop: '#f9ede8' }, 0.2275, [6, 10], { grip: 3.8, hold: 0.6, holdTime: 0.45 }, { spawn: [0.5, 0.33, 0.0] }),
   {

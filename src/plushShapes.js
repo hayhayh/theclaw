@@ -4,6 +4,8 @@
 // A plush body's origin is its centre of mass, so:  bodyLocal = model - com
 // `parts` are floppy limbs: separate small bodies jointed to the torso at `pivot` (model space).
 // A part body's origin is its pivot, and `spheres` are given relative to that pivot.
+// `joints` cut a long body into jointed pieces, so that it sags where it is not held: the core and support spheres
+// beyond `at` along X (on the side of `side`) become a heavy part of their own, whose origin is its centre of mass.
 // `com` is the centre of the stuffing volume, a little lower where a real one is weighted with beans in the seat.
 // `support` spheres are extra torso colliders for details the renderer draws itself.
 // All numbers are multiples of spec.radius until getPlushShape() scales them.
@@ -246,7 +248,7 @@ const VARIANTS = {
   },
   // Long lounging shiba: heavy head at the +X end
   pillow: {
-    com: [0.3, -0.02, 0],
+    com: [0, -0.02, 0],
     core: [
       { r: 0.84, p: [-1.15, -0.05, 0] },
       { r: 0.9, p: [0, 0, 0] },
@@ -264,6 +266,10 @@ const VARIANTS = {
       { r: 0.22, p: [-1.25, 0.88, 0.06] },
     ],
     parts: [],
+    joints: [
+      { key: 'front', side: 1, at: 0.58, massFrac: 0.45, maxAngle: 0.6 },
+      { key: 'rear', side: -1, at: -0.58, massFrac: 0.26, maxAngle: 0.6 },
+    ],
   },
   // Squat frog: weight over the haunches
   mochi: {
@@ -338,10 +344,27 @@ const VARIANTS = {
 const scale3 = (v, k) => [v[0] * k, v[1] * k, v[2] * k];
 const scaleSpheres = (list, k) => list.map((s) => ({ r: s.r * k, p: scale3(s.p, k) }));
 
-/** Returns metre-scaled { com, core, support, parts } for a plushie spec, or null for non-plushies. */
+// Cuts the pieces of `joints` off the body. The rest keeps the body's origin
+function cutJoints(v) {
+  if (!v.joints) return v;
+  const beyond = (s, j) => (s.p[0] - j.at) * j.side > 0;
+  const kept = (s) => !v.joints.some((j) => beyond(s, j));
+  const pieces = v.joints.map(({ side, at, ...j }) => {
+    const mine = [...v.core, ...v.support].filter((s) => beyond(s, { side, at }));
+    const vol = mine.reduce((sum, s) => sum + s.r ** 3, 0);
+    const origin = [0, 1, 2].map((i) => mine.reduce((sum, s) => sum + s.p[i] * s.r ** 3, 0) / vol);
+    return { ...j, side, solid: true, pivot: [at, v.com[1], 0], origin, spheres: mine.map((s) => ({ r: s.r, p: s.p.map((x, i) => x - origin[i]) })) };
+  });
+  return { com: v.com, core: v.core.filter(kept), support: v.support.filter(kept), parts: [...pieces, ...v.parts] };
+}
+
+/**
+ * Returns metre-scaled { com, core, support, parts } for a plushie spec, or null for non-plushies.
+ * A part has its joint at `pivot` and its body's origin, which its spheres are relative to, at `origin`.
+ */
 export function getPlushShape(spec) {
   if (!spec || spec.type !== 'plushie') return null;
-  const v = VARIANTS[spec.shapeVariant] ?? VARIANTS['seated-arms'];
+  const v = cutJoints(VARIANTS[spec.shapeVariant] ?? VARIANTS['seated-arms']);
   const k = spec.radius || 0.155;
   return {
     com: scale3(v.com, k),
@@ -350,6 +373,8 @@ export function getPlushShape(spec) {
     parts: v.parts.map((p) => ({
       key: p.key,
       pivot: scale3(p.pivot, k),
+      origin: scale3(p.origin ?? p.pivot, k),
+      ...(p.solid && { solid: true, side: p.side }),
       massFrac: p.massFrac,
       maxAngle: p.maxAngle,
       spheres: scaleSpheres(p.spheres, k),

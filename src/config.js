@@ -149,7 +149,7 @@ export const PRIZE_CATALOG = [
     restitution: 0.04,
     radius: 0.298,
     // Lounging horizontally right beside the acrylic chute lip!
-    spawn: [0.45, 0.32, 0.0],
+    spawn: [0.365, 0.32, 0.028],
     spawnYaw: 0.32,
   },
   {

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { getPlushShape } from '../plushShapes.js';
 import { createField, polygonise, reach } from './sdf.js';
 import { designPlush } from './species.js';
-import { createPlushMaterial } from './plushMaterial.js';
+import { createBend, createBendDepthMaterial, createPlushMaterial } from './plushMaterial.js';
 import { merge, trimKit, xform } from './util.js';
 
 export const isPlush = (spec) => spec?.type === 'plushie' || spec?.type === 'golden';
@@ -27,6 +27,7 @@ function designFor(spec) {
     d.r = r;
     d.com = shape.com;
     d.shape = shape;
+    if (shape.parts.some((p) => p.solid)) d.bend = createBend(shape, 0.5 * r);
     designs.set(key, d);
   }
   return d;
@@ -111,7 +112,7 @@ function piecesFor(d, cell, dressed = true) {
 }
 
 function materialFor(d, opts) {
-  const key = `${d.key}|${opts.fur || 0}|${opts.squash ? 1 : 0}|${opts.dim ?? 1}`;
+  const key = `${d.key}|${opts.fur || 0}|${opts.squash ? 1 : 0}|${opts.dim ?? 1}|${opts.bend ? 1 : 0}`;
   let m = materials.get(key);
   if (!m) {
     m = createPlushMaterial(d, opts);
@@ -146,20 +147,23 @@ const cellFor = (d, factor) => d.r * factor * (d.cellScale ?? 1);
 /**
  * Plush as separate groups: `root` (torso, origin = centre of mass) and one group per floppy
  * part (origin = pivot). rest[i] is each part's pivot relative to the torso origin.
+ * With `bends`, a jointed body also returns `bend(pieces)`, which bends its one skin to the pieces' poses.
  */
-export function buildPlush(spec, { fur = 0, squash = false, dim = 1, coarse = false, cell = 0.072 } = {}) {
+export function buildPlush(spec, { fur = 0, squash = false, dim = 1, coarse = false, cell = 0.072, bends = false } = {}) {
   const d = designFor(spec);
+  const bend = bends ? d.bend : null;
   const pieces = piecesFor(d, coarse ? d.r * 0.15 : cellFor(d, cell));
   const shellCount = Math.min(fur, d.maxFur ?? fur);
   // the fur shells blur any faceting, so they can use a much coarser mesh
   const under = shellCount ? piecesFor(d, d.r * SHELL_CELL, false) : null;
-  const mat = materialFor(d, { squash, dim });
-  const furMat = shellCount ? materialFor(d, { fur: shellCount, squash }) : null;
+  const mat = materialFor(d, { squash, dim, bend });
+  const furMat = shellCount ? materialFor(d, { fur: shellCount, squash, bend }) : null;
   const make = (piece, i) => {
     const group = new THREE.Group();
     const skin = new THREE.Mesh(piece.geo, mat);
     skin.castShadow = true;
     skin.receiveShadow = true;
+    if (bend) skin.customDepthMaterial = bend.depth ??= createBendDepthMaterial(bend);
     group.add(skin);
     if (furMat) {
       const shells = new THREE.InstancedMesh(under[i].geo, furMat, shellCount);
@@ -171,13 +175,42 @@ export function buildPlush(spec, { fur = 0, squash = false, dim = 1, coarse = fa
     return group;
   };
   const root = make(pieces[0], 0);
-  root.add(paperTag(d));
+  const tag = paperTag(d);
+  root.add(tag);
   const parts = pieces.slice(1).map((piece, i) => ({
     key: piece.key,
     group: make(piece, i + 1),
     rest: new THREE.Vector3(...piece.origin).sub(new THREE.Vector3(...d.com)),
   }));
-  return { root, parts };
+  return { root, parts, bend: bend && bender(d, root, tag) };
+}
+
+// Sets the bend from the pieces' poses in the world, once the root has its own. A piece without a pose stays at rest
+function bender(d, root, tag) {
+  const { pieces, uniforms } = d.bend;
+  const rest = pieces.map((p) => new THREE.Matrix4().makeTranslation(...p.origin.map((v, i) => d.com[i] - v)));
+  const holder = pieces.findIndex((p) => (d.tag.p[0] - p.pivot[0]) * p.side > 0);
+  if (holder >= 0) {
+    // the tag is sewn to that piece
+    const sewn = new THREE.Group();
+    sewn.matrixAutoUpdate = false;
+    sewn.matrix = uniforms.uBend.value[holder];
+    root.add(sewn.add(tag));
+  }
+  const toRoot = new THREE.Matrix4();
+  const p = new THREE.Vector3();
+  const q = new THREE.Quaternion();
+  const one = new THREE.Vector3(1, 1, 1);
+  return (live) => {
+    root.updateMatrix();
+    toRoot.copy(root.matrix).invert();
+    pieces.forEach((piece, i) => {
+      const m = uniforms.uBend.value[i];
+      const body = live?.find((x) => x.key === piece.key)?.body;
+      if (!body) return m.identity();
+      m.compose(p.copy(body.position), q.copy(body.quaternion), one).premultiply(toRoot).multiply(rest[i]);
+    });
+  };
 }
 
 /** One geometry with the limbs at rest plus its material, for cheap instanced display copies. */

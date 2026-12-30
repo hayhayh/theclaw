@@ -21,10 +21,58 @@ uniform vec3 uTips[3];
 #endif
 `;
 
+// One skin over the pieces of a jointed body: past each joint it follows that piece.
+// uBend maps the mesh at rest to the mesh as bent; uBendAt is the direction of the cut and its distance from the origin
+const bendCommon = `
+#ifdef PLUSH_BEND
+uniform mat4 uBend[2];
+uniform vec4 uBendAt[2];
+uniform float uBendSoft;
+float bendBy(int i) {
+  return smoothstep(-uBendSoft, uBendSoft, dot(mpos, uBendAt[i].xyz) - uBendAt[i].w);
+}
+#endif
+`;
+const bendNormal = `
+#ifdef PLUSH_BEND
+  objectNormal = normalize(objectNormal * (1.0 - bendBy(0) - bendBy(1)) + mat3(uBend[0]) * objectNormal * bendBy(0) + mat3(uBend[1]) * objectNormal * bendBy(1));
+#endif
+`;
+const bendPosition = `
+#ifdef PLUSH_BEND
+  transformed = transformed * (1.0 - bendBy(0) - bendBy(1)) + (uBend[0] * vec4(transformed, 1.0)).xyz * bendBy(0) + (uBend[1] * vec4(transformed, 1.0)).xyz * bendBy(1);
+#endif
+`;
+
+/** Uniforms shared by every material on one jointed plush. */
+export function createBend(shape, soft) {
+  const pieces = shape.parts.filter((p) => p.solid);
+  return {
+    pieces,
+    uniforms: {
+      uBend: { value: pieces.map(() => new THREE.Matrix4()) },
+      uBendAt: { value: pieces.map((p) => new THREE.Vector4(p.side, 0, 0, p.pivot[0] * p.side)) },
+      uBendSoft: { value: soft },
+    },
+  };
+}
+
+/** The shadow has to bend too. */
+export function createBendDepthMaterial(bend) {
+  const mat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  mat.customProgramCacheKey = () => 'plush-bend-depth';
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, bend.uniforms);
+    shader.vertexShader = `#define PLUSH_BEND\nattribute vec3 mpos;\n${bendCommon}${shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n${bendPosition}`)}`;
+  };
+  return mat;
+}
+
 const projectVertex = `
 vM = mpos;
 vTrim = trim;
 vShell = 0.0;
+${bendPosition}
 #ifdef PLUSH_FUR
   vShell = (float(gl_InstanceID) + 1.0) / uShells;
   transformed += objectNormal * uFurLen * vShell;
@@ -329,7 +377,7 @@ function uniformsFor(look) {
   return u;
 }
 
-export function createPlushMaterial(look, { fur = 0, squash = false, dim = 1 } = {}) {
+export function createPlushMaterial(look, { fur = 0, squash = false, dim = 1, bend = null } = {}) {
   const mat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
     roughness: 0.93,
@@ -352,12 +400,15 @@ export function createPlushMaterial(look, { fur = 0, squash = false, dim = 1 } =
     uShells: { value: Math.max(1, fur) },
     uFurLen: { value: look.furLen ?? 0.048 * (look.r || 0.21) },
     uTips: clawTips,
+    ...bend?.uniforms,
   };
-  const defines = `${fur ? '#define PLUSH_FUR\n' : ''}${squash ? '#define PLUSH_SQUASH\n' : ''}`;
-  mat.customProgramCacheKey = () => `plush-${fur ? 1 : 0}-${squash ? 1 : 0}`;
+  const defines = `${fur ? '#define PLUSH_FUR\n' : ''}${squash ? '#define PLUSH_SQUASH\n' : ''}${bend ? '#define PLUSH_BEND\n' : ''}`;
+  mat.customProgramCacheKey = () => `plush-${fur ? 1 : 0}-${squash ? 1 : 0}-${bend ? 1 : 0}`;
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, own);
-    shader.vertexShader = defines + vertexCommon + shader.vertexShader.replace('#include <project_vertex>', projectVertex);
+    shader.vertexShader = defines + vertexCommon + bendCommon + shader.vertexShader
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${bendNormal}`)
+      .replace('#include <project_vertex>', projectVertex);
     shader.fragmentShader = defines + fragmentCommon + shader.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>\n${paint}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = pRough;')
