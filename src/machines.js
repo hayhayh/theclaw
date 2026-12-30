@@ -4,7 +4,7 @@ import { PRIZE_CATALOG } from './config.js';
 
 const byId = (id) => PRIZE_CATALOG.find((p) => p.id === id);
 
-function featured(tier, id, prizeId, theme, lipHeight, payoutRange, { grip, hold, holdTime }, spawn) {
+function featured(tier, id, prizeId, theme, lipHeight, payoutRange, { grip, hold, holdTime, softClaw = false }, spawn) {
   const prize = byId(prizeId);
   return {
     id,
@@ -17,6 +17,7 @@ function featured(tier, id, prizeId, theme, lipHeight, payoutRange, { grip, hold
     theme,
     grip,        // lifting power per arm in Nm. Never rises toward the harder machines, nor does the holding power
     hold,        // holding power per arm in Nm on Standard. Never rises toward the harder machines
+    softClaw,    // on trial on two machines: arms on one plunger and soft stuffing, see armTorque() and addStuffed() in physics.js
     holdTime,    // s until the power has run down to that after the lift: how far a well held prize is carried
     catalog: [{ ...prize, spawnYaw: 0, spawnTiltX: 0, spawnTiltZ: 0, spawnTurn: 0.4, spawnShift: 0.03, ...spawn }],
   };
@@ -49,14 +50,14 @@ export const MACHINES = [
   featured(2, 'usagi', 'plush-bunny', { accent: '#b08dcf', ballColors: ['#e4d3f5', '#fbf8f1', '#ecbad0'], backdrop: '#f3eef8' }, 0.24, [9, 14], { grip: 3.8, hold: 0.6, holdTime: 0.45 }, { spawn: [0.57, 0.3, -0.07], spawnTiltX: -0.6, spawnTiltZ: 1.55, spawnYaw: 1.3, spawnTurn: 0.2 }),
   featured(2, 'ei', 'plush-ray', { accent: '#62b0bd', ballColors: ['#bfe3e8', '#fbf8f1', '#e6dcc0'], backdrop: '#e8f3f5' }, 0.245, [9, 14], { grip: 3.8, hold: 0.6, holdTime: 0.45 }, { spawn: [0.54, 0.14, 0.05], spawnYaw: 0.3 }),
   featured(2, 'maimai', 'plush-snail', { accent: '#a99bd8', ballColors: ['#dcd5f3', '#fbf8f1', '#d5e3b8'], backdrop: '#f1eff9' }, 0.2475, [9, 14], { grip: 3.8, hold: 0.6, holdTime: 0.45 }, { spawn: [0.5, 0.265, 0.0], spawnYaw: 0 }),
-  featured(2, 'kuma', 'plush-bear', { accent: '#e28185', ballColors: ['#facece', '#fbf8f1', '#eebfa5'], backdrop: '#faedec' }, 0.25, [9, 14], { grip: 3.8, hold: 0.6, holdTime: 0.45 }, { spawn: [0.5, 0.25, 0.057], spawnYaw: 0 }),
+  featured(2, 'kuma', 'plush-bear', { accent: '#e28185', ballColors: ['#facece', '#fbf8f1', '#eebfa5'], backdrop: '#faedec' }, 0.25, [9, 14], { grip: 3.8, hold: 0.15, holdTime: 0.45, softClaw: true }, { spawn: [0.62, 0.336, 0.15], spawnYaw: -1.15, spawnTiltX: -0.846, spawnTiltZ: 1.747, spawnTurn: 0.2 }),
   featured(2, 'kirin', 'plush-giraffe', { accent: '#d3a05c', ballColors: ['#f0dcb4', '#fbf8f1', '#cfe0b4'], backdrop: '#f8f1e4' }, 0.2525, [9, 14], { grip: 3.8, hold: 0.6, holdTime: 0.45 }, { spawn: [0.57, 0.13, 0.0], spawnYaw: -0.5, spawnTurn: 0.2 }),
   featured(2, 'tako', 'plush-octopus', { accent: '#d188c0', ballColors: ['#f2d0ea', '#fbf8f1', '#c9d8f0'], backdrop: '#f8edf5' }, 0.255, [9, 14], { grip: 3.8, hold: 0.6, holdTime: 0.45 }, { spawn: [0.55, 0.16, 0.0] }),
   featured(2, 'ebi', 'plush-prawn', { accent: '#dca24f', ballColors: ['#f6e0b4', '#fbf8f1', '#cfe3b6'], backdrop: '#f9f2e4' }, 0.257, [9, 14], { grip: 3.8, hold: 0.6, holdTime: 0.45 }, { spawn: [0.5, 0.17, 0.0], spawnYaw: -0.4, spawnTurn: 0.2 }),
   featured(3, 'penguin', 'plush-penguin', { accent: '#62a7d3', ballColors: ['#bde0f8', '#fbf8f1', '#98d7df'], backdrop: '#e8f2f9' }, 0.27, [15, 21], { grip: 3.8, hold: 0.6, holdTime: 0.45 }, { spawn: [0.52, 0.41, 0.05], spawnYaw: 0.7 }),
   featured(3, 'daruma', 'plush-daruma', { accent: '#e5807a', ballColors: ['#f8cfc9', '#fbf8f1', '#eddcae'], backdrop: '#fbeeec' }, 0.275, [15, 21], { grip: 3.8, hold: 0.6, holdTime: 0.45 }, { spawn: [0.53, 0.2, 0.0], spawnYaw: 0.2 }),
   featured(3, 'unagi', 'plush-eel', { accent: '#93a0dd', ballColors: ['#d3d9f5', '#fbf8f1', '#c5dfe8'], backdrop: '#eef0f9' }, 0.28, [15, 21], { grip: 3.8, hold: 0.6, holdTime: 0.45 }, { spawn: [0.57, 0.145, 0.0], spawnYaw: -0.2 }),
-  featured(3, 'neko', 'golden-neko', { accent: '#ddb558', ballColors: ['#ead9b6', '#fbf8f1', '#edc0a3'], backdrop: '#f4f0e6' }, 0.29, [16, 25], { grip: 3.8, hold: 0.6, holdTime: 0.45 }, { spawn: [0.5, 0.42, 0.05] }),
+  featured(3, 'neko', 'golden-neko', { accent: '#ddb558', ballColors: ['#ead9b6', '#fbf8f1', '#edc0a3'], backdrop: '#f4f0e6' }, 0.29, [16, 25], { grip: 3.8, hold: 0.15, holdTime: 0.45, softClaw: true }, { spawn: [0.585, 0.34, 0.05], spawnYaw: -0.8, spawnTiltX: -0.05, spawnTiltZ: 1.56, spawnTurn: 0.2 }),
 ];
 
 export const DEFAULT_MACHINE_ID = MACHINES[0].id;

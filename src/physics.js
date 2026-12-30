@@ -22,6 +22,7 @@ export const GRIP = Object.freeze({
   carryTorque: 3.5,   // once the prize is off the bed: enough to lift it, loose enough for the heavy end to sag
   boostTorque: 5.5,   // the same with the payout boost, kept all the way home
   boostMass: 0.85,    // kg, the boost grows with the weight of prizes heavier than this
+  linkSpring: 10,     // N*m per rad, see armTorque()
   carryEase: 0.8,     // s, from grabbing to carrying power at the start of the lift
   grabTorque: 10.0,
   topHold: 0.35,     // s at full power once the claw reaches the top
@@ -50,7 +51,10 @@ export function machineHoldTime(gripStrength, holdTime = 0.4) {
   return holdTime * Math.sqrt(gripRatio(gripStrength));
 }
 
+// Stuffing gives way under a claw tip. On a rock hard plush the tips are three legs of a stool: it is carried
+// with its weight well off centre and never tips, slides or turns.
 const SOFT_LAYER = 0.03; // m, as deep as the skin dents round a tip (see plushMaterial.js)
+const CORE_ONLY = 2; // shape collision group of the arms, the only thing the firm core under that layer meets on a softClaw machine
 
 const LIMB = Object.freeze({
   springRate: 10,    // rad/s, how fast a limb swings back to rest
@@ -179,6 +183,7 @@ export function createPhysicsWorld(options = {}) {
   let currentMachineId = machine?.id ?? null;
   let holdPower = machine?.hold;    // undefined = the plain curve of the grip slider
   let holdTime = machine?.holdTime;
+  let softClaw = Boolean(machine?.softClaw);
   let gripPower = machine?.grip;    // undefined = GRIP.carryTorque
   let catalog = machine?.catalog ?? options.catalog ?? getMachine('mix').catalog;
 
@@ -199,6 +204,7 @@ export function createPhysicsWorld(options = {}) {
   const boxMat = new CANNON.Material('box');
   const plushMat = new CANNON.Material('plush');
   const bellyMat = new CANNON.Material('belly'); // the body under a neck
+  const stuffingMat = new CANNON.Material('stuffing'); // soft outside of a plush, counts only against the arms
   const capsuleMat = new CANNON.Material('capsule');
   const goldenMat = new CANNON.Material('golden');
 
@@ -255,8 +261,9 @@ export function createPhysicsWorld(options = {}) {
   const clawContactMaterials = {
     box: addCM(clawMat, boxMat, 0.65, 0.04),
     plushie: addCM(clawMat, plushMat, 0.42, 0.01, { stiffness: 28000, relaxation: 3, frictionRelaxation: 0.4 }),
-    // Tips closed on the neck also press on the shoulders. Those give way (see SOFT_LAYER), or the claw would hold the body stiff
+    // Tips closed on the neck also press on the shoulders. Those give way, or the claw would hold the body stiff
     belly: addCM(clawMat, bellyMat, 0.42, 0.01, { stiffness: 100, relaxation: 6, frictionRelaxation: 0.4 }),
+    stuffing: addCM(clawMat, stuffingMat, 0.42, 0.01, { stiffness: 200, relaxation: 6, frictionRelaxation: 0.4 }),
     capsule: addCM(clawMat, capsuleMat, 0.24, 0.08),
     golden: addCM(clawMat, goldenMat, 0.62, 0.04),
   };
@@ -521,6 +528,7 @@ export function createPhysicsWorld(options = {}) {
     for (const seg of CLAW_GEOM.segments) {
       const box = new CANNON.Box(new CANNON.Vec3(seg.hx, seg.hy, seg.hz * width));
       box.material = clawMat;
+      box.collisionFilterGroup = CORE_ONLY;
       const offset = new CANNON.Vec3(seg.cx, seg.cy, 0);
       const q = new CANNON.Quaternion();
       q.setFromAxisAngle(new CANNON.Vec3(0, 0, 1), seg.rotZ);
@@ -599,7 +607,7 @@ export function createPhysicsWorld(options = {}) {
   // Slider value is the friction coefficient of the rubber tips on plush, scaled per prize surface.
   function applyFrictionTuning() {
     const f = clamp(tuning.clawFriction, 0.05, 1.5);
-    clawContactMaterials.plushie.friction = clawContactMaterials.belly.friction = f * 0.96;
+    clawContactMaterials.plushie.friction = clawContactMaterials.belly.friction = clawContactMaterials.stuffing.friction = f * 0.96;
     clawContactMaterials.box.friction = f * 2.4;
     clawContactMaterials.golden.friction = f * 0.96;
     clawContactMaterials.capsule.friction = f * 0.55;
@@ -672,17 +680,7 @@ export function createPhysicsWorld(options = {}) {
     } else if (spec.type === 'plushie') {
       // Body origin is the centre of mass
       const spheres = [...shape.core, ...shape.support].map((c) => ({ r: c.r, p: c.p.map((v, k) => v - shape.com[k]) }));
-      const necked = shape.parts.some((p) => p.solid && p.axis === 1);
-      for (const c of spheres) {
-        const at = new CANNON.Vec3(...c.p);
-        const ball = new CANNON.Sphere(c.r);
-        body.addShape(ball, at);
-        if (!necked) continue;
-        // Counts only against the claw, whose shapes have a material of their own too. The stuffing under the soft
-        // layer is firm, so that the arms close on the neck and do not sink to the belly
-        ball.material = bellyMat;
-        body.addShape(new CANNON.Sphere(c.r - Math.min(c.r / 3, SOFT_LAYER)), at);
-      }
+      addStuffed(body, spheres, shape.parts.some((p) => p.solid && p.axis === 1));
       setInertia(body, sphereInertia(spheres, torsoMass));
     } else if (spec.type === 'capsule') {
       const r = spec.radius || 0.145;
@@ -699,7 +697,7 @@ export function createPhysicsWorld(options = {}) {
         { r: r * 0.25, p: [-r * 0.5, -r * 0.72, r * 0.65] }, // feet
         { r: r * 0.25, p: [r * 0.5, -r * 0.72, r * 0.65] },
       ];
-      for (const c of spheres) body.addShape(new CANNON.Sphere(c.r), new CANNON.Vec3(...c.p));
+      addStuffed(body, spheres);
       setInertia(body, sphereInertia(spheres, spec.mass));
     }
 
@@ -735,6 +733,21 @@ export function createPhysicsWorld(options = {}) {
     return prize;
   }
 
+  // Each ball is soft on the outside, with a firm core that keeps the arms from sinking right in
+  // (on the other machines only the body under a neck).
+  function addStuffed(body, spheres, necked = false) {
+    for (const c of spheres) {
+      const at = new CANNON.Vec3(...c.p);
+      const ball = new CANNON.Sphere(c.r);
+      body.addShape(ball, at);
+      if (!softClaw && !necked) continue;
+      ball.material = softClaw ? stuffingMat : bellyMat;
+      const core = new CANNON.Sphere(c.r - Math.min(c.r / 3, SOFT_LAYER));
+      if (softClaw) core.collisionFilterMask = CORE_ONLY;
+      body.addShape(core, at);
+    }
+  }
+
   // A limb is a light body whose origin is the shoulder, so gravity on its stuffing is added as a torque.
   // A solid piece of a jointed body has its origin at its centre of mass, so for that the torque is zero.
   function buildLimb(prize, shape, part, pose) {
@@ -749,8 +762,8 @@ export function createPhysicsWorld(options = {}) {
     });
     const com = new CANNON.Vec3();
     let vol = 0;
+    addStuffed(body, part.spheres);
     for (const c of part.spheres) {
-      body.addShape(new CANNON.Sphere(c.r), new CANNON.Vec3(...c.p));
       com.addScaledVector(c.r ** 3, new CANNON.Vec3(...c.p), com);
       vol += c.r ** 3;
     }
@@ -860,7 +873,7 @@ export function createPhysicsWorld(options = {}) {
   /** Where the prizes lie, as plain JSON for storage. null if none is left. */
   function exportPoses() {
     const saved = rememberPoses();
-    return saved.size > 0 ? { machine: currentMachineId, prizes: Object.fromEntries(saved) } : null;
+    return saved.size > 0 ? { machine: currentMachineId, ...(softClaw && { softClaw }), prizes: Object.fromEntries(saved) } : null;
   }
 
   /** Puts the prizes back as exportPoses() found them. Returns false and changes nothing if the data is broken or from another machine. */
@@ -870,6 +883,8 @@ export function createPhysicsWorld(options = {}) {
     const inside = ([x, y, z]) => Math.abs(x) < halfW && Math.abs(z) < halfD && y > -0.1 && y < height;
     const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
     if (!isObject(data) || !currentMachineId || data.machine !== currentMachineId || !isObject(data.prizes)) return false;
+    // saved before the machine got the new claw and a new starting position
+    if (Boolean(data.softClaw) !== softClaw) return false;
     const saved = Object.entries(data.prizes);
     const valid = saved.length > 0 && saved.every(([id, pose]) => {
       if (!isObject(pose) || !numbers(pose.p, 3) || !inside(pose.p) || !unit(pose.q) || !isObject(pose.parts)) return false;
@@ -892,6 +907,7 @@ export function createPhysicsWorld(options = {}) {
     holdPower = next.hold;
     holdTime = next.holdTime;
     gripPower = next.grip;
+    softClaw = Boolean(next.softClaw);
     buildChutePanels(next.lipHeight ?? CABINET.chute.barrierHeight);
     const saved = machineMemory.get(next.id);
     // An empty machine has been restocked by the time the player comes back
@@ -986,6 +1002,16 @@ export function createPhysicsWorld(options = {}) {
     return landed;
   }
 
+  // One plunger drives all the arms, through links with some play. An arm that is held further open than the others
+  // presses harder and the others less, so a plush caught off centre is squeezed unevenly: it slides and turns.
+  // Arms that each closed on their own would find the neck from every side and hold any grab like a well aimed one.
+  function armTorque(torqueNm, openAngle, meanOpenAngle) {
+    if (!softClaw) return torqueNm;
+    const spring = GRIP.linkSpring * Math.min(1, torqueNm / GRIP.carryTorque);
+    // on a lucky play no arm goes weak
+    return Math.max(payoutBoost ? torqueNm : 0.1 * torqueNm, torqueNm + spring * (openAngle - meanOpenAngle));
+  }
+
   function updateProngMotors(dt) {
     const targetOpenAngle = desiredOpen ? CLAW_GEOM.openAngle : CLAW_GEOM.closedAngle;
 
@@ -1001,7 +1027,7 @@ export function createPhysicsWorld(options = {}) {
     activeGripPhase = phase;
     activeTorqueNm = closeTorqueNm;
 
-    const closeMaxImpulse = closeTorqueNm * dt;
+    const meanOpenAngle = prongs.reduce((sum, p) => sum + measureProngOpenAngle(p), 0) / prongs.length;
     const openMaxImpulse = (desiredOpen ? getOpenTorqueNm(dt) : 26) * dt;
     const stopMaxImpulse = 28.0 * dt;
 
@@ -1020,7 +1046,7 @@ export function createPhysicsWorld(options = {}) {
       // Gentle arcade closing speed so prongs cradle prizes instead of punting them,
       // but let them spring open so that a prize falls between them instead of riding down on them.
       let speed = desiredOpen ? clamp(err * 14, -7, 7) : clamp(err * 5.5, -2.5, 2.5);
-      let maxImpulse = gives ? DROP_TORQUE * dt : desiredOpen ? openMaxImpulse : closeMaxImpulse;
+      let maxImpulse = gives ? DROP_TORQUE * dt : desiredOpen ? openMaxImpulse : armTorque(closeTorqueNm, currentOpenAngle, meanOpenAngle) * dt;
 
       if (currentOpenAngle > maxOpen && speed > 0) {
         speed = -1.8;

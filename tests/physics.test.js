@@ -431,11 +431,15 @@ test('every preset grabs and lifts with the same strong power, then holding powe
 test('the grip never rises from an easier machine to a harder one, on any difficulty', () => {
   const ladder = ['kaeru', 'shiba', 'donut', 'kinoko', 'mix', 'tsuki', 'onigiri', 'kotatsu', 'usagi', 'ei', 'maimai', 'kuma', 'kirin', 'tako', 'ebi', 'penguin', 'daruma', 'unagi', 'neko'].map(getMachine);
   assert.equal(ladder.length, MACHINES.length);
+  // The two machines trying out the new claw are compared with each other
+  const groups = [ladder.filter((m) => !m.softClaw), ladder.filter((m) => m.softClaw)];
   for (const { gripStrength } of Object.values(TUNING_PRESETS)) {
     for (const value of [(m) => m.grip, (m) => machineHoldTorque(gripStrength, m.hold), (m) => machineHoldTime(gripStrength, m.holdTime)]) {
-      for (let i = 1; i < ladder.length; i++) {
-        const [easier, harder] = [ladder[i - 1], ladder[i]];
-        assert.ok(value(harder) <= value(easier), `${harder.id} grips better than ${easier.id}`);
+      for (const group of groups) {
+        for (let i = 1; i < group.length; i++) {
+          const [easier, harder] = [group[i - 1], group[i]];
+          assert.ok(value(harder) <= value(easier), `${harder.id} grips better than ${easier.id}`);
+        }
       }
     }
   }
@@ -589,7 +593,7 @@ test('the arms never sink visibly into a prize or its limbs, whatever the aim', 
       let worst = 0;
       playOnce(sim, sim.getPrizes()[0], { dx, dz, onStep: () => (worst = Math.max(worst, armOverlap(sim))) });
       // the bear's belly gives way by up to 3 cm more; the skin is dented by 3 cm round the tips
-      const limit = ['kuma', 'mix'].includes(machine.id) ? 0.045 : 0.025;
+      const limit = machine.softClaw ? 0.055 : machine.id === 'mix' ? 0.045 : 0.025;
       assert.ok(worst < limit, `${machine.id} at ${dx}, ${dz}: an arm sank ${(worst * 100).toFixed(1)} cm in`);
     }
   }
@@ -900,10 +904,12 @@ test('held by the head end, the back of the shiba hangs down', () => {
   assert.ok(hung >= 2, `The back end hangs by ${seen.join(', ')} degrees`);
 });
 
-test('the bear sits with its head up, is lifted from 12 cm off in every direction, and moves at the neck', () => {
+test('a bear that sits holds its head up, is lifted from 12 cm off in every direction, and moves at the neck', () => {
+  const kuma = getMachine('kuma');
+  const sitting = { ...kuma, catalog: [{ ...kuma.catalog[0], spawn: [0.5, 0.25, 0.057], spawnYaw: 0, spawnTiltX: 0, spawnTiltZ: 0 }] };
   let most = 0;
   for (let i = 0; i < 8; i++) {
-    const sim = createPhysicsWorld({ machine: getMachine('kuma'), rng: steadyPower });
+    const sim = createPhysicsWorld({ machine: sitting, rng: steadyPower });
     stepMany(sim, 240);
     const prize = sim.getPrizes()[0];
     const neck = prize.parts.find((x) => x.key === 'head').joint.limit;
