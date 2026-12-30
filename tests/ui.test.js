@@ -213,6 +213,8 @@ function createMockDocument() {
   reg('value-grip', 'span');
   reg('slider-friction', 'input', { value: String(TUNING_DEFAULTS.clawFriction) });
   reg('value-friction', 'span');
+  reg('slider-lift', 'input', { value: String(TUNING_DEFAULTS.liftGrip) });
+  reg('value-lift', 'span');
   reg('slider-depth', 'input', { value: String(TUNING_DEFAULTS.dropDepth) });
   reg('value-depth', 'span');
   reg('tele-torque', 'span');
@@ -296,6 +298,7 @@ test('index.html contains required title, importmap, canvas, script, and all HUD
     'operator-drawer',
     'slider-grip',
     'slider-friction',
+    'slider-lift',
     'slider-depth',
     'preset-generous',
     'preset-standard',
@@ -537,12 +540,14 @@ test('createUI manages operator drawer, tuning sliders, and presets', () => {
   assert.deepEqual(tuningCalls.at(-1), {
     gripStrength: TUNING_PRESETS.brutal.gripStrength,
     clawFriction: TUNING_PRESETS.brutal.clawFriction,
+    liftGrip: TUNING_PRESETS.brutal.liftGrip,
     dropDepth: TUNING_PRESETS.brutal.dropDepth,
   });
   assert.equal(Number(doc.getElementById('slider-grip').value), TUNING_PRESETS.brutal.gripStrength);
 
   // updateTuning syncs sliders & labels
-  ui.updateTuning({ gripStrength: 0.75, clawFriction: 0.80, dropDepth: 0.65 });
+  ui.updateTuning({ gripStrength: 0.75, clawFriction: 0.80, liftGrip: 3.4, dropDepth: 0.65 });
+  assert.equal(doc.getElementById('value-lift').textContent, '3.4');
   assert.equal(doc.getElementById('value-grip').textContent, '0.75');
   assert.equal(doc.getElementById('value-friction').textContent, '0.80');
   assert.equal(doc.getElementById('value-depth').textContent, '0.65');

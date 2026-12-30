@@ -407,6 +407,8 @@ export function createUI(callbacks = {}, options = {}) {
   const valueGrip = doc.getElementById('value-grip');
   const sliderFriction = doc.getElementById('slider-friction');
   const valueFriction = doc.getElementById('value-friction');
+  const sliderLift = doc.getElementById('slider-lift');
+  const valueLift = doc.getElementById('value-lift');
   const sliderDepth = doc.getElementById('slider-depth');
   const valueDepth = doc.getElementById('value-depth');
   const teleTorque = doc.getElementById('tele-torque');
@@ -639,6 +641,7 @@ export function createUI(callbacks = {}, options = {}) {
     return {
       gripStrength: Number(sliderGrip?.value ?? TUNING_DEFAULTS.gripStrength),
       clawFriction: Number(sliderFriction?.value ?? TUNING_DEFAULTS.clawFriction),
+      liftGrip: Number(sliderLift?.value ?? TUNING_DEFAULTS.liftGrip),
       dropDepth: Number(sliderDepth?.value ?? TUNING_DEFAULTS.dropDepth),
     };
   }
@@ -651,6 +654,7 @@ export function createUI(callbacks = {}, options = {}) {
         preset &&
         Math.abs(tuning.gripStrength - preset.gripStrength) < 0.005 &&
         Math.abs(tuning.clawFriction - preset.clawFriction) < 0.005 &&
+        Math.abs(tuning.liftGrip - preset.liftGrip) < 0.05 &&
         Math.abs(tuning.dropDepth - preset.dropDepth) < 0.005,
       );
       btn.classList.toggle('is-active', matches);
@@ -678,6 +682,7 @@ export function createUI(callbacks = {}, options = {}) {
     const resolved = {
       gripStrength: Number(tuning.gripStrength ?? TUNING_DEFAULTS.gripStrength),
       clawFriction: Number(tuning.clawFriction ?? TUNING_DEFAULTS.clawFriction),
+      liftGrip: Number(tuning.liftGrip ?? TUNING_DEFAULTS.liftGrip),
       dropDepth: Number(tuning.dropDepth ?? TUNING_DEFAULTS.dropDepth),
     };
 
@@ -686,6 +691,9 @@ export function createUI(callbacks = {}, options = {}) {
 
     if (sliderFriction) sliderFriction.value = resolved.clawFriction.toFixed(2);
     if (valueFriction) valueFriction.textContent = resolved.clawFriction.toFixed(2);
+
+    if (sliderLift) sliderLift.value = resolved.liftGrip.toFixed(1);
+    if (valueLift) valueLift.textContent = resolved.liftGrip.toFixed(1);
 
     if (sliderDepth) sliderDepth.value = resolved.dropDepth.toFixed(2);
     if (valueDepth) valueDepth.textContent = resolved.dropDepth.toFixed(2);
@@ -705,6 +713,7 @@ export function createUI(callbacks = {}, options = {}) {
 
   sliderGrip?.addEventListener('input', handleSliderInput);
   sliderFriction?.addEventListener('input', handleSliderInput);
+  sliderLift?.addEventListener('input', handleSliderInput);
   sliderDepth?.addEventListener('input', handleSliderInput);
 
   for (const btn of presetButtons) {
@@ -715,6 +724,7 @@ export function createUI(callbacks = {}, options = {}) {
       const next = {
         gripStrength: preset.gripStrength,
         clawFriction: preset.clawFriction,
+        liftGrip: preset.liftGrip,
         dropDepth: preset.dropDepth,
       };
       updateTuning(next);

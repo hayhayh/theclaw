@@ -18,12 +18,6 @@ export { CLAW_GEOM };
 // Every preset grabs and lifts at the same power. After a short hold at the top the power runs down to the holding
 // power within the machine's holdTime: a prize that is held well travels part of the way to the chute before it
 // slips out, one that is held badly drops at once. The holding power itself flutters like the voltage on a real machine.
-// On trial on the softClaw machines, so that a plush slips and turns in the claw instead of sticking to it
-const SLIP = Object.freeze({
-  friction: 0.36,        // times the Claw Friction slider: 0.05 on Standard
-  angularDamping: 0.05,  // a turning plush is hardly slowed by the air
-});
-
 export const GRIP = Object.freeze({
   carryTorque: 3.5,   // once the prize is off the bed: enough to lift it, loose enough for the heavy end to sag
   boostTorque: 5.5,   // the same with the payout boost, kept all the way home
@@ -612,7 +606,7 @@ export function createPhysicsWorld(options = {}) {
 
   // Slider value is the friction coefficient of the rubber tips on plush, scaled per prize surface.
   function applyFrictionTuning() {
-    const f = clamp(tuning.clawFriction, 0.05, 1.5) * (softClaw ? SLIP.friction : 1);
+    const f = clamp(tuning.clawFriction, 0.05, 1.5);
     clawContactMaterials.plushie.friction = clawContactMaterials.belly.friction = clawContactMaterials.stuffing.friction = f * 0.96;
     clawContactMaterials.box.friction = f * 2.4;
     clawContactMaterials.golden.friction = f * 0.96;
@@ -626,6 +620,9 @@ export function createPhysicsWorld(options = {}) {
     if (partial.clawFriction !== undefined) {
       tuning.clawFriction = clamp(Number(partial.clawFriction), 0.05, 1.5);
       applyFrictionTuning();
+    }
+    if (partial.liftGrip !== undefined) {
+      tuning.liftGrip = clamp(Number(partial.liftGrip), 1.5, 6);
     }
     if (partial.dropDepth !== undefined) {
       tuning.dropDepth = clamp(Number(partial.dropDepth), 0.0, 1.0);
@@ -655,7 +652,7 @@ export function createPhysicsWorld(options = {}) {
     const torsoMass = shape ? spec.mass * (1 - shape.parts.reduce((sum, p) => sum + p.massFrac, 0)) : spec.mass;
     const mat = prizeMaterials[spec.type] || boxMat;
     const linearDamping = spec.type === 'plushie' ? 0.12 : spec.type === 'capsule' ? 0.08 : 0.18;
-    const angularDamping = spec.type === 'plushie' ? (softClaw ? SLIP.angularDamping : 0.46) : spec.type === 'capsule' ? 0.12 : 0.25;
+    const angularDamping = spec.type === 'plushie' ? 0.46 : spec.type === 'capsule' ? 0.12 : 0.25;
     const body = new CANNON.Body({
       mass: torsoMass,
       material: mat,
@@ -914,7 +911,6 @@ export function createPhysicsWorld(options = {}) {
     holdTime = next.holdTime;
     gripPower = next.grip;
     softClaw = Boolean(next.softClaw);
-    applyFrictionTuning();
     buildChutePanels(next.lipHeight ?? CABINET.chute.barrierHeight);
     const saved = machineMemory.get(next.id);
     // An empty machine has been restocked by the time the player comes back
@@ -959,7 +955,7 @@ export function createPhysicsWorld(options = {}) {
     if (desiredOpen) return { torqueNm: 0, phase: 'OPEN' };
     const strong = GRIP.grabTorque;
     const hold = getHoldTorqueNm();
-    const carry = payoutBoost ? boostTorque() : Math.max(gripPower ?? GRIP.carryTorque, hold);
+    const carry = payoutBoost ? boostTorque() : Math.max((gripPower ?? GRIP.carryTorque) * (tuning.liftGrip / TUNING_DEFAULTS.liftGrip), hold);
     if (clawState === STATES.LIFTING) {
       // Clamping at full power all the way up would hold a plush level by its head. At carrying power it can sag.
       const ease = clamp(liftElapsed / GRIP.carryEase, 0, 1);

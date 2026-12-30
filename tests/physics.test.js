@@ -292,6 +292,33 @@ test('grip strength slider sets how long the prize is held after the top of the 
   assert.ok(!weak.heldToEnd && weak.carried < strong.carried - 0.4, `Weak hold must slip in transit: ${weak.carried.toFixed(2)}s vs ${strong.carried.toFixed(2)}s`);
 });
 
+test('the Lift grip setting changes only the squeeze on the way up, and only once it is moved', () => {
+  const sim = createPhysicsWorld({ machine: getMachine('shiba') });
+  assert.equal(sim.getTuning().liftGrip, TUNING_DEFAULTS.liftGrip);
+  for (const preset of Object.values(TUNING_PRESETS)) assert.equal(preset.liftGrip, TUNING_DEFAULTS.liftGrip);
+  const squeeze = (liftGrip) => {
+    const s = createPhysicsWorld({ machine: getMachine('shiba') });
+    if (liftGrip) s.setTuning({ liftGrip });
+    s.setClawState(STATES.DROPPING);
+    for (let i = 0; i < 600 && !s.step(1 / 120).dropComplete; i++);
+    s.setClawState(STATES.GRABBING);
+    s.step(1 / 120);
+    const grab = s.getActiveTorqueNm();
+    s.setClawState(STATES.LIFTING);
+    let lift = null;
+    for (let i = 0; i < 600; i++) {
+      s.step(1 / 120);
+      if (s.getGripPhase() !== 'LIFT') break;
+      lift = s.getActiveTorqueNm();
+    }
+    return [grab, lift];
+  };
+  const [grab, lift] = squeeze();
+  const [looseGrab, loose] = squeeze(3.4);
+  assert.equal(looseGrab, grab);
+  assert.ok(Math.abs(lift - 3.8) < 0.01 && Math.abs(loose - 3.4) < 0.01, `${lift} / ${loose}`);
+});
+
 test('claw friction is the same on every difficulty and every plush', () => {
   const values = new Set(Object.values(TUNING_PRESETS).map((p) => p.clawFriction));
   assert.equal(values.size, 1, 'Difficulty must not change friction');
