@@ -50,11 +50,15 @@ export function machineHoldTime(gripStrength, holdTime = 0.4) {
   return holdTime * Math.sqrt(gripRatio(gripStrength));
 }
 
+const SOFT_LAYER = 0.03; // m, as deep as the skin dents round a tip (see plushMaterial.js)
+
 const LIMB = Object.freeze({
   springRate: 10,    // rad/s, how fast a limb swings back to rest
   damping: 0.45,     // fraction of critical
   waistRate: 7,      // rad/s, the same for a heavy piece of a jointed body: holds its pose lying down, sags in the claw
   waistDamping: 0.6,
+  neckRate: 14,      // a neck has to hold the head up when the arms close on it, and still let the body rock
+  neckDamping: 0.25,
   resetDistance: 0.35, // m of joint separation that only a teleport can cause
 });
 
@@ -194,6 +198,7 @@ export function createPhysicsWorld(options = {}) {
   const clawMat = new CANNON.Material('claw');
   const boxMat = new CANNON.Material('box');
   const plushMat = new CANNON.Material('plush');
+  const bellyMat = new CANNON.Material('belly'); // the body under a neck
   const capsuleMat = new CANNON.Material('capsule');
   const goldenMat = new CANNON.Material('golden');
 
@@ -250,6 +255,8 @@ export function createPhysicsWorld(options = {}) {
   const clawContactMaterials = {
     box: addCM(clawMat, boxMat, 0.65, 0.04),
     plushie: addCM(clawMat, plushMat, 0.42, 0.01, { stiffness: 28000, relaxation: 3, frictionRelaxation: 0.4 }),
+    // Tips closed on the neck also press on the shoulders. Those give way (see SOFT_LAYER), or the claw would hold the body stiff
+    belly: addCM(clawMat, bellyMat, 0.42, 0.01, { stiffness: 100, relaxation: 6, frictionRelaxation: 0.4 }),
     capsule: addCM(clawMat, capsuleMat, 0.24, 0.08),
     golden: addCM(clawMat, goldenMat, 0.62, 0.04),
   };
@@ -513,6 +520,7 @@ export function createPhysicsWorld(options = {}) {
     const width = isPair ? CLAW_GEOM.twoArmWidth : 1;
     for (const seg of CLAW_GEOM.segments) {
       const box = new CANNON.Box(new CANNON.Vec3(seg.hx, seg.hy, seg.hz * width));
+      box.material = clawMat;
       const offset = new CANNON.Vec3(seg.cx, seg.cy, 0);
       const q = new CANNON.Quaternion();
       q.setFromAxisAngle(new CANNON.Vec3(0, 0, 1), seg.rotZ);
@@ -591,7 +599,7 @@ export function createPhysicsWorld(options = {}) {
   // Slider value is the friction coefficient of the rubber tips on plush, scaled per prize surface.
   function applyFrictionTuning() {
     const f = clamp(tuning.clawFriction, 0.05, 1.5);
-    clawContactMaterials.plushie.friction = f * 0.96;
+    clawContactMaterials.plushie.friction = clawContactMaterials.belly.friction = f * 0.96;
     clawContactMaterials.box.friction = f * 2.4;
     clawContactMaterials.golden.friction = f * 0.96;
     clawContactMaterials.capsule.friction = f * 0.55;
@@ -664,7 +672,17 @@ export function createPhysicsWorld(options = {}) {
     } else if (spec.type === 'plushie') {
       // Body origin is the centre of mass
       const spheres = [...shape.core, ...shape.support].map((c) => ({ r: c.r, p: c.p.map((v, k) => v - shape.com[k]) }));
-      for (const c of spheres) body.addShape(new CANNON.Sphere(c.r), new CANNON.Vec3(...c.p));
+      const necked = shape.parts.some((p) => p.solid && p.axis === 1);
+      for (const c of spheres) {
+        const at = new CANNON.Vec3(...c.p);
+        const ball = new CANNON.Sphere(c.r);
+        body.addShape(ball, at);
+        if (!necked) continue;
+        // Counts only against the claw, whose shapes have a material of their own too. The stuffing under the soft
+        // layer is firm, so that the arms close on the neck and do not sink to the belly
+        ball.material = bellyMat;
+        body.addShape(new CANNON.Sphere(c.r - Math.min(c.r / 3, SOFT_LAYER)), at);
+      }
       setInertia(body, sphereInertia(spheres, torsoMass));
     } else if (spec.type === 'capsule') {
       const r = spec.radius || 0.145;
@@ -742,8 +760,9 @@ export function createPhysicsWorld(options = {}) {
     const limbPivot = new CANNON.Vec3(...part.pivot.map((v, k) => v - part.origin[k]));
     // about the joint
     const I = Math.max(body.inertia.x, body.inertia.y, body.inertia.z) + mass * limbPivot.lengthSquared();
-    const rate = part.solid ? LIMB.waistRate : LIMB.springRate;
-    const damping = part.solid ? LIMB.waistDamping : LIMB.damping;
+    const neck = part.solid && part.axis === 1;
+    const rate = neck ? LIMB.neckRate : part.solid ? LIMB.waistRate : LIMB.springRate;
+    const damping = neck ? LIMB.neckDamping : part.solid ? LIMB.waistDamping : LIMB.damping;
     const limb = {
       key: part.key,
       body,
@@ -1191,7 +1210,9 @@ export function createPhysicsWorld(options = {}) {
     const prize = buildPrizeBody(prizes[i].spec);
     prizes[i] = prize;
     // Something may lie on the spot by now: then set it down on top
-    const blocked = () => prizes.some((p) => p !== prize && p.body.position.distanceTo(prize.body.position) < p.body.boundingRadius * 0.7 + prize.body.boundingRadius * 0.7);
+    const pieces = (p) => [p.body, ...p.parts.filter((x) => x.solid).map((x) => x.body)];
+    const near = (a, b) => a.position.distanceTo(b.position) < a.boundingRadius * 0.7 + b.boundingRadius * 0.7;
+    const blocked = () => prizes.some((p) => p !== prize && pieces(p).some((a) => pieces(prize).some((b) => near(a, b))));
     for (let n = 0; n < 8 && blocked(); n++) {
       prize.body.position.y += 0.1;
       for (const limb of prize.parts) limb.body.position.y += 0.1;

@@ -5,7 +5,8 @@
 // `parts` are floppy limbs: separate small bodies jointed to the torso at `pivot` (model space).
 // A part body's origin is its pivot, and `spheres` are given relative to that pivot.
 // `joints` cut a long body into jointed pieces, so that it sags where it is not held: the core and support spheres
-// beyond `at` along X (on the side of `side`) become a heavy part of their own, whose origin is its centre of mass.
+// beyond `at` (on the side of `side`) become a heavy part of their own, whose origin is its centre of mass. The cut
+// is square to X, or to `axis` (1 = Y, a neck). The skin bends over `soft` to each side of it.
 // `com` is the centre of the stuffing volume, a little lower where a real one is weighted with beans in the seat.
 // `support` spheres are extra torso colliders for details the renderer draws itself.
 // All numbers are multiples of spec.radius until getPlushShape() scales them.
@@ -323,9 +324,9 @@ const VARIANTS = {
       { key: 'armR', pivot: [0.92, 0.3, 0.05], massFrac: 0.03, maxAngle: 1.0, spheres: [{ r: 0.44, p: [0.32, -0.16, 0.05] }] },
     ],
   },
-  // Seated bear: soft arms
+  // Seated bear: soft arms, and a neck, so that the body dangles when the claw holds the head
   'seated-arms': {
-    com: [0, 0.1, 0.08],
+    com: [0, -0.3, 0.1],
     core: [
       { r: 0.95, p: [0, -0.11, 0] },
       { r: 0.78, p: [0, 1.12, 0.05] },
@@ -338,6 +339,8 @@ const VARIANTS = {
       { key: 'armL', pivot: [-0.82, 0.4, 0.15], massFrac: 0.03, maxAngle: 1.0, spheres: [{ r: 0.38, p: [-0.33, -0.15, 0.15] }] },
       { key: 'armR', pivot: [0.82, 0.4, 0.15], massFrac: 0.03, maxAngle: 1.0, spheres: [{ r: 0.38, p: [0.33, -0.15, 0.15] }] },
     ],
+    support: [],
+    joints: [{ key: 'head', axis: 1, side: 1, at: 0.6, soft: 0.3, massFrac: 0.28, maxAngle: 0.5 }],
   },
 };
 
@@ -347,13 +350,15 @@ const scaleSpheres = (list, k) => list.map((s) => ({ r: s.r * k, p: scale3(s.p, 
 // Cuts the pieces of `joints` off the body. The rest keeps the body's origin
 function cutJoints(v) {
   if (!v.joints) return v;
-  const beyond = (s, j) => (s.p[0] - j.at) * j.side > 0;
+  const beyond = (s, j) => (s.p[j.axis ?? 0] - j.at) * j.side > 0;
   const kept = (s) => !v.joints.some((j) => beyond(s, j));
-  const pieces = v.joints.map(({ side, at, ...j }) => {
-    const mine = [...v.core, ...v.support].filter((s) => beyond(s, { side, at }));
+  const pieces = v.joints.map(({ side, at, axis = 0, soft = 0.5, ...j }) => {
+    const mine = [...v.core, ...v.support].filter((s) => beyond(s, { side, at, axis }));
     const vol = mine.reduce((sum, s) => sum + s.r ** 3, 0);
     const origin = [0, 1, 2].map((i) => mine.reduce((sum, s) => sum + s.p[i] * s.r ** 3, 0) / vol);
-    return { ...j, side, solid: true, pivot: [at, v.com[1], 0], origin, spheres: mine.map((s) => ({ r: s.r, p: s.p.map((x, i) => x - origin[i]) })) };
+    const pivot = [...v.com];
+    pivot[axis] = at;
+    return { ...j, side, axis, soft, solid: true, pivot, origin, spheres: mine.map((s) => ({ r: s.r, p: s.p.map((x, i) => x - origin[i]) })) };
   });
   return { com: v.com, core: v.core.filter(kept), support: v.support.filter(kept), parts: [...pieces, ...v.parts] };
 }
@@ -374,7 +379,7 @@ export function getPlushShape(spec) {
       key: p.key,
       pivot: scale3(p.pivot, k),
       origin: scale3(p.origin ?? p.pivot, k),
-      ...(p.solid && { solid: true, side: p.side }),
+      ...(p.solid && { solid: true, side: p.side, axis: p.axis, soft: p.soft * k }),
       massFrac: p.massFrac,
       maxAngle: p.maxAngle,
       spheres: scaleSpheres(p.spheres, k),

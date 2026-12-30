@@ -588,7 +588,9 @@ test('the arms never sink visibly into a prize or its limbs, whatever the aim', 
       stepMany(sim, 120);
       let worst = 0;
       playOnce(sim, sim.getPrizes()[0], { dx, dz, onStep: () => (worst = Math.max(worst, armOverlap(sim))) });
-      assert.ok(worst < 0.025, `${machine.id} at ${dx}, ${dz}: an arm sank ${(worst * 100).toFixed(1)} cm in`);
+      // the bear's belly gives way by up to 3 cm more; the skin is dented by 3 cm round the tips
+      const limit = ['kuma', 'mix'].includes(machine.id) ? 0.045 : 0.025;
+      assert.ok(worst < limit, `${machine.id} at ${dx}, ${dz}: an arm sank ${(worst * 100).toFixed(1)} cm in`);
     }
   }
 });
@@ -852,9 +854,12 @@ test('plush bodies sit on their centre of mass with inertia taken from their rea
   const sim = createPhysicsWorld({ catalog: PRIZE_CATALOG });
   for (const p of sim.getPrizes().filter((x) => x.spec.type === 'plushie')) {
     const shape = getPlushShape(p.spec);
+    // under a neck each sphere has a firm core of its own
+    const each = p.body.shapes.length / (shape.core.length + shape.support.length);
+    assert.equal(each, p.spec.shapeVariant === 'seated-arms' ? 2 : 1, p.spec.id);
     p.body.shapes.forEach((s, i) => {
       const o = p.body.shapeOffsets[i];
-      [...shape.core, ...shape.support][i].p.forEach((v, k) => assert.ok(Math.abs(v - shape.com[k] - o.toArray()[k]) < 1e-9, `${p.spec.id} collider ${i} is offset from the model`));
+      [...shape.core, ...shape.support][Math.floor(i / each)].p.forEach((v, k) => assert.ok(Math.abs(v - shape.com[k] - o.toArray()[k]) < 1e-9, `${p.spec.id} collider ${i} is offset from the model`));
     });
     assert.deepEqual(p.parts.map((x) => x.key), shape.parts.map((x) => x.key));
     const total = p.body.mass + p.parts.reduce((m, x) => m + x.body.mass, 0);
@@ -893,6 +898,30 @@ test('held by the head end, the back of the shiba hangs down', () => {
     if (slope > 25) hung++;
   }
   assert.ok(hung >= 2, `The back end hangs by ${seen.join(', ')} degrees`);
+});
+
+test('the bear sits with its head up, is lifted from 12 cm off in every direction, and moves at the neck', () => {
+  let most = 0;
+  for (let i = 0; i < 8; i++) {
+    const sim = createPhysicsWorld({ machine: getMachine('kuma'), rng: steadyPower });
+    stepMany(sim, 240);
+    const prize = sim.getPrizes()[0];
+    const neck = prize.parts.find((x) => x.key === 'head').joint.limit;
+    const bend = () => (neck.angle * 180) / Math.PI;
+    assert.ok(bend() < 5, `The head hangs by ${bend().toFixed(0)} degrees on the bed`);
+    const y0 = prize.body.position.y;
+    let top = 0;
+    playOnce(sim, prize, {
+      dx: 0.12 * Math.cos((i * Math.PI) / 4),
+      dz: 0.12 * Math.sin((i * Math.PI) / 4),
+      onStep: () => {
+        top = Math.max(top, prize.body.position.y - y0);
+        if (sim.getGripPhase() === 'LIFT') most = Math.max(most, bend());
+      },
+    });
+    assert.ok(top > 0.3, `Grabbed at ${i * 45} degrees it rises only ${top.toFixed(2)} m`);
+  }
+  assert.ok(most > 5 && most < 40, `The neck bends by at most ${most.toFixed(0)} degrees`);
 });
 
 test('the jointed shiba lies straight, sags in the claw without coming apart, and is saved bent', () => {
@@ -936,16 +965,16 @@ test('the jointed shiba lies straight, sags in the claw without coming apart, an
 
 test('floppy limbs stay attached and in range, ignore their own torso, and settle without jitter', () => {
   for (const id of ['kuma', 'usagi', 'penguin']) {
-    const sim = createPhysicsWorld({ machine: getMachine(id) });
+    const sim = createPhysicsWorld({ machine: getMachine(id), rng: steadyPower });
     const prize = sim.getPrizes()[0];
-    assert.equal(prize.parts.length, 2, `${id} should have two limbs`);
+    assert.equal(prize.parts.filter((x) => !x.solid).length, 2, `${id} should have two limbs`);
     const own = new Set(prize.parts.map((x) => x.body));
     const joints = prize.parts.map((x) => ({ limb: x.body, pivot: sim.world.constraints.find((c) => c.bodyB === x.body) }));
     let maxGap = 0;
     let maxBend = 0;
     const inspect = () => {
       for (const { limb, pivot } of joints) {
-        maxGap = Math.max(maxGap, prize.body.pointToWorldFrame(pivot.pivotA).distanceTo(limb.position));
+        maxGap = Math.max(maxGap, prize.body.pointToWorldFrame(pivot.pivotA).distanceTo(limb.pointToWorldFrame(pivot.pivotB)));
         const rel = prize.body.quaternion.inverse().mult(limb.quaternion);
         maxBend = Math.max(maxBend, 2 * Math.acos(Math.min(1, Math.abs(rel.w))));
         assert.ok(Number.isFinite(limb.position.y));

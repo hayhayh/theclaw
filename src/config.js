@@ -219,7 +219,7 @@ export const PRIZE_CATALOG = [
     friction: 0.92,
     restitution: 0.04,
     radius: 0.325,
-    spawn: [0.62, 0.38, -0.15],
+    spawn: [0.62, 0.25, -0.144],
     spawnYaw: 0.15,
     spawnTiltZ: 0.12,
   },

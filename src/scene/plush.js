@@ -27,7 +27,7 @@ function designFor(spec) {
     d.r = r;
     d.com = shape.com;
     d.shape = shape;
-    if (shape.parts.some((p) => p.solid)) d.bend = createBend(shape, 0.5 * r);
+    if (shape.parts.some((p) => p.solid)) d.bend = createBend(shape);
     designs.set(key, d);
   }
   return d;
@@ -156,9 +156,9 @@ export function buildPlush(spec, { fur = 0, squash = false, dim = 1, coarse = fa
   const shellCount = Math.min(fur, d.maxFur ?? fur);
   // the fur shells blur any faceting, so they can use a much coarser mesh
   const under = shellCount ? piecesFor(d, d.r * SHELL_CELL, false) : null;
-  const mat = materialFor(d, { squash, dim, bend });
-  const furMat = shellCount ? materialFor(d, { fur: shellCount, squash, bend }) : null;
-  const make = (piece, i) => {
+  const make = (piece, i, bend) => {
+    const mat = materialFor(d, { squash, dim, bend });
+    const furMat = shellCount ? materialFor(d, { fur: shellCount, squash, bend }) : null;
     const group = new THREE.Group();
     const skin = new THREE.Mesh(piece.geo, mat);
     skin.castShadow = true;
@@ -174,12 +174,13 @@ export function buildPlush(spec, { fur = 0, squash = false, dim = 1, coarse = fa
     }
     return group;
   };
-  const root = make(pieces[0], 0);
+  // limbs hang from the body as before: only its own skin bends
+  const root = make(pieces[0], 0, bend);
   const tag = paperTag(d);
   root.add(tag);
   const parts = pieces.slice(1).map((piece, i) => ({
     key: piece.key,
-    group: make(piece, i + 1),
+    group: make(piece, i + 1, null),
     rest: new THREE.Vector3(...piece.origin).sub(new THREE.Vector3(...d.com)),
   }));
   return { root, parts, bend: bend && bender(d, root, tag) };
@@ -189,7 +190,7 @@ export function buildPlush(spec, { fur = 0, squash = false, dim = 1, coarse = fa
 function bender(d, root, tag) {
   const { pieces, uniforms } = d.bend;
   const rest = pieces.map((p) => new THREE.Matrix4().makeTranslation(...p.origin.map((v, i) => d.com[i] - v)));
-  const holder = pieces.findIndex((p) => (d.tag.p[0] - p.pivot[0]) * p.side > 0);
+  const holder = pieces.findIndex((p) => (d.tag.p[p.axis] - p.pivot[p.axis]) * p.side > 0);
   if (holder >= 0) {
     // the tag is sewn to that piece
     const sewn = new THREE.Group();

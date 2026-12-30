@@ -45,14 +45,17 @@ const bendPosition = `
 `;
 
 /** Uniforms shared by every material on one jointed plush. */
-export function createBend(shape, soft) {
+export function createBend(shape) {
   const pieces = shape.parts.filter((p) => p.solid);
+  // a cut that never comes, for a body with one joint
+  const none = new THREE.Vector4(0, 0, 0, 1e3);
+  const at = pieces.map((p) => new THREE.Vector4().setComponent(p.axis, p.side).setComponent(3, p.pivot[p.axis] * p.side));
   return {
     pieces,
     uniforms: {
-      uBend: { value: pieces.map(() => new THREE.Matrix4()) },
-      uBendAt: { value: pieces.map((p) => new THREE.Vector4(p.side, 0, 0, p.pivot[0] * p.side)) },
-      uBendSoft: { value: soft },
+      uBend: { value: [0, 1].map(() => new THREE.Matrix4()) },
+      uBendAt: { value: [0, 1].map((i) => at[i] ?? none) },
+      uBendSoft: { value: pieces[0].soft },
     },
   };
 }

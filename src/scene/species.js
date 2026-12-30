@@ -160,11 +160,15 @@ function daisy(T, p, n, k, petal, heart) {
 
 // --- species -------------------------------------------------------------
 
+// Where a body is cut into jointed pieces the skin is still one: the spheres of the body and of its heavy pieces.
+const spheres = (shape) => [...shape.core, ...shape.parts.filter((p) => p.solid).flatMap((p) => p.spheres.map((s) => ({ r: s.r, p: add(p.origin, s.p) })))];
+
 // Caramel kuma, tier 2: frosted teddy pile, velvet ribbon, heart charm and embroidery.
 function bear(spec, shape, r) {
-  const big = by(shape.core.filter((s) => s.r > 0.6 * r), 1);
+  const row = spheres(shape);
+  const big = by(row.filter((s) => s.r > 0.6 * r), 1);
   const body = big[0], head = big[big.length - 1];
-  const small = shape.core.filter((s) => s.r <= 0.6 * r);
+  const small = row.filter((s) => s.r <= 0.6 * r);
   const ears = small.filter((s) => s.p[1] > head.p[1]);
   const feet = small.filter((s) => s.p[1] <= head.p[1]);
   const B = body.p, H = head.p, Rb = body.r, Rh = head.r;
@@ -229,8 +233,9 @@ function bear(spec, shape, r) {
     T.cone(add(charm, [0, 0.005 * r, 0]), [0, -1, 0], 0.078 * r, 0.085 * r, 'metal', GOLD, 8);
   };
 
-  const parts = shape.parts.map((p) => armPart(p, r, { base: 0.82, mid: 0.98, end: 0.9, reach: 0.12, flat: [1, 1, 1] }));
-  for (const p of shape.parts) {
+  const arms = shape.parts.filter((p) => !p.solid);
+  const parts = arms.map((p) => armPart(p, r, { base: 0.82, mid: 0.98, end: 0.9, reach: 0.12, flat: [1, 1, 1] }));
+  for (const p of arms) {
     // paw pad on the front of each arm
     const c = add(p.pivot, p.spheres[0].p);
     P.patch([c[0], c[1] - 0.04 * r, c[2] + p.spheres[0].r], [0.21 * r, 0.21 * r, 0.16 * r], cream);
@@ -499,8 +504,7 @@ function frog(spec, shape, r) {
 
 // Mochi shiba, tier 1: soft fleece, a dotted kerchief and a tongue tip.
 function shiba(spec, shape, r) {
-  // the body is cut into jointed pieces; the skin is one
-  const row = [...shape.core, ...shape.parts.flatMap((p) => p.spheres.map((s) => ({ r: s.r, p: add(p.origin, s.p) })))];
+  const row = spheres(shape);
   const big = row.filter((s) => s.r > 0.6 * r);
   const top = by(big, 1)[big.length - 1];
   // shorter and chubbier than the collider row: ends pulled in, girth up
