@@ -2,7 +2,8 @@
 // Prize positions persist between plays as in the game, a stranded prize is put back as the staff would, and an arcade payout ceiling boosts the claw when reached.
 //
 //   node scripts/sim-balance.mjs [--wins 60] [--presets standard,generous,brutal] [--machines kuma,usagi]
-//                                [--mode arcade|skill] [--seed 1] [--jobs 4] [--trace] [--json]
+//                                [--mode skill|arcade] skill = normal grip only, the one to tune by; arcade adds the lucky plays
+//                                [--seed 1] [--jobs 4] [--trace] [--json]
 //                                [--hold 0.4] [--time 0.5] [--lip 0.16]  override the machine's hold / holdTime / lipHeight, for tuning
 //                                [--spec '{"mass":0.9}'] override values of the prize itself
 //                                [--sweep [--grid]] first-play win rate over aim offsets, looking for a one-shot spot
@@ -362,7 +363,7 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   const wins = Number(args.wins ?? 60);
   const seed0 = Number(args.seed ?? 1);
-  const mode = args.mode ?? 'arcade';
+  const mode = args.mode ?? 'skill';
   const presets = (args.presets ?? 'generous,standard,brutal').split(',');
   const machines = args.machines ? args.machines.split(',') : MACHINES.filter((m) => m.featuredPrizeId).map((m) => m.id);
   const jobs = args.trace ? 1 : Number(args.jobs ?? 4);
